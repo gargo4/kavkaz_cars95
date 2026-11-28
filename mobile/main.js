@@ -375,6 +375,12 @@
     audio.air(dt, rate, cfg.mass);
   }
 
+  // зелёная заливка ползунков: CSS-переменная --p = положение ручки в %
+  function paintRange(el) { const mn = +el.min || 0, mx = +el.max || 1; el.style.setProperty('--p', ((+el.value - mn) / (mx - mn) * 100).toFixed(1) + '%'); }
+  function paintRanges() { document.querySelectorAll('input[type=range]').forEach(paintRange); }
+  addEventListener('input', (e) => { if (e.target && e.target.type === 'range') paintRange(e.target); }, true);
+  setInterval(paintRanges, 600);   // подхватывает значения, выставленные из кода
+
   // ===================================================== СОСТОЯНИЕ
   const tune = Object.assign({}, DEFAULT_TUNE);
   let carId = 'vaz2107';
