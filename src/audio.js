@@ -220,7 +220,7 @@ export class AudioFX {
     this.pre.gain.setTargetAtTime(0.7 + 2.2 * this.load, t, 0.03);
     this.lp.frequency.setTargetAtTime(eng.lp * (0.45 + 0.9 * this.load) * (0.7 + 0.7 * rpmN) * (limCut ? 0.5 : 1), t, 0.03);
     const decel = thr < 0.08 && rpmN > 0.15;
-    let g = (0.45 + 0.55 * this.load) * (0.6 + 0.4 * Math.min(1, rpmN * 1.3)) * eng.vol * 0.55;
+    let g = (0.45 + 0.55 * this.load) * (0.6 + 0.4 * Math.min(1, rpmN * 1.3)) * eng.vol * 0.8;
     if (decel) g *= 0.7;
     if (limCut) g *= 0.3;
     if (o.garage) g *= 0.6;
@@ -228,7 +228,7 @@ export class AudioFX {
       // физическая модель: обороты и нагрузка; старый синтез молчит
       this.wNode.parameters.get('rpm').setValueAtTime(this.rpmS, t);
       this.wNode.parameters.get('load').setValueAtTime(limCut ? 0 : (decel ? 0 : this.load), t);
-      this.wGain.gain.setTargetAtTime(eng.vol * 0.55 * (o.garage ? 0.6 : 1) * (limCut ? 0.35 : 1), t, 0.02);
+      this.wGain.gain.setTargetAtTime(eng.vol * 0.9 * (o.garage ? 0.6 : 1) * (limCut ? 0.35 : 1), t, 0.02);
       g = 0;
     }
     this.eg.gain.setTargetAtTime(g, t, 0.025);

@@ -130,8 +130,12 @@
   #garage > .gtop { pointer-events: none; }
   .gtop { position: fixed; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .gtop > * { pointer-events: auto; }
-  .logo { font-weight: 900; font-size: 22px; letter-spacing: .14em; text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none !important; }
-  .logo span { color: var(--acc); }
+  .logo { font-weight: 900; font-size: 24px; letter-spacing: .06em; pointer-events: none !important;
+          background: linear-gradient(100deg, #00e08a 0%, #7dff4f 45%, #00c6a7 75%, #00e08a 100%); background-size: 220% 100%;
+          -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+          filter: drop-shadow(0 0 10px rgba(0,230,140,.45)) drop-shadow(0 2px 6px rgba(0,0,0,.7)); animation: logoShine 6s linear infinite; }
+  .logo span { color: transparent; -webkit-text-fill-color: transparent; }
+  @keyframes logoShine { to { background-position: 220% 0; } }
   .logo small { display: block; font-size: 10px; letter-spacing: .3em; opacity: .55; font-weight: 600; }
   .gpanel { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + var(--sab)); width: min(560px, calc(100% - 20px));
     padding: 12px 12px 12px; border-radius: 20px; background: rgba(10,12,18,.72); border: 1px solid var(--line);
@@ -174,6 +178,9 @@
   /* ---------- пульт СГУ ---------- */
   #sgu { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + var(--sat)); display: none; flex-wrap: wrap; justify-content: center; max-width: min(96vw, 560px); gap: 6px; padding: 6px; border-radius: 16px; z-index: 6; }
   #sgu.open { display: flex; }
+  .sguvol { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-size: 12px; font-weight: 700; }
+  .sguvol input { flex: 1; height: 26px; accent-color: #6d8fff; touch-action: pan-y; }
+  .sguvol output { min-width: 34px; text-align: right; opacity: .8; }
   .sbtn { min-width: 58px; height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); font-size: 12.5px; font-weight: 700; touch-action: none; }
   .sbtn.on { background: linear-gradient(180deg, #3a6bff, #1d3fc4) !important; color: #fff !important; border-color: #6d8fff; box-shadow: 0 0 14px rgba(60,110,255,.6) !important; }
   .sbtn.quack.on, .sbtn.quack:active { background: linear-gradient(180deg, #ff4a3a, #b81d12) !important; border-color: #ff8a7a; box-shadow: 0 0 14px rgba(255,60,40,.6) !important; color: #fff !important; }
@@ -241,6 +248,7 @@
   <button class="sbtn" data-sgu="pulsar">Pulsar</button>
   <button class="sbtn quack" data-sgu="man">MAN</button>
   <button class="sbtn quack" data-sgu="quack">HORN</button>
+  <label class="sguvol"><span>🔊 Хазард</span><input type="range" id="sirVol2" min="0" max="1" step="0.01"><output id="sirOut2"></output></label>
 </div>
 
 <div id="sheet" class="glass">
@@ -291,7 +299,7 @@
 
 <div id="garage">
   <div class="gtop">
-    <div class="logo">МАШИН<span>КИ</span><small>гараж</small></div>
+    <div class="logo">kavkaz<span>_cars</span><small>гараж</small></div>
     <button class="ibtn" id="gSettings" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
   </div>
   <div class="gpanel">
@@ -339,7 +347,7 @@
     </div>
     <h3>Звук</h3>
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
-    <div class="row"><label><span>Сирена</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div>
+    <div class="row"><label><span>Спецсигнал (Хазард: сирена, MAN, HORN)</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div>
     <h3>Графика</h3>
     <div class="chips" id="quality">
       <button class="chip" data-q="auto">Авто</button>
@@ -700,11 +708,13 @@ const car = (o) => ({
 
 const CARS = {
   camry: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'i4', idle: 750, red: 6200, rough: 0.2, res: 160, lp: 1250, vol: 0.9 },
     name: 'Камри', drive: 'FWD', mass: 1550, a: 1.40, b: 1.45, power: 135000,
     vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
   }),
   gelik: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
     exhaust: [[0.96, 0.335, -0.77, 1, 0, -0.25], [0.96, 0.335, -0.65, 1, 0, -0.25], [-0.96, 0.335, -0.77, -1, 0, -0.25], [-0.96, 0.335, -0.65, -1, 0, -0.25]],   // боковой выхлоп перед задними колёсами, как у G63
     name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.393, b: 1.393, track: 1.55, hcg: 0.85,
@@ -716,6 +726,7 @@ const CARS = {
     credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
   }),
   priora: car({
+    defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 820, red: 6600, rough: 0.35, res: 190, lp: 1500, vol: 0.9 },
     name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.25, track: 1.35, hcg: 0.52,
     wheelR: 0.295, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
@@ -738,6 +749,7 @@ const CARS = {
     credit: '«Old Car - VAZ 2107» — Arkady Gribachev, CC BY 4.0',
   }),
   volga: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'i4', idle: 780, red: 5600, rough: 0.4, res: 135, lp: 1000, vol: 1 },
     name: 'Волга 3110', drive: 'RWD', mass: 1400, a: 1.504, b: 1.252, track: 1.539, hcg: 0.55,
     wheelR: 0.327, power: 75000, peakForce: 6000, vmax: 46, brake: 12000, mu: 0.95,
@@ -748,6 +760,7 @@ const CARS = {
     credit: '«Volga Gaz 3110 LOW POLY» — Royd45, CC BY 4.0',
   }),
   s63: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6500, rough: 0.5, res: 115, lp: 1050, vol: 1.3, pops: true, turbo: true },
     exhaust: [[0.62, 0.37, -2.44, 0, 0, -1], [0.49, 0.37, -2.47, 0, 0, -1], [-0.49, 0.37, -2.47, 0, 0, -1], [-0.62, 0.37, -2.44, 0, 0, -1]],
     name: 'S63 AMG', drive: 'RWD', mass: 2000, a: 1.496, b: 1.447, track: 1.60, hcg: 0.52,
@@ -759,6 +772,7 @@ const CARS = {
     credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
   }),
   camry70: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 6600, rough: 0.15, res: 165, lp: 1400, vol: 0.9 },
     name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
     wheelR: 0.331, power: 180000, peakForce: 9500, vmax: 62, brake: 16000, mu: 1.05,
@@ -769,6 +783,7 @@ const CARS = {
     nonCommercial: true,   // в платной сборке машина скрывается
   }),
   niva: car({
+    defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 850, red: 5400, rough: 0.55, res: 145, lp: 1000, vol: 1 },
     name: 'Нива', drive: 'AWD', mass: 1210, a: 1.151, b: 1.151, track: 1.425, hcg: 0.65,
     wheelR: 0.347, power: 59000, peakForce: 5600, vmax: 38, brake: 10500, mu: 0.95,
@@ -779,6 +794,7 @@ const CARS = {
     credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   prado: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 5800, rough: 0.25, res: 125, lp: 1000, vol: 1.05 },
     name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
     wheelR: 0.389, power: 200000, peakForce: 12000, vmax: 52, brake: 22000, mu: 1.0,
@@ -789,6 +805,7 @@ const CARS = {
     credit: '«Toyota Land Cruiser» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   bumer: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 700, red: 6800, rough: 0.45, res: 125, lp: 1200, vol: 1.2, pops: true },
     name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.496, b: 1.351, power: 190000,
     peakForce: 10500, vmax: 65, brake: 16500, mu: 1.12,
@@ -1059,7 +1076,7 @@ class AudioFX {
     this.pre.gain.setTargetAtTime(0.7 + 2.2 * this.load, t, 0.03);
     this.lp.frequency.setTargetAtTime(eng.lp * (0.45 + 0.9 * this.load) * (0.7 + 0.7 * rpmN) * (limCut ? 0.5 : 1), t, 0.03);
     const decel = thr < 0.08 && rpmN > 0.15;
-    let g = (0.45 + 0.55 * this.load) * (0.6 + 0.4 * Math.min(1, rpmN * 1.3)) * eng.vol * 0.55;
+    let g = (0.45 + 0.55 * this.load) * (0.6 + 0.4 * Math.min(1, rpmN * 1.3)) * eng.vol * 0.8;
     if (decel) g *= 0.7;
     if (limCut) g *= 0.3;
     if (o.garage) g *= 0.6;
@@ -1067,7 +1084,7 @@ class AudioFX {
       // физическая модель: обороты и нагрузка; старый синтез молчит
       this.wNode.parameters.get('rpm').setValueAtTime(this.rpmS, t);
       this.wNode.parameters.get('load').setValueAtTime(limCut ? 0 : (decel ? 0 : this.load), t);
-      this.wGain.gain.setTargetAtTime(eng.vol * 0.55 * (o.garage ? 0.6 : 1) * (limCut ? 0.35 : 1), t, 0.02);
+      this.wGain.gain.setTargetAtTime(eng.vol * 0.9 * (o.garage ? 0.6 : 1) * (limCut ? 0.35 : 1), t, 0.02);
       g = 0;
     }
     this.eg.gain.setTargetAtTime(g, t, 0.025);
@@ -1294,7 +1311,7 @@ class Siren {
     n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
         n.hg.gain.setTargetAtTime(h * HORN_LEVEL, now, this.hornHeld ? 0.004 : 0.02);   // спад после отпускания ~60 мс, как на записи
-    n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.3 : 0, now, 0.01);
+    n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.22 : 0, now, 0.01);
   }
 }
 
@@ -1756,7 +1773,7 @@ function updateExhaust(ex, dt) {
   function savedPaint(id) { try { return localStorage.getItem(paintKey(id)); } catch (_) { return null; } }
   function applyPaint(view) {
     const m = view && view.paintMat; if (!m) return;
-    const name = savedPaint(view.id);
+    const name = savedPaint(view.id) || CARS[view.id].defaultPaint || null;
     const entry = PAINTS.find((p) => p[0] === name);
     if (entry && entry[1]) m.color.setRGB(entry[1][0], entry[1][1], entry[1][2]);
     else if (view.paintBase) m.color.copy(view.paintBase);
@@ -2128,7 +2145,7 @@ function updateExhaust(ex, dt) {
 
   // ---------- настройки: громкость, графика ----------
   let quality = 'auto', vol = 0.8;
-  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol') || '0.8'); } catch (_) { /* ок */ }
+  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
   function applyQuality() {
     pixelRatio = quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : (isTouch ? 1.75 : 2));
     renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
@@ -2138,11 +2155,12 @@ function updateExhaust(ex, dt) {
   function applyVolume() {
     $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
     $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
+    $('sirVol2').value = siren.vol; $('sirOut2').textContent = Math.round(siren.vol * 100) + '%';
     if (audio.master) audio.master.gain.value = 0.3 * vol;
     siren.masterVol = vol;
   }
   $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
-  $('sirVol').addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol', siren.vol); } catch (_) { /* ок */ } applyVolume(); });
+  ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
   $('gSettings').addEventListener('click', () => openSettings(true));

@@ -130,8 +130,12 @@
   #garage > .gtop { pointer-events: none; }
   .gtop { position: fixed; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .gtop > * { pointer-events: auto; }
-  .logo { font-weight: 900; font-size: 22px; letter-spacing: .14em; text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none !important; }
-  .logo span { color: var(--acc); }
+  .logo { font-weight: 900; font-size: 24px; letter-spacing: .06em; pointer-events: none !important;
+          background: linear-gradient(100deg, #00e08a 0%, #7dff4f 45%, #00c6a7 75%, #00e08a 100%); background-size: 220% 100%;
+          -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+          filter: drop-shadow(0 0 10px rgba(0,230,140,.45)) drop-shadow(0 2px 6px rgba(0,0,0,.7)); animation: logoShine 6s linear infinite; }
+  .logo span { color: transparent; -webkit-text-fill-color: transparent; }
+  @keyframes logoShine { to { background-position: 220% 0; } }
   .logo small { display: block; font-size: 10px; letter-spacing: .3em; opacity: .55; font-weight: 600; }
   .gpanel { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + var(--sab)); width: min(560px, calc(100% - 20px));
     padding: 12px 12px 12px; border-radius: 20px; background: rgba(10,12,18,.72); border: 1px solid var(--line);
@@ -174,6 +178,9 @@
   /* ---------- пульт СГУ ---------- */
   #sgu { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + var(--sat)); display: none; flex-wrap: wrap; justify-content: center; max-width: min(96vw, 560px); gap: 6px; padding: 6px; border-radius: 16px; z-index: 6; }
   #sgu.open { display: flex; }
+  .sguvol { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-size: 12px; font-weight: 700; }
+  .sguvol input { flex: 1; height: 26px; accent-color: #6d8fff; touch-action: pan-y; }
+  .sguvol output { min-width: 34px; text-align: right; opacity: .8; }
   .sbtn { min-width: 58px; height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); font-size: 12.5px; font-weight: 700; touch-action: none; }
   .sbtn.on { background: linear-gradient(180deg, #3a6bff, #1d3fc4) !important; color: #fff !important; border-color: #6d8fff; box-shadow: 0 0 14px rgba(60,110,255,.6) !important; }
   .sbtn.quack.on, .sbtn.quack:active { background: linear-gradient(180deg, #ff4a3a, #b81d12) !important; border-color: #ff8a7a; box-shadow: 0 0 14px rgba(255,60,40,.6) !important; color: #fff !important; }
@@ -241,6 +248,7 @@
   <button class="sbtn" data-sgu="pulsar">Pulsar</button>
   <button class="sbtn quack" data-sgu="man">MAN</button>
   <button class="sbtn quack" data-sgu="quack">HORN</button>
+  <label class="sguvol"><span>🔊 Хазард</span><input type="range" id="sirVol2" min="0" max="1" step="0.01"><output id="sirOut2"></output></label>
 </div>
 
 <div id="sheet" class="glass">
@@ -291,7 +299,7 @@
 
 <div id="garage">
   <div class="gtop">
-    <div class="logo">МАШИН<span>КИ</span><small>гараж</small></div>
+    <div class="logo">kavkaz<span>_cars</span><small>гараж</small></div>
     <button class="ibtn" id="gSettings" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
   </div>
   <div class="gpanel">
@@ -339,7 +347,7 @@
     </div>
     <h3>Звук</h3>
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
-    <div class="row"><label><span>Сирена</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div>
+    <div class="row"><label><span>Спецсигнал (Хазард: сирена, MAN, HORN)</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div>
     <h3>Графика</h3>
     <div class="chips" id="quality">
       <button class="chip" data-q="auto">Авто</button>

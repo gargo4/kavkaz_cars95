@@ -26,11 +26,13 @@ const car = (o) => ({
 
 export const CARS = {
   camry: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'i4', idle: 750, red: 6200, rough: 0.2, res: 160, lp: 1250, vol: 0.9 },
     name: 'Камри', drive: 'FWD', mass: 1550, a: 1.40, b: 1.45, power: 135000,
     vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
   }),
   gelik: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
     exhaust: [[0.96, 0.335, -0.77, 1, 0, -0.25], [0.96, 0.335, -0.65, 1, 0, -0.25], [-0.96, 0.335, -0.77, -1, 0, -0.25], [-0.96, 0.335, -0.65, -1, 0, -0.25]],   // боковой выхлоп перед задними колёсами, как у G63
     name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.393, b: 1.393, track: 1.55, hcg: 0.85,
@@ -42,6 +44,7 @@ export const CARS = {
     credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
   }),
   priora: car({
+    defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 820, red: 6600, rough: 0.35, res: 190, lp: 1500, vol: 0.9 },
     name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.25, track: 1.35, hcg: 0.52,
     wheelR: 0.295, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
@@ -64,6 +67,7 @@ export const CARS = {
     credit: '«Old Car - VAZ 2107» — Arkady Gribachev, CC BY 4.0',
   }),
   volga: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'i4', idle: 780, red: 5600, rough: 0.4, res: 135, lp: 1000, vol: 1 },
     name: 'Волга 3110', drive: 'RWD', mass: 1400, a: 1.504, b: 1.252, track: 1.539, hcg: 0.55,
     wheelR: 0.327, power: 75000, peakForce: 6000, vmax: 46, brake: 12000, mu: 0.95,
@@ -74,6 +78,7 @@ export const CARS = {
     credit: '«Volga Gaz 3110 LOW POLY» — Royd45, CC BY 4.0',
   }),
   s63: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6500, rough: 0.5, res: 115, lp: 1050, vol: 1.3, pops: true, turbo: true },
     exhaust: [[0.62, 0.37, -2.44, 0, 0, -1], [0.49, 0.37, -2.47, 0, 0, -1], [-0.49, 0.37, -2.47, 0, 0, -1], [-0.62, 0.37, -2.44, 0, 0, -1]],
     name: 'S63 AMG', drive: 'RWD', mass: 2000, a: 1.496, b: 1.447, track: 1.60, hcg: 0.52,
@@ -85,6 +90,7 @@ export const CARS = {
     credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
   }),
   camry70: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 6600, rough: 0.15, res: 165, lp: 1400, vol: 0.9 },
     name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
     wheelR: 0.331, power: 180000, peakForce: 9500, vmax: 62, brake: 16000, mu: 1.05,
@@ -95,6 +101,7 @@ export const CARS = {
     nonCommercial: true,   // в платной сборке машина скрывается
   }),
   niva: car({
+    defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 850, red: 5400, rough: 0.55, res: 145, lp: 1000, vol: 1 },
     name: 'Нива', drive: 'AWD', mass: 1210, a: 1.151, b: 1.151, track: 1.425, hcg: 0.65,
     wheelR: 0.347, power: 59000, peakForce: 5600, vmax: 38, brake: 10500, mu: 0.95,
@@ -105,6 +112,7 @@ export const CARS = {
     credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   prado: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 5800, rough: 0.25, res: 125, lp: 1000, vol: 1.05 },
     name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
     wheelR: 0.389, power: 200000, peakForce: 12000, vmax: 52, brake: 22000, mu: 1.0,
@@ -115,6 +123,7 @@ export const CARS = {
     credit: '«Toyota Land Cruiser» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   bumer: car({
+    defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 700, red: 6800, rough: 0.45, res: 125, lp: 1200, vol: 1.2, pops: true },
     name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.496, b: 1.351, power: 190000,
     peakForce: 10500, vmax: 65, brake: 16500, mu: 1.12,

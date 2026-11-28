@@ -310,7 +310,7 @@
   function savedPaint(id) { try { return localStorage.getItem(paintKey(id)); } catch (_) { return null; } }
   function applyPaint(view) {
     const m = view && view.paintMat; if (!m) return;
-    const name = savedPaint(view.id);
+    const name = savedPaint(view.id) || CARS[view.id].defaultPaint || null;
     const entry = PAINTS.find((p) => p[0] === name);
     if (entry && entry[1]) m.color.setRGB(entry[1][0], entry[1][1], entry[1][2]);
     else if (view.paintBase) m.color.copy(view.paintBase);
@@ -682,7 +682,7 @@
 
   // ---------- настройки: громкость, графика ----------
   let quality = 'auto', vol = 0.8;
-  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol') || '0.8'); } catch (_) { /* ок */ }
+  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
   function applyQuality() {
     pixelRatio = quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : (isTouch ? 1.75 : 2));
     renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
@@ -692,11 +692,12 @@
   function applyVolume() {
     $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
     $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
+    $('sirVol2').value = siren.vol; $('sirOut2').textContent = Math.round(siren.vol * 100) + '%';
     if (audio.master) audio.master.gain.value = 0.3 * vol;
     siren.masterVol = vol;
   }
   $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
-  $('sirVol').addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol', siren.vol); } catch (_) { /* ок */ } applyVolume(); });
+  ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
   $('gSettings').addEventListener('click', () => openSettings(true));

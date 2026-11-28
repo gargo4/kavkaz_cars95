@@ -124,7 +124,7 @@ class Siren {
     n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
         n.hg.gain.setTargetAtTime(h * HORN_LEVEL, now, this.hornHeld ? 0.004 : 0.02);   // спад после отпускания ~60 мс, как на записи
-    n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.3 : 0, now, 0.01);
+    n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.22 : 0, now, 0.01);
   }
 }
 
