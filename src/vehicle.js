@@ -36,6 +36,7 @@ export class Vehicle {
     this.h = 0; this.hv = 0;                      // подъём кузова (м), скорость
     this.pitch = 0; this.pitchV = 0;              // + нос вверх
     this.roll = 0; this.rollV = 0;                // + левый борт вверх
+    this.fyF = 0; this.fxF = 0;                   // сглаженные силы шин для крена/клевка
     this.steerPos = 0; this.steer = 0;            // ввод руля / реальный угол колёс
     this.gasS = 0;                                // сглаженная педаль газа
     this.prevBeta = 0;
@@ -62,7 +63,9 @@ export class Vehicle {
     const M = c.mass, L = c.a + c.b;
     const Iz = M * c.a * c.b * c.izFactor;
     const Ip = M * Math.pow(0.35 * L, 2);
-    const Ir = M * 0.2;
+    // момент инерции крена: радиус инерции ~0.6 м (раньше 0.45 — кузов «дёргался» с частотой ~4 Гц,
+    // у настоящих машин крен раскачивается 1.5–2.5 раза в секунду)
+    const Ir = M * Math.pow(c.rollGyr || 0.6, 2);
     const speed = Math.hypot(this.u, this.v);
 
     // ---------- руль ----------
@@ -262,8 +265,14 @@ export class Vehicle {
 
     // ---------- интеграция подвески ----------
     const hdd = (sFz - M * G) / M;
-    const pdd = (tP + c.hcg * sFx) / Ip;
-    const rdd = (tR + c.hcg * sFy) / Ir;
+    const pdd = (tP + c.hcg * this.fxF) / Ip;
+    // Сила шины нарастает не мгновенно (длина релаксации шины): в заносе, когда колёса то цепляются,
+    // то срываются, боковая сила скачет — кузов должен наклоняться плавно, а не перещёлкиваться с борта на борт.
+    this.fyF += (sFy - this.fyF) * Math.min(1, dt / 0.07);
+    this.fxF += (sFx - this.fxF) * Math.min(1, dt / 0.05);
+    // демпфер крена (амортизаторы при наклоне работают и «на сжатие», и «на отбой» — гасим остаточную раскачку)
+    const rollDamp = 0.25 * (dF + dR) * c.track * c.track * this.rollV;
+    const rdd = (tR + c.hcg * this.fyF - rollDamp) / Ir;
     this.hv += hdd * dt; this.h += this.hv * dt;
     this.pitchV += pdd * dt; this.pitch += this.pitchV * dt;
     this.rollV += rdd * dt; this.roll += this.rollV * dt;
