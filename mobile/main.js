@@ -586,6 +586,8 @@
   // Телефоны дают включить звук только внутри «настоящего» жеста (отпускание пальца / клик), а не в момент касания.
   // Поэтому: создаём аудио при первом касании и при КАЖДОМ жесте будим его, пока оно не заработает.
   // iPhone: просим режим «воспроизведение», чтобы звук шёл даже при включённом беззвучном переключателе.
+  const music = new Music(LOBBY_MUSIC);
+  try { music.vol = parseFloat(localStorage.getItem('musVol') || '0.5'); } catch (_) { /* ок */ }
   const startAudio = () => {
     try {
       if (!audioOn) {
@@ -598,6 +600,7 @@
         // старые iPhone: короткий беззвучный буфер внутри жеста окончательно «разблокирует» звук
         const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0);
       }
+      if (ctx) music.start(ctx);
     } catch (_) { /* звук необязателен */ }
   };
 
@@ -766,9 +769,11 @@
     $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
     $('sirVol2').value = siren.vol; $('sirOut2').textContent = Math.round(siren.vol * 100) + '%';
     if (audio.master) audio.master.gain.value = 0.3 * vol;
+    $('musVol').value = music.vol; $('musOut').textContent = Math.round(music.vol * 100) + '%'; music.apply();
     siren.masterVol = vol;
   }
   $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
+  $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
@@ -784,6 +789,7 @@
   function enterGarage() {
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
+    music.setLevel(1);
     // в лобби спецсигналы глушим сами: сирена в STANDBY, MAN/HORN отпущены, стробы выключены
     siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 0; siren.manIdle = 9; siren.hornT = 9;
     kbdQuack = false; kbdMan = false; strobesOn = false;
@@ -794,6 +800,7 @@
   }
   function startDrive() {
     startAudio();
+    music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
     setSheet(false);
     veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0;

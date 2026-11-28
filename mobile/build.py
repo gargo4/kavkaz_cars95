@@ -30,6 +30,7 @@ parts = [
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
     (root / "mobile" / "fx.js").read_text(encoding="utf-8"),
     (root / "mobile" / "plates.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "music.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]
 script = "\n".join(parts).replace("</script>", "<\\/script>")
@@ -45,6 +46,10 @@ for glb in sorted((root / "assets" / "cars").glob("*.glb")):
     rel = f"assets/cars/{glb.name}"
     if rel in local:
         local = local.replace(rel, "data:model/gltf-binary;base64," + base64.b64encode(glb.read_bytes()).decode())
+for mf in sorted((root / "assets" / "music").glob("*.mp4")):
+    rel = f"assets/music/{mf.name}"
+    if rel in local:
+        local = local.replace(rel, "data:video/mp4;base64," + base64.b64encode(mf.read_bytes()).decode())
 (root / "play.html").write_text(local, encoding="utf-8")
 print(f"play.html: {len(local)/1e6:.1f} МБ (модели внутри)")
 # artifact.html — для артефакта (модели лежат в ассетах артефакта)
