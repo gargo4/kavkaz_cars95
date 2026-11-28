@@ -144,9 +144,21 @@ export const CARS = {
     exhaust: [[0.55, 0.21, -2.38, 0, 0, -1], [-0.55, 0.21, -2.38, 0, 0, -1]],
     credit: '«Bmw E38» — Ruletă (romanian_guy_0069), CC BY 4.0 (упрощена)',
   }),
+  changan: car({
+    plates: { front: [0, 0.61, 2.257], rear: [0, 0.93, -2.17] },
+    defaultPaint: 'Белый',
+    engine: { type: 'i4', idle: 750, red: 6200, rough: 0.2, res: 155, lp: 1250, vol: 0.95, turbo: true },
+    name: 'Changan UNI-Z', drive: 'FWD', mass: 1580, a: 1.305, b: 1.305, track: 1.64, hcg: 0.62,
+    wheelR: 0.39, power: 138000, peakForce: 9000, vmax: 55, brake: 16000, mu: 1.02,
+    kF: 26000, kR: 24000, cF: 2800, cR: 2600, arbF: 20000, arbR: 15000,
+    length: 4.49, width: 1.87, height: 1.6, color: 0xe8e8e8, hopSpeed: 2.2,
+    model: 'assets/cars/changan.glb',
+    strobes: [[0.2, 0.75, 2.217, 0, 0, 1], [-0.2, 0.75, 2.217, 0, 0, 1], [0.3, 0.45, 2.17, 0, 0, 1], [-0.3, 0.45, 2.171, 0, 0, 1]],
+    credit: '«Changan UNI-Z» — teenlin3, CC BY 4.0 (упрощена)',
+  }),
 };
 
-export const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer'];
+export const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan'];
 
 // Цвета кузова (множитель к серой текстуре краски; для машин-заготовок — сам цвет)
 export const PAINTS = [

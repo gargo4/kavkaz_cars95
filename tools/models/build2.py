@@ -63,6 +63,79 @@ def main(spec_path):
             if np.linalg.det(Mw[:3, :3]) < 0: idx = idx.reshape(-1, 3)[:, ::-1].ravel()   # зеркальная матрица → разворот треугольников
             prims.append(dict(pos=pos, nor=nor, uv=uv, idx=idx, mat=mat, mname=nm, wheel=wheel_key, path='/'.join(path)))
 
+    # ---------- «запечь» текстуру в цвета вершин (для сканов: после склейки и упрощения UV всё равно не годятся) ----------
+    BAKE = S.get('bakeColors')
+    if BAKE:
+        _imgc = {}
+        for p in prims:
+            pbm = mats_src[p['mat']].get('pbrMetallicRoughness', {}) if p['mat'] is not None else {}
+            if p['uv'] is None or 'baseColorTexture' not in pbm: p['col'] = np.ones((len(p['pos']), 3), np.float32) * 0.5; continue
+            ti = pbm['baseColorTexture']['index']
+            if ti not in _imgc:
+                im_ = j['images'][j['textures'][ti]['source']]; bv_ = j['bufferViews'][im_['bufferView']]; o_ = bv_.get('byteOffset', 0)
+                _imgc[ti] = np.asarray(Image.open(io.BytesIO(b[o_:o_ + bv_['byteLength']])).convert('RGB'), np.float32) / 255
+            im2 = _imgc[ti]; Hh, Ww = im2.shape[:2]
+            p['col'] = im2[np.clip((p['uv'][:, 1] % 1) * Hh, 0, Hh - 1).astype(int), np.clip((p['uv'][:, 0] % 1) * Ww, 0, Ww - 1).astype(int)]
+
+    # ---------- склеить вершины по положению (у «сканов» поверхность разорвана швами текстуры — при упрощении будут дыры) ----------
+    if S.get('weld'):
+        allp = np.vstack([p['pos'] for p in prims]); off = 0; key = np.round(allp / S['weld']).astype(np.int64)
+        _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+        AP = allp[first]; AN = np.vstack([p['nor'] for p in prims])[first] if all(p['nor'] is not None for p in prims) else None
+        AU = np.vstack([p['uv'] for p in prims])[first] if all(p['uv'] is not None for p in prims) else None
+        AC = None
+        if BAKE:
+            allc = np.vstack([p['col'] for p in prims]); AC = np.zeros((len(AP), 3)); cn = np.zeros(len(AP))
+            np.add.at(AC, inv, allc); np.add.at(cn, inv, 1); AC /= cn[:, None]
+        for p in prims:
+            n = len(p['pos']); m = inv[off:off + n]; off += n
+            p['idx'] = m[p['idx']].astype(np.uint32); p['pos'] = AP; p['nor'] = AN; p['uv'] = AU
+            if BAKE: p['col'] = AC
+        if BAKE:
+            from scipy.spatial import cKDTree
+            BAKE_TREE = (cKDTree(AP), AC)
+        print('  склеено вершин:', len(allp), '→', len(AP))
+
+    # ---------- убрать невидимое снаружи (двигатель, внутренние панели капота и т.п.) ----------
+    # z-буфер по точкам с ~20 направлений вокруг машины: треугольник оставляем, если хоть одна его точка видна
+    if S.get('cullHidden'):
+        res = S['cullHidden'].get('res', 1024); eps = S['cullHidden'].get('eps', 0.004)
+        dirs = []
+        for az in range(0, 360, 30):
+            for el in S["cullHidden"].get("els", (3, 20, 45)):
+                a, e = np.radians(az), np.radians(el); dirs.append([np.cos(e) * np.sin(a), -np.sin(e), np.cos(e) * np.cos(a)])
+        dirs.append([0, -1, 0])
+        allT = [(p, p['pos'][p['idx'].reshape(-1, 3)]) for p in prims]
+        vis = [np.zeros(len(T3), bool) for _, T3 in allT]
+        samp = [(1/3, 1/3, 1/3), (1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5)]
+        Q = np.concatenate([np.stack([T3[:, 0] * a + T3[:, 1] * b_ + T3[:, 2] * c for a, b_, c in samp], 1) for _, T3 in allT])   # (N,7,3)
+        owner = np.concatenate([np.full(len(T3), k) for k, (_, T3) in enumerate(allT)]); loc = np.concatenate([np.arange(len(T3)) for _, T3 in allT])
+        seen = np.zeros(len(Q), bool)
+        for dv in dirs:
+            dv = np.array(dv, float); dv /= np.linalg.norm(dv)
+            u = np.cross(dv, [0, 1, 0] if abs(dv[1]) < 0.9 else [1, 0, 0]); u /= np.linalg.norm(u); w = np.cross(dv, u)
+            X = Q @ u; Y = Q @ w; Z = -(Q @ dv)                           # Z больше — ближе к зрителю
+            px = (X.max() - X.min()) / res
+            ix = ((X - X.min()) / px).astype(np.int64).clip(0, res - 1); iy = ((Y - Y.min()) / px).astype(np.int64).clip(0, res - 1)
+            key = ix * res + iy
+            zb = np.full(res * res, -1e9); np.maximum.at(zb, key.ravel(), Z.ravel())
+            seen |= (Z >= zb[key] - eps).any(1)
+        for k in range(len(allT)):
+            m = seen[owner == k]; p = allT[k][0]
+            p['idx'] = p['idx'].reshape(-1, 3)[m].ravel()
+        prims = [p for p in prims if len(p['idx'])]
+        print('  видимых треугольников:', int(seen.sum()), 'из', len(seen))
+
+    # ---------- предварительное облегчение (для «сканов»: сначала упрощаем целиком, потом делим по ролям — без щелей) ----------
+    if S.get('preTris'):
+        tot = sum(len(p['idx']) // 3 for p in prims)
+        for p in prims:
+            n = len(p['idx']) // 3; tgt = max(60, int(S['preTris'] * n / tot))
+            if n > tgt * 1.05:
+                P2, F2, N2, U2 = simplify(p['pos'], p['idx'], tgt, nor=p['nor'], uv=p['uv'])
+                p['pos'], p['idx'], p['nor'], p['uv'] = P2.astype(np.float64), F2.ravel().astype(np.uint32), N2, U2
+        print('  предварительно облегчено до', sum(len(p['idx']) // 3 for p in prims), 'треуг.')
+
     # ---------- колёса по геометрии: компоненты целиком внутри цилиндра колеса ----------
     if S.get('wheelCenters'):
         R = S['wheelRadius'] * 1.06; HW = S['wheelHalfWidth']
@@ -147,13 +220,22 @@ def main(spec_path):
         pb = src.setdefault('pbrMetallicRoughness', {})
         paint = role == 'paint'
         # текстуры с KHR_texture_transform (тайлинг бликов и т.п.) без расширения выглядят неверно — убираем
+        if BAKE:
+            for slot in ('baseColorTexture', 'metallicRoughnessTexture'): pb.pop(slot, None)
+            for slot in ('normalTexture', 'occlusionTexture', 'emissiveTexture'): src.pop(slot, None)
         for holder, slot in ((pb, 'baseColorTexture'), (pb, 'metallicRoughnessTexture'), (src, 'normalTexture'), (src, 'occlusionTexture'), (src, 'emissiveTexture')):
             if slot in holder and 'extensions' in holder[slot]: holder.pop(slot)
         for slot in ('baseColorTexture', 'metallicRoughnessTexture'):
             if slot in pb: pb[slot] = {'index': tex(pb[slot]['index'], gray=paint and slot == 'baseColorTexture', kind='color' if slot == 'baseColorTexture' else 'orm')}
         for slot, kind in (('normalTexture', 'normal'), ('occlusionTexture', 'orm'), ('emissiveTexture', 'color')):
             if slot in src: src[slot] = {'index': tex(src[slot]['index'], kind=kind)}
+        if BAKE:
+            for slot in ('baseColorTexture', 'metallicRoughnessTexture'): pb.pop(slot, None)
+            src.pop('normalTexture', None); src.pop('occlusionTexture', None)
+            if not paint: pb['baseColorFactor'] = [1, 1, 1, 1]; pb['metallicFactor'] = 0.0; pb['roughnessFactor'] = 0.45
         low = nm.lower()
+        if paint and (S.get('texPaint') or {}).get('noMap'):   # у «сканов» краска — чистый цвет, без пятнистой текстуры
+            pb.pop('baseColorTexture', None); pb.pop('metallicRoughnessTexture', None); src.pop('normalTexture', None)
         if paint:
             pb['baseColorFactor'] = list(S.get('paintDefault', [0.85, 0.85, 0.85])) + [1]
             pb['metallicFactor'] = 0.35; pb['roughnessFactor'] = 0.4
@@ -195,19 +277,27 @@ def main(spec_path):
             c = centers[p['wheel']]
             add((names[p['wheel']], 'wheel', p['mat']), p['pos'] - c, p['nor'], p['uv'], p['idx']); continue
         r = role_of(p)
-        TL = S.get('texLights')
-        if TL and p['mname'] == TL['mat'] and p['uv'] is not None:
-            # фары/фонари нарисованы на общей текстуре: делим треугольники по цвету текстуры и положению
+        TL = S.get('texLights'); TP = S.get('texPaint')
+        if TP and p['mname'] == TP['mat'] and p['uv'] is not None:
+            add((None, 'texsplit', p['mat']), p['pos'], p['nor'], p['uv'], p['idx']); continue   # делим ПОСЛЕ облегчения — без щелей
+        if (TL and p['mname'] == TL['mat']) and p['uv'] is not None:
+            # фары/фонари/краска нарисованы на общей текстуре: делим треугольники по цвету текстуры и положению
             pb = mats_src[p['mat']].get('pbrMetallicRoughness', {})
             img = np.asarray(src_image(pb['baseColorTexture']['index']).convert('RGB'), np.float32) / 255
             Hh, Ww = img.shape[:2]
             tri = p['idx'].reshape(-1, 3); uvc = p['uv'][tri].mean(1); zc = p['pos'][tri].mean(1)[:, 2]
             px = np.clip((uvc[:, 0] % 1) * Ww, 0, Ww - 1).astype(int); py = np.clip((uvc[:, 1] % 1) * Hh, 0, Hh - 1).astype(int)
             col = img[py, px]; lum = col @ np.array([0.2126, 0.7152, 0.0722])
-            red = (col[:, 0] > TL.get('redMin', 0.3)) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2])
-            head = (zc > TL['front']) & (lum > TL.get('headLum', 0.5))
-            brake = (zc < TL['rear']) & red
-            for rr, m in (('light_head', head), ('light_brake', brake & ~head), ('body', ~head & ~brake)):
+            sat = col.max(1) - col.min(1)
+            head = np.zeros(len(tri), bool); brake = np.zeros(len(tri), bool)
+            if TL and p['mname'] == TL['mat']:
+                red = (col[:, 0] > TL.get('redMin', 0.3)) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2])
+                if 'front' in TL: head = (zc > TL['front']) & (lum > TL.get('headLum', 0.5))
+                brake = (zc < TL['rear']) & red & ~head
+            paint = np.zeros(len(tri), bool)
+            if TP and p['mname'] == TP['mat']:
+                paint = (lum > TP.get('lumMin', 0.55)) & (sat < TP.get('satMax', 0.12)) & ~head & ~brake
+            for rr, m in (('light_head', head), ('light_brake', brake), ('paint', paint), ('body', ~head & ~brake & ~paint)):
                 if m.any(): add((None, rr, p['mat']), p['pos'], p['nor'], p['uv'], tri[m].ravel())
             continue
         if r == 'split':
@@ -236,7 +326,7 @@ def main(spec_path):
     def wgt(role, mat):
         nm = mname(mat)
         if nm in wts: return wts[nm]
-        return S.get('paintWeight', 4) if role == 'paint' else 1
+        return S.get('paintWeight', 4) if role in ('paint', 'texsplit') else 1
     tot_body = sum(sum(len(x[3]) // 3 for x in pc) * wgt(r, m) for (wn, r, m), pc in groups.items() if not wn)
     for (wname, role, mat), pieces in groups.items():
         d = merge(pieces)
@@ -252,6 +342,55 @@ def main(spec_path):
             if n > tgt * 1.05:
                 P2, F2, N2, U2 = simplify(d['pos'], d['idx'], tgt, nor=d['nor'], uv=d['uv'])
                 d = {'pos': P2, 'idx': F2.ravel(), 'nor': N2, 'uv': U2}
+        if BAKE:
+            dist, nn_ = BAKE_TREE[0].query(d['pos'], k=4)
+            w_ = 1 / (dist + 1e-4); d = dict(d); d['col'] = ((BAKE_TREE[1][nn_] * w_[..., None]).sum(1) / w_.sum(1)[:, None]).astype(np.float32)
+            d['uv'] = None
+        if S.get('fixNormals') and not wname:
+            # у «сканов» нормали/обход треугольников перемешаны: разворачиваем грани наружу (от центра машины)
+            # и пересчитываем гладкие нормали по соседям
+            P_ = d['pos'].astype(np.float64); F_ = d['idx'].reshape(-1, 3).copy()
+            fn = np.cross(P_[F_[:, 1]] - P_[F_[:, 0]], P_[F_[:, 2]] - P_[F_[:, 0]])
+            cen = np.array(S['fixNormals'].get('center', [0, 0.75, 0]))
+            flip = (fn * (P_[F_].mean(1) - cen)).sum(1) < 0
+            F_[flip] = F_[flip][:, ::-1]; fn[flip] *= -1
+            key = np.round(P_, 4); _, vid = np.unique(key, axis=0, return_inverse=True); vid = vid.ravel()
+            acc_n = np.zeros((vid.max() + 1, 3)); 
+            for k in range(3): np.add.at(acc_n, vid[F_[:, k]], fn)
+            vn = acc_n[vid]; vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
+            d = dict(d); d['idx'] = F_.ravel().astype(np.uint32); d['nor'] = vn.astype(np.float32)
+        if role == 'texsplit':
+            TP = S['texPaint']; TL = S.get('texLights') or {}
+            pb = mats_src[mat].get('pbrMetallicRoughness', {})
+            img = np.asarray(src_image(pb['baseColorTexture']['index']).convert('RGB'), np.float32) / 255
+            Hh, Ww = img.shape[:2]; tri = d['idx'].reshape(-1, 3)
+            uvc = d['uv'][tri].mean(1) if d['uv'] is not None else None; zc = d['pos'][tri].mean(1)[:, 2]
+            # цвет треугольника — среднее по трём вершинам и центру (устойчивее к пятнам текстуры)
+            def samp(uv):
+                return img[np.clip((uv[:, 1] % 1) * Hh, 0, Hh - 1).astype(int), np.clip((uv[:, 0] % 1) * Ww, 0, Ww - 1).astype(int)]
+            col = d['col'][tri].mean(1) if BAKE else (samp(uvc) * 2 + samp(d['uv'][tri[:, 0]]) + samp(d['uv'][tri[:, 1]]) + samp(d['uv'][tri[:, 2]])) / 5
+            lum = col @ np.array([0.2126, 0.7152, 0.0722]); sat = col.max(1) - col.min(1)
+            red = (col[:, 0] > TL.get('redMin', 0.3)) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2])
+            brake = (zc < TL['rear']) & red if 'rear' in TL else np.zeros(len(tri), bool)
+            paint = (lum > TP.get('lumMin', 0.55)) & (sat < TP.get('satMax', 0.12)) & ~brake
+            # сглаживание по соседям: одиночные «пятна» среди краски — тоже краска (и наоборот)
+            key = np.round(d['pos'], 4); _, vid = np.unique(key, axis=0, return_inverse=True); vid = vid.ravel()
+            tv = vid[tri]
+            for _ in range(TP.get('smooth', 3)):
+                acc_ = np.zeros(vid.max() + 1); cntv = np.zeros(vid.max() + 1)
+                for k in range(3): np.add.at(acc_, tv[:, k], paint.astype(float)); np.add.at(cntv, tv[:, k], 1)
+                ratio = (acc_ / np.maximum(cntv, 1))[tv].mean(1)
+                paint = np.where(ratio > 0.6, True, np.where(ratio < 0.25, False, paint)) & ~brake
+            for rr, m in (('paint', paint), ('light_brake', brake), ('body', ~paint & ~brake)):
+                if not m.any(): continue
+                used, inv = np.unique(tri[m].ravel(), return_inverse=True)
+                dd = {'pos': d['pos'][used], 'nor': d['nor'][used] if d['nor'] is not None else None, 'uv': d['uv'][used] if d['uv'] is not None else None,
+                      'col': d['col'][used] if (d.get('col') is not None and rr != 'paint') else None, 'idx': inv.astype(np.uint32)}
+                base = {'paint': 'paint_body', 'body': 'body'}.get(rr, rr)
+                cnt[base] = cnt.get(base, 0) + 1
+                nn = base if (base == 'paint_body' and cnt[base] == 1) else f'{base}_{cnt[base]}'
+                body_nodes.append(W.node(nn, W.mesh(nn, dd, material(mat, rr))))
+            continue
         mid = material(mat, 'paint' if role == 'paint' else role)
         if wname:
             nn = f'{wname}_p{len(wheel_children[wname])}'

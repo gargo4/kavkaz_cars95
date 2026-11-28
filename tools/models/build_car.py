@@ -72,6 +72,7 @@ class Writer:
         attrs = {'POSITION': self.accessor(d['pos'], 5126, 'VEC3', 34962, True)}
         if d['nor'] is not None: attrs['NORMAL'] = self.accessor(d['nor'], 5126, 'VEC3', 34962)
         if d['uv'] is not None: attrs['TEXCOORD_0'] = self.accessor(d['uv'], 5126, 'VEC2', 34962)
+        if d.get('col') is not None: attrs['COLOR_0'] = self.accessor(np.asarray(d['col'], np.float32), 5126, 'VEC3', 34962)
         idx = d['idx'].astype(np.uint16 if d['pos'].shape[0] < 65535 else np.uint32)
         ia = self.accessor(idx.reshape(-1, 1), 5123 if idx.dtype == np.uint16 else 5125, 'SCALAR', 34963)
         self.j['meshes'].append({'name': name, 'primitives': [{'attributes': attrs, 'indices': ia, 'material': mat}]})

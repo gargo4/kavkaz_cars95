@@ -28,7 +28,8 @@ def load(path, tint=None):
             f = np.array(pbr.get('baseColorFactor', [1, 1, 1, 1]), np.float32)
             if tint is not None and n.get('name') == 'paint_body': f[:3] = tint
             tex = imgs[j['textures'][pbr['baseColorTexture']['index']]['source']] if 'baseColorTexture' in pbr else None
-            tris.append((pos, uv, idx.reshape(-1, 3), f, tex, w, n.get('name', ''), m.get('alphaMode') == 'BLEND'))
+            col = acc(j, b, p['attributes']['COLOR_0'])[:, :3] if 'COLOR_0' in p['attributes'] else None
+            tris.append((pos, uv if col is None else col, idx.reshape(-1, 3), f, tex if col is None else 'vcol', w, n.get('name', ''), m.get('alphaMode') == 'BLEND'))
         for c in n.get('children', []): walk(c, t, w)
     for r in j['scenes'][0]['nodes']: walk(r, np.zeros(3, np.float32), False)
     return tris
@@ -65,7 +66,9 @@ def render(tris, eye, target, W=640, H=360, fov=32, hi_wheels=False, turns_on=Fa
             if not m.any(): continue
             n = np.cross(pos[b_] - pos[a], pos[c] - pos[a]); nl = np.linalg.norm(n)
             shade = 0.45 + 0.55 * abs(n @ light) / nl if nl > 0 else 0.8
-            if tex is not None:
+            if isinstance(tex, str):
+                rgb = np.broadcast_to((uv[a] + uv[b_] + uv[c]) / 3 * fac[:3], gx.shape + (3,)); alpha = np.full(gx.shape, fac[3])
+            elif tex is not None:
                 U = (l0 * uv[a, 0] / z[a] + l1 * uv[b_, 0] / z[b_] + l2 * uv[c, 0] / z[c]) * zz
                 V = (l0 * uv[a, 1] / z[a] + l1 * uv[b_, 1] / z[b_] + l2 * uv[c, 1] / z[c]) * zz
                 th, tw = tex.shape[:2]
