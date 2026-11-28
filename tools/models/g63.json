@@ -1,0 +1,81 @@
+{
+ "id": "gelik",
+ "input": "/tmp/newm/g63.glb",
+ "output": "out/gelik.glb",
+ "wheelCenters": [
+  [
+   0.775,
+   0.44,
+   1.47
+  ],
+  [
+   -0.775,
+   0.44,
+   1.47
+  ],
+  [
+   0.775,
+   0.44,
+   -1.315
+  ],
+  [
+   -0.775,
+   0.44,
+   -1.315
+  ]
+ ],
+ "wheelRadius": 0.42,
+ "wheelHalfWidth": 0.17,
+ "center": true,
+ "dropMatch": "^(brabus_dash_skin|leatherbmp2|door_plastic|carbon_sesto3|G-class_foglights|black3|seat_plastic|gavril_v8\\.001|red_b\\.002|trucks_mechanical|vehicle_generic_smallspecmap.*|gt_34|leather_wheel|steeringwheel_plastic|leather_jesko2|light1|ptn_leather_016_lcao|AMG_dash_black|RGB_int|red_b|G900_rocket_urus_27__PAINT_2|G900_rocket_urus_27__PAINT_2_[1236789]|int_badges.*|symbols|IntWindows|AMG_steering_black|interiordfs|G-class_speedo_red|Music|speakers2_d|common_black020|common_black010\\.001)$",
+ "dropNodes": "doorpanel|ujoint|^_wheel_",
+ "paint": [
+  "bodypaint"
+ ],
+ "paintDefault": [
+  0.03,
+  0.03,
+  0.035
+ ],
+ "lightsHead": [
+  "G-class_lightled",
+  "lamp_alpha"
+ ],
+ "lightsBrake": [
+  "G-class_taillight_1"
+ ],
+ "turnNodes": "signal_[LR]_AMG",
+ "glass": [
+  "G-class_glass",
+  "G-class_glass.004",
+  "G-class_glass_tint"
+ ],
+ "chrome": [
+  "AMG_silver",
+  "radiator_silver",
+  "exhausts_silver"
+ ],
+ "targetTris": 60000,
+ "wheelTris": 3500,
+ "tex": 512,
+ "weights": {
+  "G-class_black": 0.6,
+  "G-class_underbody": 0.25,
+  "common_black033": 0.6,
+  "black4": 0.6,
+  "window_plastic": 0.6,
+  "G900_rocket_urus_27__PAINT_2_0": 0.5
+ },
+ "glassAlpha": 0.85,
+ "glassNodes": [
+  "doorglass",
+  "G-class_glass_tint"
+ ],
+ "keep": [
+  "G-class_glass_tint",
+  "G-class_glass",
+  "G-class_glass.004",
+  "G-class_taillight_1",
+  "G-class_lightled"
+ ]
+}

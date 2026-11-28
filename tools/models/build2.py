@@ -49,6 +49,8 @@ def main(spec_path):
         for p in j['meshes'][mi]['primitives']:
             if p.get('mode', 4) != 4: continue
             mat = p.get('material'); nm = mname(mat)
+            if S.get('glassNodes') and re.search(S['glassNodes'][0], '/'.join(path)):   # узлы-стёкла с «чужим» материалом
+                mat = [m.get('name') for m in mats_src].index(S['glassNodes'][1]); nm = mname(mat)
             if nm in S.get('drop', []) or (dmat and dmat.search(nm)): continue
             pos = acc(j, b, p['attributes']['POSITION']).astype(np.float64)
             pos = (np.c_[pos, np.ones(len(pos))] @ Mw.T)[:, :3]
@@ -161,7 +163,7 @@ def main(spec_path):
             pb['metallicFactor'] = 0.0; pb.setdefault('roughnessFactor', 0.6)   # glTF по умолчанию металл=1 — для пластика это неверно
         if nm in S.get('glass', []) or 'KHR_materials_transmission' in ext:
             src['alphaMode'] = 'BLEND'; f = pb.get('baseColorFactor', [1, 1, 1, 1])
-            pb['baseColorFactor'] = [min(f[0], 0.15), min(f[1], 0.17), min(f[2], 0.2), 0.45]
+            pb['baseColorFactor'] = [min(f[0], 0.15), min(f[1], 0.17), min(f[2], 0.2), S.get('glassAlpha', 0.45)]
             pb['metallicFactor'] = 0.2; pb['roughnessFactor'] = 0.05
             if role.startswith('light'):   # стекло фары/фонаря — почти прозрачное, чтобы были видны лампы под ним
                 pb['baseColorFactor'] = [1, 1, 1, 0.15]; pb.pop('baseColorTexture', None)
@@ -193,6 +195,21 @@ def main(spec_path):
             c = centers[p['wheel']]
             add((names[p['wheel']], 'wheel', p['mat']), p['pos'] - c, p['nor'], p['uv'], p['idx']); continue
         r = role_of(p)
+        TL = S.get('texLights')
+        if TL and p['mname'] == TL['mat'] and p['uv'] is not None:
+            # фары/фонари нарисованы на общей текстуре: делим треугольники по цвету текстуры и положению
+            pb = mats_src[p['mat']].get('pbrMetallicRoughness', {})
+            img = np.asarray(src_image(pb['baseColorTexture']['index']).convert('RGB'), np.float32) / 255
+            Hh, Ww = img.shape[:2]
+            tri = p['idx'].reshape(-1, 3); uvc = p['uv'][tri].mean(1); zc = p['pos'][tri].mean(1)[:, 2]
+            px = np.clip((uvc[:, 0] % 1) * Ww, 0, Ww - 1).astype(int); py = np.clip((uvc[:, 1] % 1) * Hh, 0, Hh - 1).astype(int)
+            col = img[py, px]; lum = col @ np.array([0.2126, 0.7152, 0.0722])
+            red = (col[:, 0] > TL.get('redMin', 0.3)) & (col[:, 0] > 1.6 * col[:, 1]) & (col[:, 0] > 1.6 * col[:, 2])
+            head = (zc > TL['front']) & (lum > TL.get('headLum', 0.5))
+            brake = (zc < TL['rear']) & red
+            for rr, m in (('light_head', head), ('light_brake', brake & ~head), ('body', ~head & ~brake)):
+                if m.any(): add((None, rr, p['mat']), p['pos'], p['nor'], p['uv'], tri[m].ravel())
+            continue
         if r == 'split':
             tri = p['idx'].reshape(-1, 3); zc = p['pos'][tri].mean(1)[:, 2]
             for rr, m in (('light_head', zc > 0), ('light_brake', zc <= 0)):
@@ -231,6 +248,7 @@ def main(spec_path):
             else:
                 tgt = max(60, int((target - 4 * wheel_t) * n * wgt(role, mat) / max(tot_body, 1)))
                 tgt = min(tgt, n)
+            if mname(mat) in S.get('keep', []): tgt = n   # мелкие важные детали (стёкла) не упрощаем
             if n > tgt * 1.05:
                 P2, F2, N2, U2 = simplify(d['pos'], d['idx'], tgt, nor=d['nor'], uv=d['uv'])
                 d = {'pos': P2, 'idx': F2.ravel(), 'nor': N2, 'uv': U2}

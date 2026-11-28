@@ -32,18 +32,24 @@ export const CARS = {
   }),
   gelik: car({
     engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
-    exhaust: [[0.995, 0.38, -0.8, 1, 0, -0.3], [-0.995, 0.38, -0.8, -1, 0, -0.3]],   // боковой выхлоп перед задними колёсами, как у G63
-    name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.5, b: 1.5, track: 1.75, hcg: 0.85,
-    wheelR: 0.40, power: 210000, peakForce: 12000, vmax: 55, brake: 22000, mu: 1.0,
+    exhaust: [[0.96, 0.335, -0.77, 1, 0, -0.25], [0.96, 0.335, -0.65, 1, 0, -0.25], [-0.96, 0.335, -0.77, -1, 0, -0.25], [-0.96, 0.335, -0.65, -1, 0, -0.25]],   // боковой выхлоп перед задними колёсами, как у G63
+    name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.393, b: 1.393, track: 1.55, hcg: 0.85,
+    wheelR: 0.415, power: 210000, peakForce: 12000, vmax: 55, brake: 22000, mu: 1.0,
     kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
-    length: 4.7, width: 1.95, height: 1.95, color: 0x0d0d0f, hopSpeed: 2.0,
+    length: 4.72, width: 1.98, height: 1.93, color: 0x0d0d0f, hopSpeed: 2.0,
+    model: 'assets/cars/gelik.glb',
+    strobes: [[0.22, 0.93, 2.127, 0, 0, 1], [-0.22, 0.93, 2.118, 0, 0, 1], [0.36, 0.55, 2.249, 0, 0, 1], [-0.36, 0.55, 2.249, 0, 0, 1]],
+    credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
   }),
   priora: car({
     engine: { type: 'i4', idle: 820, red: 6600, rough: 0.35, res: 190, lp: 1500, vol: 0.9 },
-    name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.35, track: 1.45, hcg: 0.52,
-    wheelR: 0.31, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
-    kF: 20000, kR: 18000, cF: 2100, cR: 1900, arbF: 12000, arbR: 9000,
-    length: 4.35, width: 1.68, height: 1.42, color: 0xb9bdc4, hopSpeed: 2.5,
+    name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.25, track: 1.35, hcg: 0.52,
+    wheelR: 0.295, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
+    kF: 20000, kR: 18000, cF: 2100, cR: 1900, arbF: 14500, arbR: 10500,   // колея уже (1.35) — стабилизаторы жёстче
+    length: 4.34, width: 1.72, height: 1.37, color: 0xb9bdc4, hopSpeed: 2.5,
+    model: 'assets/cars/priora.glb',
+    strobes: [[0.2, 0.6, 2.018, 0, 0, 1], [-0.2, 0.6, 2.017, 0, 0, 1], [0.32, 0.36, 2.089, 0, 0, 1], [-0.32, 0.36, 2.089, 0, 0, 1]],
+    credit: '«Lada Priora concept» — LanosBeamng, CC BY 4.0 (упрощена)',
   }),
   vaz2107: car({
     engine: { type: 'i4', idle: 850, red: 5800, rough: 0.6, res: 150, lp: 1100, vol: 1 },
@@ -110,10 +116,15 @@ export const CARS = {
   }),
   bumer: car({
     engine: { type: 'v8', idle: 700, red: 6800, rough: 0.45, res: 125, lp: 1200, vol: 1.2, pops: true },
-    name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.45, b: 1.40, power: 190000,
+    name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.496, b: 1.351, power: 190000,
     peakForce: 10500, vmax: 65, brake: 16500, mu: 1.12,
     kF: 28000, kR: 28000, arbF: 21000, arbR: 17000,
-    length: 4.7, width: 1.8, height: 1.4, color: 0x0b0c10,
+    length: 4.85, width: 1.86, height: 1.4, color: 0x0b0c10,
+    track: 1.548, wheelR: 0.342,
+    model: 'assets/cars/bumer.glb',
+    strobes: [[0.2, 0.5, 2.299, 0, 0, 1], [-0.2, 0.5, 2.299, 0, 0, 1], [0.3, 0.3, 2.324, 0, 0, 1], [-0.3, 0.3, 2.324, 0, 0, 1]],
+    exhaust: [[0.55, 0.21, -2.38, 0, 0, -1], [-0.55, 0.21, -2.38, 0, 0, -1]],
+    credit: '«Bmw E38» — Ruletă (romanian_guy_0069), CC BY 4.0 (упрощена)',
   }),
 };
 

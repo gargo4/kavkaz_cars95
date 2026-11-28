@@ -1,0 +1,59 @@
+{
+ "id": "bumer",
+ "input": "/tmp/newm/e38.glb",
+ "output": "out/bumer.glb",
+ "wheelMatch": "^(FL|FR|RL|RR)$",
+ "dropNodes": "^(STWHEEL|volan|COLIDER)$",
+ "drop": [
+  "COLIDER__0",
+  "interior",
+  "torpedo.4",
+  "torpedo.5",
+  "torpedo.6",
+  "torpedo.7",
+  "torpedo.0",
+  "torpedo.008",
+  "navigatie",
+  "szyber.5"
+ ],
+ "paint": [
+  "primary"
+ ],
+ "paintDefault": [
+  0.03,
+  0.03,
+  0.035
+ ],
+ "lightsHead": [
+  "front"
+ ],
+ "lightsBrake": [
+  "back"
+ ],
+ "lightsTurn": [
+  "left",
+  "right"
+ ],
+ "glass": [
+  "glass"
+ ],
+ "chrome": [
+  "chrome",
+  "rims",
+  "oglinzi"
+ ],
+ "targetTris": 50000,
+ "wheelTris": 3000,
+ "tex": 512,
+ "weights": {
+  "negru": 0.6
+ },
+ "glassAlpha": 0.8,
+ "keep": [
+  "glass",
+  "back",
+  "front",
+  "left",
+  "right"
+ ]
+}

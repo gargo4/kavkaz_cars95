@@ -1,0 +1,57 @@
+{
+ "id": "priora",
+ "input": "/tmp/newm/priora.glb",
+ "output": "out/priora.glb",
+ "rotY180": true,
+ "scale": 0.813,
+ "wheelCenters": [
+  [
+   0.675,
+   0.37,
+   1.244
+  ],
+  [
+   -0.675,
+   0.37,
+   1.244
+  ],
+  [
+   0.675,
+   0.37,
+   -1.256
+  ],
+  [
+   -0.675,
+   0.37,
+   -1.256
+  ]
+ ],
+ "wheelRadius": 0.3,
+ "wheelHalfWidth": 0.13,
+ "center": true,
+ "paint": [
+  "material"
+ ],
+ "paintDefault": [
+  0.3,
+  0.02,
+  0.03
+ ],
+ "glass": [
+  ".001"
+ ],
+ "texLights": {
+  "mat": "Priora_Concept.001",
+  "front": 1.55,
+  "rear": -1.6,
+  "headLum": 0.55,
+  "redMin": 0.16
+ },
+ "targetTris": 30000,
+ "wheelTris": 2200,
+ "tex": 512,
+ "glassAlpha": 0.8,
+ "keep": [
+  ".001"
+ ]
+}
