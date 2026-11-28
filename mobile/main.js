@@ -362,13 +362,14 @@
     if (on) {
       danceT += dt;
       // плавная синусоида ~0.8 раза в секунду, ход ±9 см; первый подъём — мягко
-      tgt = 0.09 * Math.sin(danceT * Math.PI * 2 * 0.8) * Math.min(1, danceT / 0.8);
+      tgt = 0.09 * Math.sin(danceT * Math.PI * 2 * 1.2) * Math.min(1, danceT / 0.6);   // 1.2 раза в секунду
     }
     for (let i = 0; i < 4; i++) danceOff[i] += (tgt - danceOff[i]) * Math.min(1, dt * (on ? 8 : 3));
     veh.danceOff = danceOff;
     // звук пневмы: по скорости изменения заданной высоты кузова
     const cfg = CARS[carId];
-    const H = (tune.rideHeight + 0.5 * ((tune.rideF || 0) + (tune.rideR || 0))) * cfg.rideRange + 0.25 * (danceOff[0] + danceOff[1] + danceOff[2] + danceOff[3]);
+    // танец звук не даёт — только ручная регулировка высоты
+    const H = (tune.rideHeight + 0.5 * ((tune.rideF || 0) + (tune.rideR || 0))) * cfg.rideRange;
     const rate = updateDance.prevH == null ? 0 : (H - updateDance.prevH) / Math.max(dt, 1e-3);
     updateDance.prevH = H;
     audio.air(dt, rate, cfg.mass);
