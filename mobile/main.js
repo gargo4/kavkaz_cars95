@@ -547,7 +547,23 @@
 
   const audio = new AudioFX();
   let audioOn = false;
-  const startAudio = () => { if (audioOn) return; try { audio.start(); audioOn = true; applyVolume(); } catch (_) { /* звук необязателен */ } };
+  // Телефоны дают включить звук только внутри «настоящего» жеста (отпускание пальца / клик), а не в момент касания.
+  // Поэтому: создаём аудио при первом касании и при КАЖДОМ жесте будим его, пока оно не заработает.
+  // iPhone: просим режим «воспроизведение», чтобы звук шёл даже при включённом беззвучном переключателе.
+  const startAudio = () => {
+    try {
+      if (!audioOn) {
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* старые браузеры */ }
+        audio.start(); audioOn = true; applyVolume();
+      }
+      const ctx = audio.ctx;
+      if (ctx && ctx.state !== 'running') {
+        ctx.resume();
+        // старые iPhone: короткий беззвучный буфер внутри жеста окончательно «разблокирует» звук
+        const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0);
+      }
+    } catch (_) { /* звук необязателен */ }
+  };
 
   // ===================================================== UI
   let toastT = 0;
@@ -722,8 +738,9 @@
     const end = (e) => { if (gDrag && e.pointerId === gDrag.id) gDrag = null; };
     addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
-  addEventListener('pointerdown', startAudio, { once: false });
-  addEventListener('keydown', startAudio);
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => addEventListener(ev, startAudio, { capture: true, passive: true }));
+  // вернулись в приложение/вкладку — звук мог «уснуть»
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running') { try { audio.ctx.resume(); } catch (_) { /* ок */ } } });
   PAINTS.forEach(([name, c]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.p = name;
     const sw = c ? 'rgb(' + c.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',') + ')' : 'conic-gradient(#c33,#3c3,#33c,#c33)';

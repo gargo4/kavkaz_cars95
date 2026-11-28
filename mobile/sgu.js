@@ -82,7 +82,8 @@ class Siren {
   }
   quack(on) { if (on && !this.hornHeld) this.hornT = 0; this.hornHeld = on; }
   update(dt) {
-    if (!this._init()) return;
+    if (this._fail > 2) return;
+    try { if (!this._init()) return; } catch (e) { this.n = null; this._fail = (this._fail || 0) + 1; return; }   // сбой звука не должен ронять игру
     this.hornT += dt; this.manT += dt;
     if (!this.manHeld) this.manIdle = (this.manIdle || 0) + dt;
     if (!this.manHeld) this.t += dt;      // пока MAN зажат, сирена стоит — после отпускания идёт дальше с той же точки
