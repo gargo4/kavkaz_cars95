@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
+<title>Машинки — прототип</title>
+<style>
+  :root { --glass: rgba(14,17,24,.62); --line: rgba(255,255,255,.14); --acc: #ffb020; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; color: #eef1f6;
+    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+  #hud { position: fixed; left: 12px; top: calc(12px + env(safe-area-inset-top)); padding: 10px 14px; min-width: 150px; }
+  #speed { font-size: 40px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+  #speed small { font-size: 13px; font-weight: 500; opacity: .6; margin-left: 4px; letter-spacing: 0; }
+  #meta { margin-top: 6px; opacity: .8; font-size: 13px; }
+  #drift { margin-top: 4px; color: var(--acc); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #haz { display: inline-block; width: 18px; height: 18px; margin-left: 8px; vertical-align: -3px; opacity: .25; }
+  #haz.blink { opacity: 1; filter: drop-shadow(0 0 6px #ff8c00); }
+  #lowwarn { color: #ff6b57; font-weight: 600; display: none; }
+
+  #top { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .chip.sel { background: var(--acc); color: #1a1205; border-color: var(--acc); font-weight: 600; }
+
+  #tune { position: fixed; right: 12px; top: calc(64px + env(safe-area-inset-top)); width: 270px; max-height: calc(100% - 90px); overflow: auto; padding: 12px; display: none; }
+  #tune.open { display: block; }
+  #tune h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .65; }
+  .row { margin: 8px 0; }
+  .row label { display: flex; justify-content: space-between; font-size: 12.5px; opacity: .9; }
+  .row output { font-variant-numeric: tabular-nums; opacity: .7; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; }
+  select { width: 100%; padding: 7px; border-radius: 8px; background: #151922; color: inherit; border: 1px solid var(--line); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .presets .chip { padding: 6px 10px; font-size: 12.5px; }
+
+  #help { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 10px 14px; font-size: 12.5px; opacity: .85; max-width: 330px; }
+  #help b { color: var(--acc); font-weight: 600; }
+
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #help { display: none; }
+  .tbtn { position: fixed; width: 66px; height: 66px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;
+    text-align: center; touch-action: none; padding: 0; }
+  .tbtn.on { background: var(--acc); color: #1a1205; }
+  .tbtn.sm { width: 54px; height: 54px; font-size: 12px; }
+  #b-left  { left: 16px;  bottom: calc(24px + env(safe-area-inset-bottom)); }
+  #b-right { left: 96px;  bottom: calc(24px + env(safe-area-inset-bottom)); }
+  #b-gas   { right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); width: 82px; height: 82px; font-size: 15px; }
+  #b-brake { right: 108px; bottom: calc(24px + env(safe-area-inset-bottom)); }
+  #b-hb    { right: 16px; bottom: calc(116px + env(safe-area-inset-bottom)); }
+  #b-haz   { left: 16px;  bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #b-up    { left: 82px;  bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #b-down  { left: 148px; bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #b-hop   { right: 90px; bottom: calc(116px + env(safe-area-inset-bottom)); }
+  #hint-load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0b0d12; z-index: 5; }
+  #hint-load.hide { display: none; }
+  #startbtn { margin-top: 14px; padding: 12px 22px; border-radius: 12px; border: 0; background: var(--acc); color: #1a1205; font-weight: 700; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="glass">
+  <div id="speed">0<small>км/ч</small></div>
+  <div id="meta"><span id="carname">—</span> · <span id="gear">1</span> пер. · <span id="drv">FWD</span>
+    <svg id="haz" viewBox="0 0 24 24"><path d="M12 3 22 20H2z" fill="none" stroke="#ff8c00" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 9 17 17H7z" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linejoin="round"/></svg>
+  </div>
+  <div id="drift">Дрифт: 0</div>
+  <div id="lowwarn">Кузов лежит на земле</div>
+</div>
+
+<div id="top">
+  <div id="cars" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"></div>
+  <button class="chip" id="tunebtn">Тюнинг</button>
+</div>
+
+<div id="tune" class="glass">
+  <h3>Пресеты</h3>
+  <div class="presets" id="presets"></div>
+  <h3 style="margin-top:12px">Настройки</h3>
+  <div id="sliders"></div>
+  <div class="row"><label>Привод</label>
+    <select id="drive"><option value="">Как у машины</option><option>FWD</option><option>RWD</option><option>AWD</option></select></div>
+</div>
+
+<div id="help" class="glass">
+  <b>W/S</b> газ/тормоз/реверс · <b>A/D</b> руль · <b>Пробел</b> ручник<br>
+  <b>Q/E</b> опустить/поднять кузов · <b>F</b> прыжок (с A/D — на борт)<br>
+  <b>H</b> аварийка · <b>1–5</b> машина · <b>R</b> сброс · <b>T</b> тюнинг
+</div>
+
+<div id="touch">
+  <button class="tbtn" id="b-left"  data-act="left">◀</button>
+  <button class="tbtn" id="b-right" data-act="right">▶</button>
+  <button class="tbtn" id="b-gas"   data-act="gas">ГАЗ</button>
+  <button class="tbtn" id="b-brake" data-act="brake">ТОРМ</button>
+  <button class="tbtn sm" id="b-hb"   data-act="hb">РУЧ</button>
+  <button class="tbtn sm" id="b-haz"  data-act="hazard">⚠</button>
+  <button class="tbtn sm" id="b-up"   data-act="rideUp">▲</button>
+  <button class="tbtn sm" id="b-down" data-act="rideDown">▼</button>
+  <button class="tbtn sm" id="b-hop"  data-act="hop">ПРЫЖ</button>
+</div>
+
+<div id="hint-load">
+  <div>
+    <div style="font-size:22px;font-weight:700">Машинки · прототип</div>
+    <div style="opacity:.7;margin-top:6px" id="loadmsg">Загрузка…</div>
+    <button id="startbtn" style="display:none">Поехали</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="../src/main.js"></script>
+</body>
+</html>

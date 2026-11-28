@@ -703,11 +703,11 @@
   $('toGarage').addEventListener('click', enterGarage);
   {
     // в гараже машину крутим пальцем/мышью
-    const cvs = $('c');
-    cvs.addEventListener('pointerdown', (e) => { if (mode === 'garage') { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
-    cvs.addEventListener('pointermove', (e) => { if (gDrag && e.pointerId === gDrag.id) { gYaw += (e.clientX - gDrag.x) * 0.01; gDrag.x = e.clientX; gIdle = 0; } });
+    // слушаем всё окно: оверлеи поверх картинки не должны мешать крутить (кроме кнопок и панелей)
+    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
+    addEventListener('pointermove', (e) => { if (gDrag && e.pointerId === gDrag.id) { gYaw += (e.clientX - gDrag.x) * 0.01; gDrag.x = e.clientX; gIdle = 0; } });
     const end = (e) => { if (gDrag && e.pointerId === gDrag.id) gDrag = null; };
-    cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end);
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
   addEventListener('pointerdown', startAudio, { once: false });
   addEventListener('keydown', startAudio);
@@ -785,20 +785,21 @@
   // Касания по кнопкам сюда не доходят, поэтому рулить и крутить камеру можно одновременно.
   const orbit = { yaw: 0, pitch: 0, idle: 0, id: null, lx: 0, ly: 0 };
   {
-    const cvs = $('c');
-    cvs.addEventListener('pointerdown', (e) => {
-      if (orbit.id !== null) return;
+    // камера в поездке: тянуть мышью (любой кнопкой) или пальцем по свободному месту экрана
+    addEventListener('pointerdown', (e) => {
+      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
+      if (orbit.id !== null && e.pointerType !== 'mouse') return;
       orbit.id = e.pointerId; orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
-      try { cvs.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
     });
-    cvs.addEventListener('pointermove', (e) => {
+    addEventListener('contextmenu', (e) => { if (e.target === $('c')) e.preventDefault(); });
+    addEventListener('pointermove', (e) => {
       if (e.pointerId !== orbit.id) return;
       orbit.yaw -= (e.clientX - orbit.lx) * 0.008;
       orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.ly) * 0.005, -0.2, 1.1);
       orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
     });
     const end = (e) => { if (e.pointerId === orbit.id) { orbit.id = null; orbit.idle = 0; } };
-    cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end); cvs.addEventListener('lostpointercapture', end);
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
 
   function frame(now) {
@@ -873,6 +874,8 @@
     acc += dt;
     while (acc >= STEP) { veh.step(STEP, idle); acc -= STEP; }
     veh.x = 0; veh.z = 0; veh.heading = 0; veh.u = veh.v = veh.r = 0;
+    const gk = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    if (gk) { gYaw += gk * dt * 1.6; gIdle = 0; }
     gIdle += dt; if (!gDrag && gIdle > 1.5) gYaw += dt * 0.25;
     turntable.rotation.y = gYaw;
     const v = currentView;
@@ -939,7 +942,9 @@
     const portrait = camera.aspect < 0.9;
     const mode = [{ d: 7.4, h: 2.7 }, { d: 11.5, h: 4.6 }, { d: 7, h: 17 }][camMode];
     const dist = mode.d * (portrait ? 1.15 : 1) + veh.speed * 0.035, h = mode.h + veh.speed * 0.01;
-    if (orbit.id === null) {
+    const kRot = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
+    if (orbit.id === null && !kRot) {
       orbit.idle += dt;
       if (orbit.idle > 2) { const f = Math.exp(-dt * 3); orbit.yaw *= f; orbit.pitch *= f; }
     }

@@ -1,68 +1,204 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0d12">
 <title>Машинки — прототип</title>
 <style>
-  :root { --glass: rgba(14,17,24,.62); --line: rgba(255,255,255,.14); --acc: #ffb020; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; color: #eef1f6;
-    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
+  :root {
+    --glass: rgba(14,17,25,.55); --glass2: rgba(255,255,255,.07); --line: rgba(255,255,255,.18);
+    --acc: #ffb020; --acc2: #ff7a18; --ctrl-h: 140px;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0b0d12; color: #eef1f6;
+    font: 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
   canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: none; padding: 0; }
+  svg { display: block; }
   .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 
-  #hud { position: fixed; left: 12px; top: calc(12px + env(safe-area-inset-top)); padding: 10px 14px; min-width: 150px; }
-  #speed { font-size: 40px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
-  #speed small { font-size: 13px; font-weight: 500; opacity: .6; margin-left: 4px; letter-spacing: 0; }
-  #meta { margin-top: 6px; opacity: .8; font-size: 13px; }
-  #drift { margin-top: 4px; color: var(--acc); font-weight: 600; font-variant-numeric: tabular-nums; }
-  #haz { display: inline-block; width: 18px; height: 18px; margin-left: 8px; vertical-align: -3px; opacity: .25; }
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; left: calc(10px + var(--sal)); top: calc(10px + var(--sat)); padding: 7px 11px; min-width: 118px; pointer-events: none; }
+  #speed { font-size: 32px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+  #speed small { font-size: 11px; font-weight: 500; opacity: .6; margin-left: 4px; letter-spacing: 0; }
+  #meta { margin-top: 4px; opacity: .85; font-size: 11.5px; white-space: nowrap; }
+  #drift { margin-top: 2px; color: var(--acc); font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  #haz { display: inline-block; width: 15px; height: 15px; margin-left: 6px; vertical-align: -3px; opacity: .2; }
   #haz.blink { opacity: 1; filter: drop-shadow(0 0 6px #ff8c00); }
-  #lowwarn { color: #ff6b57; font-weight: 600; display: none; }
+  #lowwarn { color: #ff6b57; font-weight: 700; font-size: 11.5px; display: none; }
 
-  #top { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  .chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .chip.sel { background: var(--acc); color: #1a1205; border-color: var(--acc); font-weight: 600; }
+  /* ---------- круглые иконки ---------- */
+  .ibtn { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.03)), var(--glass);
+    box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .ibtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #topbtns { position: fixed; right: calc(10px + var(--sar)); top: calc(10px + var(--sat)); display: flex; gap: 8px; }
+  #quick { position: fixed; right: calc(10px + var(--sar)); top: calc(64px + var(--sat)); display: flex; flex-direction: column; gap: 8px; }
+  #quick .ibtn.haz svg { stroke: #ffb020; }
+  .on { background: linear-gradient(180deg, var(--acc), var(--acc2)) !important; color: #1a1205; border-color: var(--acc); box-shadow: 0 0 16px rgba(255,176,32,.55), inset 0 1px 0 rgba(255,255,255,.4) !important; }
+  .on svg { stroke: #1a1205 !important; }
 
-  #tune { position: fixed; right: 12px; top: calc(64px + env(safe-area-inset-top)); width: 270px; max-height: calc(100% - 90px); overflow: auto; padding: 12px; display: none; }
-  #tune.open { display: block; }
-  #tune h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .65; }
+  /* ---------- управление: руль (слева) и педали (справа) ---------- */
+  #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
+  #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: flex; align-items: flex-end; gap: 8px; }
+  .ctl { display: none; }
+
+  /* стрелки */
+  #ctl-arrows { gap: 10px; }
+  .arrow { width: 74px; height: 88px; border-radius: 24px; display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.03)), var(--glass);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .arrow svg { width: 38px; height: 38px; stroke: currentColor; fill: none; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* руль */
+  #wheel { width: 132px; height: 132px; border-radius: 50%; touch-action: none; position: relative;
+    background: radial-gradient(circle, rgba(0,0,0,.0) 58%, var(--glass) 59%); }
+  #wheelimg { width: 100%; height: 100%; will-change: transform; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+  #wheel::after { content: ""; position: absolute; left: 50%; top: -3px; width: 4px; height: 9px; margin-left: -2px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+
+  /* полоса */
+  #pad { position: relative; width: 190px; height: 76px; border-radius: 38px; touch-action: none; overflow: hidden;
+    border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.02)), var(--glass);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #pad::before { content: ""; position: absolute; left: 14%; right: 14%; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  #pad .tick { position: absolute; top: 50%; width: 2px; height: 14px; margin-top: -7px; background: rgba(255,255,255,.28); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffd27a, var(--acc) 55%, var(--acc2)); box-shadow: 0 3px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.5); }
+
+  /* педали и ручник */
+  .pedal { border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding-bottom: 9px;
+    font-size: 11.5px; font-weight: 800; letter-spacing: .08em; position: relative; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.22);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .pedal::before { content: ""; position: absolute; inset: 7px 9px 30px; border-radius: 12px; opacity: .5;
+    background: repeating-linear-gradient(180deg, rgba(255,255,255,.28) 0 3px, transparent 3px 9px); }
+  .pedal svg { position: relative; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .pedal span { position: relative; }
+  #b-gas { width: 76px; height: 112px; background: linear-gradient(180deg, rgba(70,200,110,.55), rgba(24,120,60,.5)); }
+  #b-brake { width: 66px; height: 90px; background: linear-gradient(180deg, rgba(235,90,75,.55), rgba(150,35,30,.5)); }
+  #b-hb { width: 52px; height: 52px; border-radius: 50%; align-self: flex-end; margin-bottom: 0; font-size: 15px; font-weight: 800; letter-spacing: 0;
+    display: flex; align-items: center; justify-content: center; padding: 0; border: 3px solid rgba(255,70,60,.85); background: var(--glass);
+    box-shadow: 0 3px 12px rgba(0,0,0,.45); }
+  #b-hb::before { display: none; }
+
+  /* ---------- нижняя панель настроек ---------- */
+  #sheet { position: fixed; left: 8px; right: 8px; bottom: calc(var(--ctrl-h) + 8px); max-height: 38vh; overflow-y: auto; padding: 10px 12px 12px;
+           display: none; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: rgba(10,12,18,.9); z-index: 5; }
+  #sheet.open { display: block; }
+  #sheet h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .6; font-weight: 700; }
+  #sheet h3:first-child { margin-top: 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 9px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); font-size: 13px; touch-action: manipulation; }
+  .chip.sel { background: linear-gradient(180deg, var(--acc), var(--acc2)); color: #1a1205; border-color: var(--acc); font-weight: 700; }
   .row { margin: 8px 0; }
   .row label { display: flex; justify-content: space-between; font-size: 12.5px; opacity: .9; }
   .row output { font-variant-numeric: tabular-nums; opacity: .7; }
-  input[type=range] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; }
-  select { width: 100%; padding: 7px; border-radius: 8px; background: #151922; color: inherit; border: 1px solid var(--line); }
-  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .presets .chip { padding: 6px 10px; font-size: 12.5px; }
+  input[type=range] { width: 100%; height: 30px; accent-color: var(--acc); margin: 2px 0 0; touch-action: pan-y; }
+  select { width: 100%; padding: 9px; border-radius: 8px; background: #151922; color: inherit; border: 1px solid var(--line); font-size: 14px; }
+  #glbBtn { display: none; margin-top: 10px; width: 100%; }
+  .chip .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(255,255,255,.35); }
+  #credits { margin-top: 12px; font-size: 11px; opacity: .55; line-height: 1.4; }
 
-  #help { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 10px 14px; font-size: 12.5px; opacity: .85; max-width: 330px; }
-  #help b { color: var(--acc); font-weight: 600; }
+  /* ---------- старт ---------- */
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px;
+           background: radial-gradient(circle at 50% 30%, #1d2431, #0b0d12 70%); overflow-y: auto; touch-action: pan-y; }
+  #start.hide { display: none; }
+  #start h1 { margin: 0 0 6px; font-size: 26px; }
+  #start p { margin: 6px auto; opacity: .75; font-size: 14px; max-width: 330px; }
+  .legend { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; text-align: left; max-width: 300px; margin: 14px auto 0; font-size: 12.5px; opacity: .85; }
+  .legend b { color: var(--acc); }
+  #startbtn { margin-top: 18px; padding: 14px 34px; border-radius: 14px; border: 0; background: linear-gradient(180deg, var(--acc), var(--acc2)); color: #1a1205; font-weight: 800; font-size: 17px; touch-action: manipulation; }
 
-  #touch { display: none; }
-  body.touch #touch { display: block; }
-  body.touch #help { display: none; }
-  .tbtn { position: fixed; width: 66px; height: 66px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;
-    text-align: center; touch-action: none; padding: 0; }
-  .tbtn.on { background: var(--acc); color: #1a1205; }
-  .tbtn.sm { width: 54px; height: 54px; font-size: 12px; }
-  #b-left  { left: 16px;  bottom: calc(24px + env(safe-area-inset-bottom)); }
-  #b-right { left: 96px;  bottom: calc(24px + env(safe-area-inset-bottom)); }
-  #b-gas   { right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); width: 82px; height: 82px; font-size: 15px; }
-  #b-brake { right: 108px; bottom: calc(24px + env(safe-area-inset-bottom)); }
-  #b-hb    { right: 16px; bottom: calc(116px + env(safe-area-inset-bottom)); }
-  #b-haz   { left: 16px;  bottom: calc(100px + env(safe-area-inset-bottom)); }
-  #b-up    { left: 82px;  bottom: calc(100px + env(safe-area-inset-bottom)); }
-  #b-down  { left: 148px; bottom: calc(100px + env(safe-area-inset-bottom)); }
-  #b-hop   { right: 90px; bottom: calc(116px + env(safe-area-inset-bottom)); }
-  #hint-load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0b0d12; z-index: 5; }
-  #hint-load.hide { display: none; }
-  #startbtn { margin-top: 14px; padding: 12px 22px; border-radius: 12px; border: 0; background: var(--acc); color: #1a1205; font-weight: 700; font-size: 16px; }
+  /* ---------- ПК ---------- */
+  #kbhelp { display: none; }
+  body:not(.touch) #kbhelp { display: block; position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; padding: 7px 12px; font-size: 12px; opacity: .8; pointer-events: none; white-space: nowrap; }
+  #kbhelp b { color: var(--acc); font-weight: 600; }
+
+  /* ---------- режимы: гараж / поездка ---------- */
+  body.garage #hud, body.garage #topbtns, body.garage #quick, body.garage #steer, body.garage #pedals,
+  body.garage #kbhelp, body.garage #sgu, body.garage #sheet .ingame { display: none !important; }
+  body.drive #garage { display: none; }
+
+  body.garage #sheet { bottom: auto; top: calc(70px + var(--sat)); max-height: 56vh; z-index: 8; }
+
+  /* ---------- гараж ---------- */
+  #garage { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+  #garage > * { pointer-events: auto; }
+  #garage > .gtop { pointer-events: none; }
+  .gtop { position: fixed; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+  .gtop > * { pointer-events: auto; }
+  .logo { font-weight: 900; font-size: 22px; letter-spacing: .14em; text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none !important; }
+  .logo span { color: var(--acc); }
+  .logo small { display: block; font-size: 10px; letter-spacing: .3em; opacity: .55; font-weight: 600; }
+  .gpanel { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + var(--sab)); width: min(560px, calc(100% - 20px));
+    padding: 12px 12px 12px; border-radius: 20px; background: rgba(10,12,18,.72); border: 1px solid var(--line);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .carsel { display: flex; align-items: center; gap: 10px; }
+  .carsel .nav { width: 46px; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass2); font-size: 26px; line-height: 1; }
+  .cname { flex: 1; text-align: center; min-width: 0; }
+  #gName { font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+  #gStats { font-size: 12px; opacity: .65; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gDots { display: flex; gap: 5px; justify-content: center; margin-top: 6px; }
+  #gDots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.22); }
+  #gDots i.on { background: var(--acc); }
+  .tabs { display: flex; gap: 6px; margin: 12px 0 8px; }
+  .tab { flex: 1; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); font-size: 13px; font-weight: 600; touch-action: manipulation; }
+  .tab.sel { background: rgba(255,176,32,.16); border-color: var(--acc); color: var(--acc); }
+  .tabpane { display: none; max-height: 26vh; overflow-y: auto; touch-action: pan-y; padding: 2px 0 4px; }
+  .tabpane.sel { display: block; }
+  .tabpane h4 { margin: 8px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .55; font-weight: 700; }
+  .tabpane h4:first-child { margin-top: 2px; }
+  #playBtn { display: block; width: 100%; margin-top: 10px; padding: 15px; border: 0; border-radius: 14px; font-size: 18px; font-weight: 900; letter-spacing: .14em;
+    color: #1a1205; background: linear-gradient(180deg, var(--acc), var(--acc2)); box-shadow: 0 6px 24px rgba(255,140,20,.35); touch-action: manipulation; }
+  #gCredits { font-size: 10.5px; opacity: .45; margin-top: 6px; text-align: center; }
+  @media (max-height: 520px) {
+    .gpanel { left: auto; right: calc(10px + var(--sar)); transform: none; width: min(380px, 46vw); top: calc(10px + var(--sat)); bottom: calc(10px + var(--sab)); display: flex; flex-direction: column; }
+    .tabpane { max-height: none; flex: 1; }
+    .tabpane.sel { display: block; }
+    #gName { font-size: 18px; }
+  }
+
+  /* ---------- окно настроек ---------- */
+  #settings { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; }
+  #settings.open { display: flex; }
+  #settings .box { width: min(440px, 100%); max-height: 90vh; overflow-y: auto; padding: 16px; border-radius: 18px; background: #11141b; border: 1px solid var(--line); touch-action: pan-y; }
+  #settings h2 { margin: 0 0 6px; font-size: 18px; }
+  #settings h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .6; font-weight: 700; }
+  #settingsClose { margin-top: 16px; width: 100%; padding: 12px; border-radius: 12px; border: 0; background: var(--glass2); border: 1px solid var(--line); font-weight: 700; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12.5px; opacity: .85; }
+  .keys b { color: var(--acc); font-weight: 700; }
+
+  /* ---------- пульт СГУ ---------- */
+  #sgu { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + var(--sat)); display: none; flex-wrap: wrap; justify-content: center; max-width: min(96vw, 560px); gap: 6px; padding: 6px; border-radius: 16px; z-index: 6; }
+  #sgu.open { display: flex; }
+  .sbtn { min-width: 58px; height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); font-size: 12.5px; font-weight: 700; touch-action: none; }
+  .sbtn.on { background: linear-gradient(180deg, #3a6bff, #1d3fc4) !important; color: #fff !important; border-color: #6d8fff; box-shadow: 0 0 14px rgba(60,110,255,.6) !important; }
+  .sbtn.quack.on, .sbtn.quack:active { background: linear-gradient(180deg, #ff4a3a, #b81d12) !important; border-color: #ff8a7a; box-shadow: 0 0 14px rgba(255,60,40,.6) !important; color: #fff !important; }
+  #quick .ibtn.sguBtn svg { stroke: #6d8fff; }
+  #quick .ibtn.sguBtn.lit { box-shadow: 0 0 16px rgba(60,110,255,.8); border-color: #6d8fff; }
+
+  /* ---------- узкий экран (портрет) ---------- */
+  @media (max-width: 420px) {
+    .arrow { width: 66px; height: 80px; }
+    #wheel { width: 118px; height: 118px; }
+    #pad { width: 160px; height: 70px; }
+    #b-gas { width: 68px; height: 104px; } #b-brake { width: 58px; height: 84px; } #b-hb { width: 48px; height: 48px; }
+    .ibtn { width: 42px; height: 42px; }
+  }
+  /* ---------- низкий экран (горизонтально) ---------- */
+  @media (max-height: 520px) {
+    .arrow { width: 84px; height: 72px; }
+    #wheel { width: 112px; height: 112px; }
+    #pad { height: 66px; width: 210px; }
+    #b-gas { width: 78px; height: 92px; } #b-brake { width: 68px; height: 76px; } #b-hb { width: 50px; height: 50px; }
+    #sheet { max-height: 76vh; left: auto; width: 46%; right: calc(66px + var(--sar)); bottom: 8px; }
+    #quick { flex-direction: column; }
+    .ibtn { width: 40px; height: 40px; }
+    #quick { top: calc(58px + var(--sat)); gap: 6px; }
+  }
 </style>
 </head>
 <body>
@@ -74,55 +210,1813 @@
     <svg id="haz" viewBox="0 0 24 24"><path d="M12 3 22 20H2z" fill="none" stroke="#ff8c00" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 9 17 17H7z" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linejoin="round"/></svg>
   </div>
   <div id="drift">Дрифт: 0</div>
-  <div id="lowwarn">Кузов лежит на земле</div>
+  <div id="lowwarn">Кузов на земле</div>
 </div>
 
-<div id="top">
-  <div id="cars" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"></div>
-  <button class="chip" id="tunebtn">Тюнинг</button>
+<div id="topbtns">
+  <button class="ibtn" id="camBtn" aria-label="Камера"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
+  <button class="ibtn" id="menuBtn" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
 </div>
 
-<div id="tune" class="glass">
+<div id="quick">
+  <button class="ibtn sguBtn" data-act="sgu" aria-label="Пульт СГУ"><svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0v6"/><path d="M4 18h16v2.5H4z"/><path d="M12 2.5v2M4.2 5.8l1.5 1.4M19.8 5.8l-1.5 1.4"/></svg></button>
+  <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
+  <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
+  <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
+  <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
+</div>
+
+<div id="kbhelp" class="glass">
+  <b>W/S</b> газ/тормоз · <b>A/D</b> руль · <b>Пробел</b> ручник · <b>Q/E</b> высота · <b>F</b> прыжок · <b>H</b> аварийка ·
+  <b>G</b> стробы (<b>Shift+G</b> режим) · <b>J</b> сирена · <b>L</b> MAN · <b>K</b> HORN · <b>Z/X</b> или мышь — камера · <b>T</b> меню · <b>Esc</b> гараж
+</div>
+
+<div id="sgu" class="glass">
+  <button class="sbtn" data-sgu="beacon">Стробы</button>
+  <button class="sbtn" data-sgu="pattern">Режим</button>
+  <button class="sbtn" data-sgu="off">STANDBY</button>
+  <button class="sbtn" data-sgu="wail">Wail</button>
+  <button class="sbtn" data-sgu="yelp">Yelp</button>
+  <button class="sbtn" data-sgu="hilo">Hi-Lo</button>
+  <button class="sbtn" data-sgu="pulsar">Pulsar</button>
+  <button class="sbtn quack" data-sgu="man">MAN</button>
+  <button class="sbtn quack" data-sgu="quack">HORN</button>
+</div>
+
+<div id="sheet" class="glass">
+  <div class="chips ingame" style="margin-bottom:6px">
+    <button class="chip" id="toGarage" style="flex:1;font-weight:700">⌂ В гараж</button>
+    <button class="chip" id="toSettings" style="flex:1">⚙ Настройки</button>
+  </div>
   <h3>Пресеты</h3>
-  <div class="presets" id="presets"></div>
-  <h3 style="margin-top:12px">Настройки</h3>
+  <div class="chips" id="presets"></div>
+  <h3>Подвеска и сцепление</h3>
   <div id="sliders"></div>
-  <div class="row"><label>Привод</label>
+  <div class="row"><label><span>Привод</span></label>
     <select id="drive"><option value="">Как у машины</option><option>FWD</option><option>RWD</option><option>AWD</option></select></div>
+  <button class="chip" id="glbBtn">Загрузить свою модель .glb</button>
+  <div id="credits"></div>
+  <input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary" style="display:none">
 </div>
 
-<div id="help" class="glass">
-  <b>W/S</b> газ/тормоз/реверс · <b>A/D</b> руль · <b>Пробел</b> ручник<br>
-  <b>Q/E</b> опустить/поднять кузов · <b>F</b> прыжок (с A/D — на борт)<br>
-  <b>H</b> аварийка · <b>1–5</b> машина · <b>R</b> сброс · <b>T</b> тюнинг
-</div>
-
-<div id="touch">
-  <button class="tbtn" id="b-left"  data-act="left">◀</button>
-  <button class="tbtn" id="b-right" data-act="right">▶</button>
-  <button class="tbtn" id="b-gas"   data-act="gas">ГАЗ</button>
-  <button class="tbtn" id="b-brake" data-act="brake">ТОРМ</button>
-  <button class="tbtn sm" id="b-hb"   data-act="hb">РУЧ</button>
-  <button class="tbtn sm" id="b-haz"  data-act="hazard">⚠</button>
-  <button class="tbtn sm" id="b-up"   data-act="rideUp">▲</button>
-  <button class="tbtn sm" id="b-down" data-act="rideDown">▼</button>
-  <button class="tbtn sm" id="b-hop"  data-act="hop">ПРЫЖ</button>
-</div>
-
-<div id="hint-load">
-  <div>
-    <div style="font-size:22px;font-weight:700">Машинки · прототип</div>
-    <div style="opacity:.7;margin-top:6px" id="loadmsg">Загрузка…</div>
-    <button id="startbtn" style="display:none">Поехали</button>
+<div id="steer">
+  <div class="ctl" id="ctl-arrows" style="display:flex">
+    <button class="arrow" data-act="left" aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="arrow" data-act="right" aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="ctl" id="ctl-wheel">
+    <div id="wheel">
+      <svg id="wheelimg" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="52" fill="none" stroke="#1b1e26" stroke-width="13"/>
+        <circle cx="60" cy="60" r="52" fill="none" stroke="#3a3f4b" stroke-width="9"/>
+        <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="1.5" transform="translate(0,-2.5)" stroke-dasharray="80 400"/>
+        <path d="M10 62 Q60 74 110 62" fill="none" stroke="#3a3f4b" stroke-width="9" stroke-linecap="round"/>
+        <path d="M60 68 L60 111" stroke="#3a3f4b" stroke-width="9" stroke-linecap="round"/>
+        <circle cx="60" cy="63" r="15" fill="#23262e" stroke="#4a5060" stroke-width="2"/>
+        <path d="M60 48 A15 15 0 0 1 75 63" fill="none" stroke="#ffb020" stroke-width="3" stroke-linecap="round"/>
+        <rect x="57.5" y="3" width="5" height="12" rx="2.5" fill="#ffb020"/>
+      </svg>
+    </div>
+  </div>
+  <div class="ctl" id="ctl-strip">
+    <div id="pad"><span class="tick" style="left:25%"></span><span class="tick" style="left:75%"></span><div id="knob"></div></div>
   </div>
 </div>
 
-<script type="importmap">
-{ "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-} }
+<div id="pedals">
+  <button id="b-hb" data-act="hb" aria-label="Ручник">(P)</button>
+  <button class="pedal" id="b-brake" data-act="brake"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>ТОРМ</span></button>
+  <button class="pedal" id="b-gas" data-act="gas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>ГАЗ</span></button>
+</div>
+
+<div id="garage">
+  <div class="gtop">
+    <div class="logo">МАШИН<span>КИ</span><small>гараж</small></div>
+    <button class="ibtn" id="gSettings" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
+  </div>
+  <div class="gpanel">
+    <div class="carsel">
+      <button class="nav" id="gPrev" aria-label="Предыдущая">‹</button>
+      <div class="cname"><div id="gName">—</div><div id="gStats"></div><div id="gDots"></div></div>
+      <button class="nav" id="gNext" aria-label="Следующая">›</button>
+    </div>
+    <div class="tabs">
+      <button class="tab sel" data-tab="paint">Цвет</button>
+      <button class="tab" data-tab="sgu">Спецсигналы</button>
+      <button class="tab" data-tab="tune">Тюнинг</button>
+    </div>
+    <div class="tabpane sel" id="tab-paint"><div class="chips" id="paints"></div></div>
+    <div class="tabpane" id="tab-sgu">
+      <h4>Стробоскопы в решётку</h4><div class="chips" id="strobeInstall"></div>
+      <h4>Режим</h4><div class="chips" id="strobePatterns"></div>
+      <h4>Проверка</h4>
+      <div class="chips">
+        <button class="chip" id="gTestBeacon">Включить стробы</button>
+        <button class="chip" id="gTestSiren">Сирена: выкл</button>
+        <button class="chip" id="gTestMan">MAN (держать)</button>
+        <button class="chip" id="gTestQuack">HORN (держать)</button>
+      </div>
+    </div>
+    <div class="tabpane" id="tab-tune">
+      <h4>Пресеты</h4><div class="chips" id="gPresets"></div>
+      <h4>Тонкая настройка</h4>
+      <div class="chips"><button class="chip" id="gTuneAll">Подвеска, сцепление, привод…</button></div>
+    </div>
+    <button id="playBtn">ИГРАТЬ</button>
+    <div id="gCredits"></div>
+    <div id="loadmsg" style="display:none;color:#ff8a7a;font-size:13px;text-align:center;margin-top:6px"></div>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="box">
+    <h2>Настройки</h2>
+    <h3>Управление на телефоне</h3>
+    <div class="chips" id="ctlmodes">
+      <button class="chip" data-mode="arrows">Стрелки</button>
+      <button class="chip" data-mode="wheel">Руль</button>
+      <button class="chip" data-mode="strip">Полоса</button>
+    </div>
+    <h3>Звук</h3>
+    <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
+    <div class="row"><label><span>Сирена</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div>
+    <h3>Графика</h3>
+    <div class="chips" id="quality">
+      <button class="chip" data-q="auto">Авто</button>
+      <button class="chip" data-q="low">Низкая</button>
+      <button class="chip" data-q="high">Высокая</button>
+    </div>
+    <h3>Клавиши на ПК</h3>
+    <div class="keys">
+      <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
+      <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
+      <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
+      <b>L</b><span>MAN (держать): ручной тон «пар-пар-пар», ползёт вверх; с сиреной — стартует с её текущей высоты</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>Esc</b><span>в гараж</span>
+    </div>
+    <button id="settingsClose">Готово</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const PAID_BUILD = false;
+
+const {Vehicle} = (() => {
+// Собственная физика машины. Без внешних библиотек, чистый ES-модуль:
+// работает и в браузере, и в Node (для тестов).
+//
+// Система координат (как в Three.js): ось Y вверх, вперёд = +Z машины, влево = +X машины.
+// heading = поворот вокруг Y; вектор "вперёд" в мире = (sin h, cos h) по (x, z).
+//
+// Что внутри:
+//  * плоское движение корпуса (u — вперёд, v — влево, r — скорость рыскания);
+//  * подвеска 3 степени свободы (подъём h, тангаж pitch, крен roll) на 4 пружинах
+//    с демпферами и стабилизаторами → перенос веса получается сам, а не "нарисован";
+//  * шина на каждом колесе: угол увода → боковая сила (кривая Pacejka-типа),
+//    круг трения (газ/тормоз отнимает боковое сцепление) → заносы и дрифт;
+//  * ручник, привод FWD/RWD/AWD, авто-контрруление, прыжок подвески.
+
+const G = 9.81;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+class Vehicle {
+  constructor(cfg, tune) {
+    this.cfg = cfg;
+    this.tune = tune;
+    this.reset();
+  }
+
+  setCar(cfg) {
+    this.cfg = cfg;
+    this.reset(this.x, this.z, this.heading);
+  }
+
+  reset(x = 0, z = 0, heading = 0) {
+    const c = this.cfg;
+    this.x = x; this.z = z; this.heading = heading;
+    this.u = 0; this.v = 0; this.r = 0;           // скорости в осях корпуса
+    this.h = 0; this.hv = 0;                      // подъём кузова (м), скорость
+    this.pitch = 0; this.pitchV = 0;              // + нос вверх
+    this.roll = 0; this.rollV = 0;                // + левый борт вверх
+    this.steerPos = 0; this.steer = 0;            // ввод руля / реальный угол колёс
+    this.gasS = 0;                                // сглаженная педаль газа
+    this.prevBeta = 0;
+    this.beta = 0;                                // угол скольжения корпуса
+    this.speed = 0; this.kmh = 0; this.accel = 0;
+    this.grounded = true;
+    this.drift = { active: false, current: 0, total: 0, last: 0, time: 0, hold: 0 };
+    const t2 = c.track / 2;
+    this.wheels = [
+      { px: c.a, py: t2 }, { px: c.a, py: -t2 },
+      { px: -c.b, py: t2 }, { px: -c.b, py: -t2 },
+    ].map((w) => ({ ...w, fz: 0, slide: 0, omega: 0, worldX: x, worldZ: z, load: 0 }));
+  }
+
+  // Прыжок подвески. side: -1..1 — качнуть на борт (для "лоурайдера").
+  hop(side = 0) {
+    if (!this.grounded) return;
+    this.hv += this.cfg.hopSpeed;
+    this.rollV += side * 1.4;
+  }
+
+  step(dt, inp) {
+    const c = this.cfg, t = this.tune, W = this.wheels;
+    const M = c.mass, L = c.a + c.b;
+    const Iz = M * c.a * c.b * c.izFactor;
+    const Ip = M * Math.pow(0.35 * L, 2);
+    const Ir = M * 0.2;
+    const speed = Math.hypot(this.u, this.v);
+
+    // ---------- руль ----------
+    const tgt = clamp(inp.steer || 0, -1, 1);
+    const sr = (tgt === 0 ? 10 : 7.5) * dt;
+    this.steerPos += clamp(tgt - this.steerPos, -sr, sr);
+    this.beta = Math.atan2(this.v, Math.abs(this.u) + 1.0);
+    // На скорости руль "короче" (чтобы не дёргать машину), НО в заносе доступен полный выворот —
+    // иначе нечем контррулить, и машина неизбежно уходит в волчок.
+    const lock = c.steerMax * (t.lock || 1);      // максимальный выворот колёс
+    const au = Math.abs(this.u) + 1.0;
+    // занос определяем по задней оси: в обычном повороте зад едет почти по колее
+    const rearAng = Math.atan2(this.v - this.r * c.b, au);
+    const frontAng = Math.atan2(this.v + this.r * c.a, au);   // куда едет передняя ось
+    const sliding = smooth(Math.abs(rearAng), 0.1, 0.3) * smooth(this.u, 3, 8);
+    const lim = lerp(c.steerMax / (1 + Math.pow(speed / 30, 1.5)), lock, sliding);
+    // Авто-контрруление: в заносе передние колёса направляются туда, куда реально едет передняя
+    // ось (так делает руками опытный водитель). Игрок рулём добавляет/убавляет угол поверх этого.
+    const aK = clamp(t.assist / 0.6, 0, 1.3);
+    const cs = clamp(aK, 0, 1) * frontAng * sliding;
+    const userK = 1 - 0.45 * sliding * clamp(aK, 0, 1);
+    const delta = clamp(cs + this.steerPos * lim * userK, -lock, lock);
+    this.steer = delta;
+    const cd = Math.cos(delta), sd = Math.sin(delta);
+
+    // ---------- водитель: газ/тормоз/реверс ----------
+    // газ и тормоз — независимые каналы (можно жать вместе, как левой ногой в дрифте)
+    // педаль газа нажимается плавно (~0.3 с до упора), отпускается быстро — на кнопках телефона
+    // газ иначе всегда 0 или 100%, и задние колёса срываются в пробуксовку рывком
+    const gasT = clamp(inp.gas !== undefined ? inp.gas : Math.max(0, inp.throttle || 0), 0, 1);
+    this.gasS += clamp(gasT - this.gasS, -dt * 8, dt * 3.2);
+    const gas = this.gasS;
+    const brakeIn = clamp(inp.brake !== undefined ? inp.brake : Math.max(0, -(inp.throttle || 0)), 0, 1);
+    const hb = clamp(inp.handbrake || 0, 0, 1);
+    const drive = t.drive || c.drive;
+    const frontShare = drive === 'FWD' ? 1 : drive === 'AWD' ? 0.5 : 0;
+    let Fe = 0, brk = 0;
+    if (gas > 0) {
+      if (this.u < -0.8) brk = gas;               // едем назад, жмём газ → сначала тормозим
+      else {
+        const fade = clamp((c.vmax - this.u) / (c.vmax * 0.08), 0, 1);
+        Fe = gas * Math.min(c.peakForce, (c.power * t.power) / Math.max(this.u, 3)) * fade;
+      }
+    }
+    // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)
+    if (Fe > 0 && aK > 0) Fe *= 1 - 0.7 * clamp(aK, 0, 1) * smooth(Math.abs(rearAng), 0.85, 1.25);
+    if (brakeIn > 0) {
+      if (this.u > 0.8 || gas > 0) brk = Math.max(brk, brakeIn);   // тормоз
+      else Fe = -brakeIn * c.peakForce * 0.45 * (1 - clamp(-this.u / 9, 0, 1)); // с места — задний ход
+    }
+
+    // ---------- подвеска: параметры ----------
+    const kF = c.kF * t.springF, kR = c.kR * t.springR;
+    const dF = c.cF * t.damper, dR = c.cR * t.damper;
+    const aF = c.arbF * t.arb, aR = c.arbR * t.arb;
+    const rh = t.rideHeight * c.rideRange;
+    const stF = 0.5 * M * G * (c.b / L), stR = 0.5 * M * G * (c.a / L);
+
+    // высота/скорость кузова над каждым колесом
+    const z = [], zd = [];
+    for (let i = 0; i < 4; i++) {
+      z[i] = this.h + W[i].px * this.pitch + W[i].py * this.roll;
+      zd[i] = this.hv + W[i].px * this.pitchV + W[i].py * this.rollV;
+    }
+
+    const fz0 = (M * G) / 4;
+    let sFx = 0, sFy = 0, tau = 0, sFz = 0, tP = 0, tR = 0;
+    let anyGround = false;
+
+    for (let i = 0; i < 4; i++) {
+      const w = W[i];
+      const front = i < 2;
+
+      // ----- вертикальная сила в подвеске -----
+      const k = front ? kF : kR, d = front ? dF : dR, arb = front ? aF : aR;
+      const c0 = (front ? stF : stR) / k;
+      let F = k * (c0 + rh - z[i]) + d * -zd[i];
+      F += -arb * (z[i] - z[i ^ 1]);
+      if (z[i] < -c.bump) F += 300000 * (-c.bump - z[i]) + 3000 * Math.max(0, -zd[i]);
+      const fz = Math.max(0, F);
+      w.fz = fz;
+      w.load = fz / fz0;
+      if (fz > 50) anyGround = true;
+      sFz += fz; tP += fz * w.px; tR += fz * w.py;
+
+      // ----- шина -----
+      const dd = front ? delta : 0;
+      const cdw = front ? cd : 1, sdw = front ? sd : 0;
+      const vwx = this.u - this.r * w.py;
+      const vwy = this.v + this.r * w.px;
+      const vl = vwx * cdw + vwy * sdw;          // вдоль колеса
+      const vt = -vwx * sdw + vwy * cdw;         // поперёк колеса
+
+      const loadSens = clamp(1 - 0.12 * (fz / fz0 - 1), 0.7, 1.15);
+      let mu = c.mu * (front ? t.gripF : t.gripR) * loadSens;
+      const maxF = mu * fz;
+
+      // продольная сила: тяга - тормоз
+      const axleDrive = front ? frontShare : 1 - frontShare;
+      let FxD = (Fe * axleDrive) / 2;
+      if (brk > 0) FxD -= (brk * c.brake * (front ? c.brakeBias : 1 - c.brakeBias) / 2) * Math.tanh(vl / 0.8);
+      const demand = Math.abs(FxD) / Math.max(maxF, 1);
+
+      // сцепление: кривая от угла увода, в пределах круга трения
+      const alpha = Math.atan2(vt, Math.abs(vl) + 1.2);
+      let Fx = clamp(FxD, -0.97 * maxF, 0.97 * maxF);
+      let Fy = -Math.sqrt(Math.max(0, maxF * maxF - Fx * Fx)) * Math.sin(c.tireC * Math.atan(c.tireB * alpha));
+
+      // Колесо буксует или заблокировано: шина СКОЛЬЗИТ, и сила трения направлена против
+      // вектора скольжения (продольное проскальзывание + боковое). Поэтому буксующий зад
+      // в заносе всё равно держит боковую силу — газом регулируется угол, а не "срыв в волчок".
+      const wSlip = smooth(demand, 0.9, 1.2);
+      if (wSlip > 0) {
+        // насколько обод колеса быстрее/медленнее дороги: при пробуксовке растёт до отсечки
+        // (~на 45% быстрее машины), при блокировке колесо стоит
+        const sxLim = FxD > 0 ? 3 + 0.45 * Math.abs(vl) : Math.abs(vl) + 0.3;
+        const sx = Math.sign(FxD) * Math.min(sxLim, 0.8 + 10 * Math.max(0, demand - 0.9));
+        const sm = Math.hypot(sx, vt) + 1e-6;
+        const muS = 0.92 * maxF;                                                // трение скольжения чуть ниже пика
+        Fx = lerp(Fx, (muS * sx) / sm, wSlip);
+        Fy = lerp(Fy, (-muS * vt) / sm, wSlip);
+      }
+
+      // ручник: блокировка заднего колеса (трение скольжения против скорости)
+      let lock = 0;
+      if (!front && hb > 0) {
+        const vm = Math.hypot(vl, vt);
+        const kk = (t.hbMu * mu * fz) / (vm + 0.3);
+        Fx = lerp(Fx, -kk * vl, hb);
+        Fy = lerp(Fy, -kk * vt, hb);
+        lock = hb;
+      }
+
+      // в оси корпуса
+      const Fxb = Fx * cdw - Fy * sdw;
+      const Fyb = Fx * sdw + Fy * cdw;
+      sFx += Fxb; sFy += Fyb;
+      tau += w.px * Fyb - w.py * Fxb;
+
+      // телеметрия колеса (для дыма, следов, звука)
+      // дым/следы только при настоящем скольжении (угол увода > ~11°), а не в обычном повороте
+      const latSlide = clamp((Math.abs(alpha) - 0.2) / 0.2, 0, 1) * clamp(speed / 4, 0, 1);
+      const spinSlide = clamp((demand - 1.0) * 3, 0, 1);
+      const lockSlide = lock * clamp(Math.abs(vl) / 3, 0, 1);
+      w.slide = fz > 200 ? Math.max(latSlide, spinSlide, lockSlide) : 0;
+      w.omega = (vl / c.wheelR) * (1 - lock) + (spinSlide > 0 ? Math.sign(Fe || 1) * spinSlide * 18 : 0);
+      void dd;
+    }
+    this.grounded = anyGround;
+
+    // ---------- сопротивление ----------
+    const Fdx = -c.dragK * speed * this.u - c.crr * M * G * Math.tanh(this.u / 0.5);
+    const Fdy = -c.dragK * 2 * speed * this.v;
+
+    // ---------- интеграция плоского движения ----------
+    const ax = (sFx + Fdx) / M + this.v * this.r;
+    const ay = (sFy + Fdy) / M - this.u * this.r;
+    this.u += ax * dt;
+    this.v += ay * dt;
+    this.r += (tau / Iz) * dt;
+
+    // Помощник заноса (ползунок "Помощь в заносе"; 0 = чистая физика).
+    // Если угол заноса растёт и становится большим — мягко гасит лишнее вращение,
+    // как опытный водитель газом и рулём. Удерживать дрифт всё равно нужно самому.
+    if (t.assist > 0 && this.u > 4) {
+      const ab = Math.abs(this.beta), sb = Math.sign(this.beta);
+      const grow = sb * (this.beta - this.prevBeta) / dt;           // >0: угол растёт
+      const aKs = clamp(t.assist / 0.6, 0, 1.5);
+      const w = smooth(ab, 0.35, 0.85) * aKs;
+      const fix = (Math.max(0, grow) * 3.5 + Math.max(0, ab - 0.8) * 14) * w;
+      this.r += sb * fix * dt;
+    }
+    this.prevBeta = this.beta;
+    this.accel = lerp(this.accel, (sFx + Fdx) / M, 0.05);
+
+    // Кинематический руль на малой скорости: машина поворачивает вокруг ЗАДНЕЙ оси,
+    // ведут передние колёса (как у настоящей машины на парковке). На скорости > ~50 км/ч
+    // эффект выключается и работает только динамика шин (заносы, дрифт).
+    {
+      const au = Math.abs(this.u);
+      const kin = 1 - smooth(au, 6, 14);
+      if (kin > 0 && au > 0.4) {
+        const notSliding = 1 - clamp(Math.abs(this.beta) / 0.3, 0, 1);
+        const kk = Math.min(1, dt * 16) * kin * notSliding * (1 - 0.85 * hb);
+        const rK = (this.u * Math.tan(delta)) / L;
+        this.r += (rK - this.r) * kk;
+        this.v += (rK * c.b - this.v) * kk;
+      }
+    }
+
+    const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
+    this.x += (this.u * sinH + this.v * cosH) * dt;
+    this.z += (this.u * cosH - this.v * sinH) * dt;
+    this.heading += this.r * dt;
+    this.speed = Math.hypot(this.u, this.v);
+    this.kmh = this.speed * 3.6;
+
+    // ---------- интеграция подвески ----------
+    const hdd = (sFz - M * G) / M;
+    const pdd = (tP + c.hcg * sFx) / Ip;
+    const rdd = (tR + c.hcg * sFy) / Ir;
+    this.hv += hdd * dt; this.h += this.hv * dt;
+    this.pitchV += pdd * dt; this.pitch += this.pitchV * dt;
+    this.rollV += rdd * dt; this.roll += this.rollV * dt;
+    this.h = clamp(this.h, -0.4, 0.8);
+    this.pitch = clamp(this.pitch, -0.4, 0.4);
+    this.roll = clamp(this.roll, -0.5, 0.5);
+
+    // ---------- позиции колёс в мире (для эффектов) ----------
+    for (const w of W) {
+      w.worldX = this.x + w.px * sinH + w.py * cosH;
+      w.worldZ = this.z + w.px * cosH - w.py * sinH;
+    }
+
+    // ---------- очки за дрифт ----------
+    const D = this.drift;
+    const bAbs = Math.abs(this.beta);
+    if (this.speed > 6 && bAbs > 0.28 && this.u > 0 && this.grounded) {
+      D.time += dt;
+      D.current += dt * this.speed * bAbs * (1 + D.time * 0.3) * 5;
+      D.active = true; D.hold = 0;
+    } else if (D.active) {
+      D.hold += dt;
+      if (D.hold > 0.8) {
+        D.last = Math.round(D.current);
+        D.total += D.last;
+        D.current = 0; D.time = 0; D.active = false;
+      }
+    }
+  }
+}
+
+return {Vehicle};
+})();
+
+const {CARS, CAR_ORDER, DEFAULT_TUNE, PRESETS, PAINTS} = (() => {
+// Конфиги машин и настройки тюнинга.
+// Все числа в СИ: кг, м, Н, Вт, рад. Игровые "ощущения" правятся здесь, а не в физике.
+
+const car = (o) => ({
+  name: 'Машина',
+  // масса и геометрия
+  mass: 1500, a: 1.35, b: 1.45, track: 1.58, hcg: 0.55, wheelR: 0.34,
+  izFactor: 1.0,
+  // трансмиссия
+  drive: 'FWD', power: 120000, peakForce: 8000, vmax: 55,
+  brake: 15000, brakeBias: 0.62,
+  // шины
+  mu: 1.05, tireB: 15, tireC: 1.35,
+  steerMax: 0.62,
+  // сопротивление
+  dragK: 0.42, crr: 0.015,
+  // подвеска (на одно колесо)
+  kF: 25000, kR: 24000, cF: 2600, cR: 2500, arbF: 17000, arbR: 13000,
+  bump: 0.13,        // ход до отбойника (м) — "лежит на брюхе"
+  rideRange: 0.12,   // на сколько можно опустить/поднять кузов (м)
+  hopSpeed: 2.3,     // сила прыжка (м/с)
+  // визуал процедурной модели
+  length: 4.85, width: 1.84, height: 1.45, color: 0x1a1d24,
+  ...o,
+});
+
+const CARS = {
+  camry: car({
+    name: 'Камри', drive: 'FWD', mass: 1550, a: 1.40, b: 1.45, power: 135000,
+    vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
+  }),
+  gelik: car({
+    name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.5, b: 1.5, track: 1.75, hcg: 0.85,
+    wheelR: 0.40, power: 210000, peakForce: 12000, vmax: 55, brake: 22000, mu: 1.0,
+    kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
+    length: 4.7, width: 1.95, height: 1.95, color: 0x0d0d0f, hopSpeed: 2.0,
+  }),
+  priora: car({
+    name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.35, track: 1.45, hcg: 0.52,
+    wheelR: 0.31, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
+    kF: 20000, kR: 18000, cF: 2100, cR: 1900, arbF: 12000, arbR: 9000,
+    length: 4.35, width: 1.68, height: 1.42, color: 0xb9bdc4, hopSpeed: 2.5,
+  }),
+  vaz2107: car({
+    // размеры сняты с 3D-модели (колёсная база 2.42 м — как у настоящей 2107)
+    name: 'Семёрка', drive: 'RWD', mass: 1050, a: 1.21, b: 1.21, track: 1.44, hcg: 0.5,
+    wheelR: 0.31, power: 55000, peakForce: 5200, vmax: 40, brake: 9500, mu: 0.95,
+    kF: 17000, kR: 16000, cF: 1700, cR: 1600, arbF: 8000, arbR: 6000,
+    length: 4.16, width: 1.70, height: 1.48, color: 0x6d1220, hopSpeed: 2.6,
+    model: 'assets/cars/vaz2107.glb',
+    strobes: [[0.2, 0.73, 1.766, 0.0, 0.0, 1.0], [-0.2, 0.73, 1.766, 0.0, 0.0, 1.0], [0.2, 0.62, 1.742, 0.0, 0.0, 1.0], [-0.2, 0.62, 1.742, 0.0, 0.0, 1.0]],
+    paint: [0.5, 0.28, 0.235],
+    credit: '«Old Car - VAZ 2107» — Arkady Gribachev, CC BY 4.0',
+  }),
+  volga: car({
+    name: 'Волга 3110', drive: 'RWD', mass: 1400, a: 1.504, b: 1.252, track: 1.539, hcg: 0.55,
+    wheelR: 0.327, power: 75000, peakForce: 6000, vmax: 46, brake: 12000, mu: 0.95,
+    kF: 21000, kR: 20000, cF: 2000, cR: 1900, arbF: 11000, arbR: 8000,
+    length: 4.84, width: 1.82, height: 1.47, color: 0x08090b, hopSpeed: 2.4,
+    model: 'assets/cars/volga.glb',
+    strobes: [[0.22, 0.71, 2.315, 0.0, 0.0, 1.0], [-0.22, 0.71, 2.315, 0.0, 0.0, 1.0], [0.22, 0.6, 2.338, 0.0, 0.0, 1.0], [-0.22, 0.6, 2.338, 0.0, 0.0, 1.0]],
+    credit: '«Volga Gaz 3110 LOW POLY» — Royd45, CC BY 4.0',
+  }),
+  s63: car({
+    name: 'S63 AMG', drive: 'RWD', mass: 2000, a: 1.496, b: 1.447, track: 1.60, hcg: 0.52,
+    wheelR: 0.372, power: 300000, peakForce: 13000, vmax: 70, brake: 22000, mu: 1.12,
+    kF: 34000, kR: 33000, cF: 3300, cR: 3200, arbF: 30000, arbR: 24000,
+    length: 5.04, width: 1.92, height: 1.42, color: 0x08090b, hopSpeed: 2.1,
+    model: 'assets/cars/s63.glb',
+    strobes: [[0.22, 0.63, 2.392, 0.0, 0.0, 1.0], [-0.22, 0.63, 2.392, 0.0, 0.0, 1.0], [0.45, 0.38, 2.302, 0.0, 0.0, 1.0], [-0.45, 0.38, 2.302, 0.0, 0.0, 1.0]],
+    credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
+  }),
+  camry70: car({
+    name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
+    wheelR: 0.331, power: 180000, peakForce: 9500, vmax: 62, brake: 16000, mu: 1.05,
+    length: 4.88, width: 1.84, height: 1.44, color: 0x08090b,
+    model: 'assets/cars/camry70.glb',
+    strobes: [[0.25,0.668,2.287,0.1,0,0.995],[-0.25,0.668,2.287,-0.1,0,0.995],[0.41,0.703,2.213,0.42,0,0.91],[-0.41,0.703,2.211,-0.42,0,0.91],[0.34,0.345,2.339,0,0,1],[-0.34,0.345,2.335,0,0,1]],
+    credit: '«2022 Toyota Camry (XV70) Hybrid» — Ddiaz Design, CC BY-NC-SA 4.0 (только некоммерческое использование)',
+    nonCommercial: true,   // в платной сборке машина скрывается
+  }),
+  niva: car({
+    name: 'Нива', drive: 'AWD', mass: 1210, a: 1.151, b: 1.151, track: 1.425, hcg: 0.65,
+    wheelR: 0.347, power: 59000, peakForce: 5600, vmax: 38, brake: 10500, mu: 0.95,
+    kF: 22000, kR: 21000, cF: 2200, cR: 2100, arbF: 12000, arbR: 9000,
+    length: 3.80, width: 1.68, height: 1.70, color: 0x2a3a1a, hopSpeed: 2.5,
+    model: 'assets/cars/niva.glb',
+    strobes: [[0.2, 0.74, 1.665, 0.0, 0.0, 1.0], [-0.2, 0.74, 1.695, 0.0, 0.0, 1.0], [0.2, 0.64, 1.692, 0.0, 0.0, 1.0], [-0.2, 0.64, 1.692, 0.0, 0.0, 1.0]],
+    credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
+  }),
+  prado: car({
+    name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
+    wheelR: 0.389, power: 200000, peakForce: 12000, vmax: 52, brake: 22000, mu: 1.0,
+    kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
+    length: 4.85, width: 1.90, height: 1.89, color: 0x08090b, hopSpeed: 2.0,
+    model: 'assets/cars/prado.glb',
+    strobes: [[0.26, 0.86, 2.298, 0.0, 0.0, 1.0], [-0.26, 0.86, 2.295, 0.0, 0.0, 1.0], [0.33, 0.52, 2.311, 0.0, 0.0, 1.0], [-0.33, 0.52, 2.311, 0.0, 0.0, 1.0]],
+    credit: '«Toyota Land Cruiser» — Nieve5677, CC BY 4.0 (упрощена)',
+  }),
+  bumer: car({
+    name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.45, b: 1.40, power: 190000,
+    peakForce: 10500, vmax: 65, brake: 16500, mu: 1.12,
+    kF: 28000, kR: 28000, arbF: 21000, arbR: 17000,
+    length: 4.7, width: 1.8, height: 1.4, color: 0x0b0c10,
+  }),
+};
+
+const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer'];
+
+// Цвета кузова (множитель к серой текстуре краски; для машин-заготовок — сам цвет)
+const PAINTS = [
+  ['Родной', null], ['Вишня', [0.55, 0.05, 0.06]], ['Белый', [0.95, 0.95, 0.93]], ['Чёрный', [0.035, 0.035, 0.04]],
+  ['Мокрый асфальт', [0.2, 0.22, 0.24]], ['Баклажан', [0.22, 0.06, 0.2]], ['Серебро', [0.62, 0.64, 0.67]],
+  ['Синий', [0.1, 0.25, 0.7]], ['Зелёный', [0.12, 0.32, 0.14]], ['Золото', [0.75, 0.55, 0.22]],
+];
+
+// Параметры, которые игрок меняет в тюнинге.
+const DEFAULT_TUNE = {
+  rideHeight: 0,   // -1 (лежит) .. +1 (поднят)
+  springF: 1, springR: 1,
+  damper: 1,
+  arb: 1,          // стабилизаторы
+  gripF: 1, gripR: 1,
+  assist: 0.6,     // авто-контрруление
+  power: 1,
+  hbMu: 0.7,       // сила блокировки задних колёс ручником
+  lock: 1,         // выворот колёс (1 = заводской ~36°)
+  drive: null,     // null = как у машины, иначе 'FWD' | 'RWD' | 'AWD'
+};
+
+const PRESETS = {
+  'Сток': {},
+  'Дрифт': { rideHeight: -0.3, springF: 1.15, springR: 1.0, damper: 1.1, arb: 1.2, gripF: 1.05, gripR: 0.92, assist: 0.7, power: 1.25, lock: 1.5, drive: 'RWD' },
+  'Лоурайдер': { rideHeight: -1, springF: 0.75, springR: 0.7, damper: 0.8, arb: 0.7, gripF: 0.95, gripR: 0.9, assist: 0.5 },
+  'Поднят': { rideHeight: 1, springF: 0.8, springR: 0.8, arb: 0.8, gripF: 0.95, gripR: 0.95 },
+};
+
+return {CARS, CAR_ORDER, DEFAULT_TUNE, PRESETS, PAINTS};
+})();
+
+const {AudioFX} = (() => {
+// Процедурный звук без файлов: двигатель (осцилляторы), визг шин (шум), щелчок аварийки.
+
+const GEARS = [0, 38, 66, 98, 135, 180, 270]; // верхние границы передач, км/ч
+
+class AudioFX {
+  constructor() { this.ctx = null; this.gear = 1; this.rpm = 0.2; }
+
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = (this.ctx = new AC());
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.3;
+    this.master.connect(ctx.destination);
+
+    this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth';
+    this.o2 = ctx.createOscillator(); this.o2.type = 'square';
+    this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 500;
+    this.eg = ctx.createGain(); this.eg.gain.value = 0;
+    this.o1.connect(this.lp); this.o2.connect(this.lp);
+    this.lp.connect(this.eg); this.eg.connect(this.master);
+    this.o1.start(); this.o2.start();
+
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 5;
+    this.sg = ctx.createGain(); this.sg.gain.value = 0;
+    src.connect(bp); bp.connect(this.sg); this.sg.connect(this.master);
+    src.start();
+  }
+
+  update(kmh, throttle, slide) {
+    let g = 1;
+    while (g < 6 && kmh > GEARS[g]) g++;
+    const frac = Math.min(1, Math.max(0, (kmh - GEARS[g - 1]) / (GEARS[g] - GEARS[g - 1])));
+    this.gear = g;
+    this.rpm = (g === 1 ? 0.2 : 0.42) + (g === 1 ? 0.8 : 0.58) * frac;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const f = 26 + this.rpm * 95;
+    this.o1.frequency.setTargetAtTime(f, t, 0.05);
+    this.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
+    this.lp.frequency.setTargetAtTime(260 + this.rpm * 900 + throttle * 500, t, 0.08);
+    this.eg.gain.setTargetAtTime(0.07 + 0.1 * throttle + 0.05 * this.rpm, t, 0.08);
+    this.sg.gain.setTargetAtTime(slide * 0.22, t, 0.04);
+  }
+
+  tick() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1900;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + 0.04);
+  }
+}
+
+return {AudioFX};
+})();
+
+// ===================================================== СГУ в стиле «Хазард 7007» + стробоскопы в решётке
+// Классический скрипт (THREE — глобальный). Подключается сборщиком перед main.js.
+//
+// Тоны (как у блока 7007): Wail 500–1800 Гц, 11 цикл/мин · Yelp 500–1800 Гц, 178 цикл/мин ·
+// Hi-Lo 670/1100 Гц, 55 цикл/мин · Pulsar 500–1800 Гц, 650 цикл/мин · Air Horn — ревун («кря», при удержании «кррр»).
+
+const HORN_LEVEL = 1.75;   // громкость ревуна относительно сирены (подбирается по записи)
+const SIREN_MODES = ['off', 'wail', 'yelp', 'hilo', 'pulsar'];
+const SIREN_NAMES = { off: 'выкл', wail: 'Wail', yelp: 'Yelp', hilo: 'Hi-Lo', pulsar: 'Pulsar' };
+
+class Siren {
+  constructor(audio) {
+    this.audio = audio; this.mode = 'off'; this.t = 0;
+    this.hornHeld = false; this.hornT = 9; this.vol = 0.8; this.masterVol = 1; this.n = null;
+    // MAN: при работающей сирене — «зажим» тона на текущей частоте (пар-пар-пар), в STANDBY — ручной вой
+    this.manHeld = false; this.manT = 0; this.manIdle = 9; this.manualF = 600;
+  }
+  _init() {
+    if (this.n) return true;
+    const ctx = this.audio.ctx; if (!ctx) return false;
+    // общий «рупор»: срез низа, резонансы динамика, мягкий перегруз
+    const shaper = ctx.createWaveShaper(); const curve = new Float32Array(2048);
+    for (let i = 0; i < 2048; i++) { const x = (i / 2047) * 2 - 1; curve[i] = Math.tanh(x * 2.2); }
+    shaper.curve = curve; shaper.oversample = '2x';
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.8;
+    const r1 = ctx.createBiquadFilter(); r1.type = 'peaking'; r1.frequency.value = 1250; r1.Q.value = 1.4; r1.gain.value = 7;
+    const r2 = ctx.createBiquadFilter(); r2.type = 'peaking'; r2.frequency.value = 2600; r2.Q.value = 2; r2.gain.value = 4;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.Q.value = 0.7;
+    const out = ctx.createGain(); out.gain.value = 0;
+    shaper.connect(hp); hp.connect(r1); r1.connect(r2); r2.connect(lp); lp.connect(out); out.connect(ctx.destination);
+
+    // голос сирены: квадрат (электронные СГУ дают меандр) + немного пилы
+    const sq = ctx.createOscillator(); sq.type = 'square';
+    const sw = ctx.createOscillator(); sw.type = 'sawtooth';
+    const sg = ctx.createGain(); sg.gain.value = 0; const swg = ctx.createGain(); swg.gain.value = 0.35;
+    sq.connect(sg); sw.connect(swg); swg.connect(sg);
+    // «кряк» основного тона: HORN рубит текущий тон сирены дребезгом ~30 Гц → «кррр» на той же частоте
+    const sAM = ctx.createGain(); sAM.gain.value = 1; sg.connect(sAM); sAM.connect(shaper);
+    const sRatDepth = ctx.createGain(); sRatDepth.gain.value = 0;
+
+    // голос ревуна: форма волны снята с записи настоящего 7007 (один период, усреднено по 1,5 с удержания HORN).
+    // Это жужжащий сигнал с основной частотой 54.585 Гц: энергия в гармониках ~700–770, ~1360, ~1530–1640 Гц → «кррр».
+    // Динамик на записи уже «внутри», поэтому ревун идёт мимо фильтров рупора.
+    const HORN_RE = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0298, 0.0, 0.0, 0.0211, -0.065, -0.1258, -0.5595, 0.2739, 0.1483, -0.0393, 0.2356, 0.0312, 0.383, -0.0072, 0.0617, -0.1116, 0.0467, -0.0211, 0.3083, 0.104, -0.0152, 0.2362, -0.0116, 0.0779, 0.0768, -0.0, -0.0041, -0.0033, 0.0, 0.0137, -0.0106, -0.0004, -0.0054, 0.0, -0.008, 0.0, 0.0, 0.0, 0.0, 0.0104, -0.0, 0.0, 0.0, -0.0, 0.0, 0.0, 0.0, -0.0, -0.0, -0.0, 0.0, 0.0, 0.0, -0.0, -0.0, -0.0, -0.0, 0.0, 0.0, 0.0, 0.0, -0.0, 0.0, -0.0, 0.0, 0.0, 0.0, -0.0, 0.0, 0.0, -0.0, -0.0, 0.0, -0.0, 0.0, 0.0, -0.0, 0.0, 0.0, 0.0, 0.0, -0.0, 0.0, 0.0];
+    const HORN_IM = [0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, 0.0147, -0.0, -0.0, 0.0265, -0.0559, -0.0305, 0.8288, 0.322, -0.0406, 0.2679, -0.0546, -0.0492, 0.0922, -0.0878, 0.0841, -0.1436, -0.0485, -0.0685, -0.1854, -0.0247, 0.0071, 0.1584, -0.0052, -0.1419, 0.019, -0.0, 0.0268, 0.0249, -0.0, -0.0163, 0.0071, 0.0207, -0.01, 0.0, 0.0099, 0.0, -0.0, -0.0, -0.0, -0.0011, -0.0, -0.0, -0.0, -0.0, -0.0, 0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, 0.0, -0.0, 0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, 0.0, -0.0, -0.0, 0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, 0.0, -0.0, -0.0, -0.0, -0.0, 0.0];
+    const h1 = ctx.createOscillator();
+    h1.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(HORN_RE), new Float32Array(HORN_IM), { disableNormalization: false }));
+    h1.frequency.value = 54.585;
+    const h2 = ctx.createOscillator();                                // не используется (оставлен для совместимости)
+    const hg = ctx.createGain(); hg.gain.value = 0;                   // огибающая ревуна
+    const rat = ctx.createOscillator(); rat.type = 'square'; rat.frequency.value = 55;
+    const ratDepth = ctx.createGain(); ratDepth.gain.value = 0;
+    rat.connect(sRatDepth); sRatDepth.connect(sAM.gain);
+    h1.connect(hg); hg.connect(out);
+
+    [sq, sw, h1, h2, rat].forEach((o) => o.start());
+    this.n = { out, sq, sw, sg, h1, h2, hg, rat, ratDepth, sAM, sRatDepth };
+    return true;
+  }
+  setMode(m) { this.mode = m; this.t = 0; }
+  next() { const i = SIREN_MODES.indexOf(this.mode); this.setMode(SIREN_MODES[(i + 1) % SIREN_MODES.length]); return this.mode; }
+  // тон выбранного режима в момент t
+  toneAt(t) {
+    const sweep = (period) => { const ph = (t % period) / period; return ph < 0.5 ? ph * 2 : 2 - ph * 2; };
+    if (this.mode === 'wail') { const ph = t % 3.95; return ph < 1.5 ? 600 + 1200 * ph / 1.5 : 1800 - 1200 * (ph - 1.5) / 2.45; }   // по записи: подъём 1,5 с, спад 2,45 с
+    if (this.mode === 'yelp') return 620 + 1160 * sweep(0.17);   // по записи: ~6 качаний в секунду, 620–1780 Гц
+    if (this.mode === 'hilo') return (t % (60 / 55)) < (60 / 55) / 2 ? 1100 : 670;
+    if (this.mode === 'pulsar') return 500 + 1300 * sweep(60 / 650);
+    return 0;
+  }
+  // MAN (по записи 7007): пока держишь — ручной тон, частота ползёт вверх ~420 Гц/с (до 1800),
+  // звук идёт посылками ~6,7 раза в секунду — «пар-пар-пар». Отпустил — звук сразу обрывается, частота
+  // запоминается: нажал снова в течение 1,5 с — продолжает с той же высоты. Первое нажатие при работающей
+  // сирене берёт высоту, на которой сирена была в этот момент; без сирены — с 600 Гц.
+  man(on) {
+    if (on && !this.manHeld) {
+      this.manT = 0;
+      if (!(this.manIdle < 1.5)) this.manualF = this.mode !== 'off' ? this.toneAt(this.t) : 600;
+    }
+    if (!on && this.manHeld) this.manIdle = 0;
+    this.manHeld = on;
+  }
+  quack(on) { if (on && !this.hornHeld) this.hornT = 0; this.hornHeld = on; }
+  update(dt) {
+    if (!this._init()) return;
+    this.hornT += dt; this.manT += dt;
+    if (!this.manHeld) this.manIdle = (this.manIdle || 0) + dt;
+    if (!this.manHeld) this.t += dt;      // пока MAN зажат, сирена стоит — после отпускания идёт дальше с той же точки
+    const t = this.t, n = this.n, now = this.audio.ctx.currentTime;
+    // ---- тон сирены ----
+    let f = 500, a = 0;
+    if (this.mode !== 'off') { f = this.toneAt(t); a = 1; }
+    if (this.manHeld) {
+      this.manualF = Math.min(1800, this.manualF + 420 * dt);
+      f = this.manualF;
+      const ph = (this.manT % 0.15) / 0.15;               // 0,10 с звук / 0,05 с пауза
+      a = ph < 0.667 ? Math.min(1, ph / 0.04) : 0;
+    }
+    // ---- HORN (по записи 7007): пока держишь — ревун 710/765 Гц с дребезгом ~55 Гц «кррр», сирена молчит;
+    // короткое нажатие — короткое «кря» (минимум ~0,15 с). Отпустил — звук сразу кончается, сирена продолжает.
+    let h = 0, hf = 54.585, crack = 0;
+    const ht = this.hornT;
+    if (this.hornHeld || ht < 0.15) {
+      h = ht < 0.008 ? ht / 0.008 : (this.hornHeld ? 1 : Math.max(0, 1 - (ht - 0.13) / 0.02));
+      a *= 1 - h;
+    }
+    n.sRatDepth.gain.setTargetAtTime(0.5 * crack, now, 0.008);   // гейн тона ходит 0..1 с частотой дребезга
+    n.sAM.gain.setTargetAtTime(1 - 0.5 * crack, now, 0.008);
+    const mv = this.vol * this.masterVol;
+    n.sq.frequency.setTargetAtTime(f, now, 0.003); n.sw.frequency.setTargetAtTime(f, now, 0.003);
+    n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
+    n.h1.frequency.setTargetAtTime(hf, now, 0.004);
+        n.hg.gain.setTargetAtTime(h * HORN_LEVEL, now, this.hornHeld ? 0.004 : 0.02);   // спад после отпускания ~60 мс, как на записи
+    n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.3 : 0, now, 0.01);
+  }
+}
+
+// ---------- Стробоскопы в решётке ----------
+// Слева (по ходу) красные, справа синие. Режимы: стробы (двойная вспышка по очереди), попеременно, ФСО (белые вспышки).
+const STROBE_PATTERNS = [['strobe', 'Стробы'], ['alt', 'Попеременно'], ['fso', 'ФСО (белые)']];
+const STROBE_RED = 0xff1a1a, STROBE_BLUE = 0x2a5cff, STROBE_WHITE = 0xffffff;
+
+let _glowTex = null;
+function strobeGlowTex() {
+  if (_glowTex) return _glowTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(cv); return _glowTex;
+}
+
+// spots: [[x,y,z,nx,ny,nz], ...] в координатах машины
+function buildStrobes(spots, withLights) {
+  const g = new THREE.Group(); const lamps = []; const lights = [];
+  const house = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.6 });
+    for (const s of spots) {
+    const side = s[0] > 0 ? 1 : -1;
+    const col = side > 0 ? STROBE_RED : STROBE_BLUE;
+    const unit = new THREE.Group();
+    unit.position.set(s[0], s[1], s[2]);
+    unit.lookAt(s[0] + s[3], s[1] + s[4], s[2] + s[5]);   // смотрит по нормали (вперёд)
+    const w = s[6] || 0.13;   // тонкая LED-полоска, как в реальных решётках
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.012, 0.026, 0.024), house); hb.position.z = -0.012; unit.add(hb);
+    const m = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, emissive: col, emissiveIntensity: 0, roughness: 0.2 });
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(w, 0.014, 0.006), m); ln.position.z = 0.005; unit.add(ln);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: strobeGlowTex(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    glow.scale.set(w * 4.5, 0.16, 1); glow.position.z = 0.03; unit.add(glow);
+    g.add(unit);
+    lamps.push({ mat: m, glow, side, col });
+  }
+  if (withLights && spots.length) {
+    const z = Math.max(...spots.map((s) => s[2])) + 0.4, y = spots.reduce((a, s) => a + s[1], 0) / spots.length;
+    [1, -1].forEach((side) => {
+      const pl = new THREE.PointLight(side > 0 ? STROBE_RED : STROBE_BLUE, 0, 16, 2); pl.position.set(side * 0.5, y, z); g.add(pl); lights.push({ light: pl, side });
+    });
+  }
+  return { group: g, lamps, lights };
+}
+
+// яркость 0..1 и цвет для лампы
+function strobeLevel(pattern, t, side) {
+  if (pattern === 'alt') { const ph = (t % 0.5) / 0.5; return (side > 0 ? ph < 0.5 : ph >= 0.5) ? 1 : 0; }
+  // стробы и ФСО: две короткие вспышки одной стороны, потом другой
+  const ph = t % 0.6, p = ph - (side > 0 ? 0 : 0.3);
+  return (p >= 0 && p < 0.045) || (p >= 0.09 && p < 0.135) ? 1 : 0;
+}
+
+// точки стробов для машин без готовой модели (процедурная коробка)
+function defaultStrobeSpots(cfg) {
+  const L = cfg.length, R = cfg.wheelR, clr = R * 0.75, lowH = cfg.height * 0.4;
+  const z = L / 2 + 0.006, y1 = clr + lowH * 0.55, y2 = clr + lowH * 0.25;
+  return [[0.22, y1, z, 0, 0, 1], [-0.22, y1, z, 0, 0, 1], [0.32, y2, z + 0.08, 0, 0, 1], [-0.32, y2, z + 0.08, 0, 0, 1]];
+}
+
+// Мобильная/артефактная версия: классический скрипт, THREE r128 из глобала.
+// Физика (Vehicle), конфиги и звук подставляются сборщиком выше этого кода.
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+  const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+
+  if (!window.THREE) {
+    $('loadmsg').style.display = 'block';
+    $('loadmsg').textContent = 'Не удалось загрузить Three.js (нет интернета?). Откройте страницу ещё раз.';
+    $('playBtn').style.display = 'none';
+    return;
+  }
+
+  // ===================================================== СЦЕНА
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  let pixelRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.75 : 2);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 800);
+
+  function gradientTexture(stops, h = 256) {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = h;
+    const g = cv.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    stops.forEach(([p, c]) => gr.addColorStop(p, c));
+    g.fillStyle = gr; g.fillRect(0, 0, 4, h);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  }
+  scene.background = gradientTexture([[0, '#4f86c9'], [0.55, '#a9c6e3'], [1, '#e9dcc6']]);
+  scene.fog = new THREE.Fog(0xcfd9e3, 90, 480);
+
+  // окружение для бликов на краске (без файлов): небо + пара "софтбоксов"
+  {
+    const envScene = new THREE.Scene();
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16),
+      new THREE.MeshBasicMaterial({ map: gradientTexture([[0, '#6fa0dc'], [0.5, '#cfe0f0'], [0.52, '#6b6a66'], [1, '#2c2b2a']]), side: THREE.BackSide }));
+    envScene.add(sky);
+    const panel = (x, y, z, w, h) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m);
+    };
+    panel(-30, 28, 20, 26, 8); panel(30, 22, -20, 20, 6); panel(0, 40, 0, 20, 20);
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(envScene, 0.02).texture;
+    pm.dispose();
+  }
+
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4a4338, 0.7));
+  const sun = new THREE.DirectionalLight(0xfff0d6, 1.5);
+  sun.castShadow = true;
+  const sh = isTouch ? 1024 : 2048;
+  sun.shadow.mapSize.set(sh, sh);
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 });
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+
+  // ---------- земля ----------
+  function asphaltTexture() {
+    const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#3a3c40'; g.fillRect(0, 0, s, s);
+    const img = g.getImageData(0, 0, s, s);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = (Math.random() - 0.5) * 34;
+      img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+    }
+    g.putImageData(img, 0, 0);
+    for (let i = 0; i < 24; i++) {
+      g.strokeStyle = 'rgba(0,0,0,' + (0.05 + Math.random() * 0.1) + ')'; g.lineWidth = 1 + Math.random() * 2;
+      g.beginPath(); let x = Math.random() * s, y = Math.random() * s; g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50; g.lineTo(x, y); }
+      g.stroke();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(220, 220);
+    t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92, metalness: 0 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  const paintMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  function ring(r, w) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(r - w / 2, r + w / 2, 96), paintMat);
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.01; scene.add(m);
+  }
+  ring(22, 0.3); ring(40, 0.3);
+  for (let i = -6; i <= 6; i++) {
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 5.2), paintMat);
+    l.rotation.x = -Math.PI / 2; l.position.set(-75 + i * 2.7, 0.01, 55); scene.add(l);
+  }
+
+  // скруглённый бокс (как RoundedBoxGeometry, но без внешних файлов)
+  function roundedBox(width, height, depth, segments, radius) {
+    segments = segments * 2 + 1;
+    radius = Math.min(width / 2, height / 2, depth / 2, radius);
+    const base = new THREE.BoxGeometry(1, 1, 1, segments, segments, segments).toNonIndexed();
+    const pos = base.attributes.position.array, nor = base.attributes.normal.array;
+    const half = 0.5 / segments;
+    const bx = width / 2 - radius, by = height / 2 - radius, bz = depth / 2 - radius;
+    for (let i = 0; i < pos.length; i += 3) {
+      const px = pos[i], py = pos[i + 1], pz = pos[i + 2];
+      let nx = px - Math.sign(px) * half, ny = py - Math.sign(py) * half, nz = pz - Math.sign(pz) * half;
+      const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
+      pos[i] = bx * Math.sign(px) + nx * radius;
+      pos[i + 1] = by * Math.sign(py) + ny * radius;
+      pos[i + 2] = bz * Math.sign(pz) + nz * radius;
+      nor[i] = nx; nor[i + 1] = ny; nor[i + 2] = nz;
+    }
+    return base;
+  }
+
+  // двор
+  {
+    const palette = [0xcdbfa8, 0xb9b2a5, 0xa8a49c, 0xc9b79a, 0x9aa1a8];
+    const hMat = palette.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.3, metalness: 0.4 });
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const N = isTouch ? 22 : 34;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2 + rnd() * 0.1, r = 135 + rnd() * 70;
+      const w = 18 + rnd() * 22, h = 10 + rnd() * 30, d = 14 + rnd() * 12;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hMat[i % hMat.length]);
+      b.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r); b.rotation.y = a; b.castShadow = b.receiveShadow = true; scene.add(b);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h * 0.6, 0.3), winMat);
+      win.position.set(0, h * 0.05, d / 2 + 0.05); b.add(win);
+    }
+    const coneG = new THREE.CylinderGeometry(0.05, 0.28, 0.7, 12);
+    const coneM = new THREE.MeshStandardMaterial({ color: 0xff6a00, roughness: 0.6 });
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Mesh(coneG, coneM);
+      c.position.set((i % 2 ? 3.2 : -3.2) + 60, 0.35, 30 + i * 9 - 60); c.castShadow = true; scene.add(c);
+    }
+    const blk = new THREE.MeshStandardMaterial({ color: 0x8b8b88, roughness: 0.9 });
+    const blkG = roundedBox(2.4, 0.8, 0.8, 1, 0.06);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const b = new THREE.Mesh(blkG, blk);
+      b.position.set(Math.sin(a) * 70, 0.4, Math.cos(a) * 70); b.rotation.y = a + Math.PI / 2; b.castShadow = b.receiveShadow = true; scene.add(b);
+    }
+  }
+
+  // ===================================================== ГАРАЖ (лобби)
+  const garage = new THREE.Scene();
+  garage.background = new THREE.Color(0x090b10);
+  garage.fog = new THREE.Fog(0x090b10, 12, 26);
+  garage.environment = scene.environment;
+  const turntable = new THREE.Group(); garage.add(turntable);
+  {
+    const floorTex = (() => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
+      g.fillStyle = '#16191f'; g.fillRect(0, 0, 512, 512);
+      g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 3;
+      for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.encoding = THREE.sRGBEncoding; return t;
+    })();
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55, metalness: 0.2 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; garage.add(floor);
+    const plat = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.08, 72), new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.35, metalness: 0.6 }));
+    plat.position.y = 0.04; plat.receiveShadow = true; turntable.add(plat);
+    const ringM = new THREE.MeshBasicMaterial({ color: 0xff9a20 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(3.36, 0.018, 8, 96), ringM); rim.rotation.x = Math.PI / 2; rim.position.y = 0.075; turntable.add(rim);
+    // световые панели на потолке (для бликов на краске) и стены-фон
+    const panelM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [-1.6, 0, 1.6].forEach((z) => { const p = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.05, 0.35), panelM); p.position.set(0, 5.4, z); garage.add(p); });
+    const wallM = new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.9 });
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 8, 48, 1, true), wallM); wall.material.side = THREE.BackSide; wall.position.y = 4; garage.add(wall);
+    const stripM = new THREE.MeshBasicMaterial({ color: 0xff8a10 });
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.6, 0.06), stripM); st.position.set(Math.sin(a) * 10.9, 1.6, Math.cos(a) * 10.9); garage.add(st); }
+    garage.add(new THREE.HemisphereLight(0xbfcfff, 0x202020, 0.5));
+    const key = new THREE.SpotLight(0xffffff, 1.9, 30, 0.6, 0.5, 1.2); key.position.set(4, 7, 5); key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; garage.add(key, key.target);
+    const rimL = new THREE.SpotLight(0xffb070, 1.2, 25, 0.7, 0.6, 1.2); rimL.position.set(-5, 4, -6); garage.add(rimL, rimL.target);
+    const fill = new THREE.DirectionalLight(0x9fb4ff, 0.35); fill.position.set(-4, 3, 6); garage.add(fill);
+  }
+
+  // ===================================================== МАШИНА (процедурная заготовка)
+  const wheelGeo = {};
+  function buildCarView(cfg) {
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    const turnMats = [], tailMats = [], headMats = [];
+    const L = cfg.length, W = cfg.width, H = cfg.height, R = cfg.wheelR;
+    const paint = new THREE.MeshPhysicalMaterial({ color: cfg.color, metalness: 0.65, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 });
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0x0a1118, metalness: 0.2, roughness: 0.06, envMapIntensity: 1.6 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.7 });
+
+    const clr = R * 0.75, lowH = H * 0.4;
+    const lower = new THREE.Mesh(roundedBox(W, lowH, L, 3, 0.14), paint);
+    lower.position.set(0, clr + lowH / 2, 0);
+    const cabH = H * 0.34, cabL = L * (H > 1.7 ? 0.78 : 0.5);
+    const cabZ = H > 1.7 ? -0.15 : -L * 0.06;
+    const cab = new THREE.Mesh(roundedBox(W * 0.9, cabH, cabL, 3, 0.12), glass);
+    cab.position.set(0, clr + lowH + cabH / 2 - 0.04, cabZ);
+    const roof = new THREE.Mesh(roundedBox(W * 0.86, 0.06, cabL * 0.92, 1, 0.03), paint);
+    roof.position.set(0, cab.position.y + cabH / 2 - 0.01, cabZ);
+    const bmpF = new THREE.Mesh(roundedBox(W * 0.96, lowH * 0.35, 0.25, 1, 0.06), dark);
+    bmpF.position.set(0, clr + lowH * 0.22, L / 2 - 0.05);
+    const bmpR = bmpF.clone(); bmpR.position.z = -L / 2 + 0.05;
+    body.add(lower, cab, roof, bmpF, bmpR);
+
+    const lbox = (mat, x, y, z, w, h, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); body.add(m); };
+    const ly = clr + lowH * 0.68;
+    const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: 1.4 });
+    const tail = new THREE.MeshStandardMaterial({ color: 0x5a0000, emissive: 0xff1000, emissiveIntensity: 0.7 });
+    const turn = new THREE.MeshStandardMaterial({ color: 0x6b3b00, emissive: 0xff8c00, emissiveIntensity: 0.05 });
+    headMats.push(head); tailMats.push(tail); turnMats.push(turn);
+    for (const s of [-1, 1]) {
+      lbox(head, s * W * 0.34, ly, L / 2 + 0.01, W * 0.2, 0.1, 0.05);
+      lbox(turn, s * W * 0.46, ly, L / 2 + 0.01, W * 0.08, 0.1, 0.05);
+      lbox(tail, s * W * 0.34, ly, -L / 2 - 0.01, W * 0.22, 0.1, 0.05);
+      lbox(turn, s * W * 0.46, ly, -L / 2 - 0.01, W * 0.08, 0.1, 0.05);
+    }
+
+    const tireM = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.85 });
+    const rimM = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.9, roughness: 0.25 });
+    const pivots = [], spins = [];
+    const t2 = cfg.track / 2;
+    [[t2, cfg.a], [-t2, cfg.a], [t2, -cfg.b], [-t2, -cfg.b]].forEach(([x, z]) => {
+      const pivot = new THREE.Group(); pivot.position.set(x, R, z);
+      const spin = new THREE.Group(); pivot.add(spin);
+      const tw = 0.24, key = R.toFixed(3);
+      if (!wheelGeo[key]) wheelGeo[key] = {
+        tire: new THREE.CylinderGeometry(R, R, tw, 24).rotateZ(Math.PI / 2),
+        rim: new THREE.CylinderGeometry(R * 0.62, R * 0.62, tw + 0.02, 16).rotateZ(Math.PI / 2),
+        spoke: new THREE.BoxGeometry(tw + 0.03, R * 0.12, R * 1.15),
+      };
+      const g = wheelGeo[key];
+      spin.add(new THREE.Mesh(g.tire, tireM), new THREE.Mesh(g.rim, rimM));
+      for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(g.spoke, dark); sp.rotation.x = (k * Math.PI) / 3; spin.add(sp); }
+      spin.children.forEach((m) => { m.castShadow = true; });
+      root.add(pivot); pivots.push(pivot); spins.push(spin);
+    });
+    body.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return { root, body, pivots, spins, turnMats, tailMats, headMats, turnGlows: [], paintMat: paint, custom: false };
+  }
+
+  // Своя модель .glb, загруженная с телефона/ПК кнопкой в настройках.
+  // Узлы колёс: wheel_FL, wheel_FR, wheel_RL, wheel_RR (начало координат — центр колеса).
+  function applyGlb(view, sc) {
+    const names = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
+    const found = names.map((n) => sc.getObjectByName(n));
+    if (found.some((f) => !f)) { toast('В модели нет узлов wheel_FL / FR / RL / RR'); return false; }
+    sc.updateMatrixWorld(true);
+    const wp = found.map((n) => n.getWorldPosition(new THREE.Vector3()));
+    while (view.body.children.length) view.body.remove(view.body.children[0]);
+    view.spins.forEach((s) => { while (s.children.length) s.remove(s.children[0]); });
+    found.forEach((n, i) => { n.parent.remove(n); n.position.set(0, 0, 0); view.spins[i].add(n); view.pivots[i].position.copy(wp[i]); });
+    view.turnMats.length = view.tailMats.length = view.headMats.length = 0;
+    sc.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      const n = o.name.toLowerCase();
+      const tag = n.indexOf('light_turn') === 0 ? view.turnMats : n.indexOf('light_brake') === 0 ? view.tailMats : n.indexOf('light_head') === 0 ? view.headMats : null;
+      if (tag) {
+        o.material = o.material.clone();
+        o.material.emissive = new THREE.Color(tag === view.turnMats ? 0xff8c00 : tag === view.tailMats ? 0xff1000 : 0xfff2cc);
+        tag.push(o.material);
+      }
+    });
+    view.paintMat = null;
+    sc.traverse((o) => {
+      if (o.isMesh && o.name === 'paint_body') { o.material = o.material.clone(); view.paintMat = o.material; view.paintBase = o.material.color.clone(); }
+    });
+    view.headMats.forEach((m) => { m.emissiveIntensity = 0.5; });
+    // поворотники/аварийка: мигают сами фонари модели (меши light_turn_*), без отдельных точек
+    view.turnGlows = [];
+    view.turnMats.forEach((m) => { m.emissive = new THREE.Color(0xff5200); m.emissiveIntensity = 0.05; });
+    view.body.add(sc); view.custom = true;
+    applyPaint(view);
+    attachStrobes(view);
+    return true;
+  }
+
+  // свечение для поворотников
+  const glowTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,200,120,0.6)'); gr.addColorStop(1, 'rgba(255,140,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv);
+  })();
+
+  // ---- готовые модели машин: assets/cars/<id>.glb, грузятся сами ----
+  let gltfReady = null;           // промис загрузчика (скрипт GLTFLoader)
+  const modelCache = {};
+  function loadModel(id) {
+    const cfg = CARS[id];
+    if (!cfg.model || !gltfReady) return Promise.resolve(null);
+    if (!modelCache[id]) {
+      modelCache[id] = gltfReady.then((ok) => ok ? new Promise((res) => {
+        new THREE.GLTFLoader().load(cfg.model, (g) => res(g.scene), undefined, () => res(null));
+      }) : null);
+    }
+    return modelCache[id];
+  }
+
+  // ---- цвет кузова (запоминается для каждой машины) ----
+  function paintKey(id) { return 'paint_' + id; }
+  function savedPaint(id) { try { return localStorage.getItem(paintKey(id)); } catch (_) { return null; } }
+  function applyPaint(view) {
+    const m = view && view.paintMat; if (!m) return;
+    const name = savedPaint(view.id);
+    const entry = PAINTS.find((p) => p[0] === name);
+    if (entry && entry[1]) m.color.setRGB(entry[1][0], entry[1][1], entry[1][2]);
+    else if (view.paintBase) m.color.copy(view.paintBase);
+    else m.color.set(CARS[view.id].color);
+    document.querySelectorAll('#paints .chip').forEach((b) => b.classList.toggle('sel', b.dataset.p === (entry ? entry[0] : 'Родной')));
+  }
+
+  // ===================================================== СОСТОЯНИЕ
+  const tune = Object.assign({}, DEFAULT_TUNE);
+  let carId = 'vaz2107';
+  try { const c = localStorage.getItem('car'); if (c && CARS[c]) carId = c; } catch (_) { /* ок */ }
+  let mode = 'garage';                       // 'garage' | 'drive'
+  let strobesOn = false, strobePat = 'strobe', strobeT = 0;
+  try { const bp = localStorage.getItem('strobePat'); if (bp && STROBE_PATTERNS.some((p) => p[0] === bp)) strobePat = bp; } catch (_) { /* ок */ }
+  const activeScene = () => (mode === 'garage' ? turntable : scene);
+  const veh = new Vehicle(CARS[carId], tune);
+  let currentView = null, hazard = false, hazOn = false, camMode = 0;
+
+  function selectCar(id) {
+    carId = id;
+    veh.setCar(CARS[id]);
+    if (currentView && currentView.root.parent) currentView.root.parent.remove(currentView.root);
+    currentView = buildCarView(CARS[id]);
+    currentView.id = id;
+    activeScene().add(currentView.root);
+    applyPaint(currentView);
+    attachStrobes(currentView);
+    try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
+    refreshGarage();
+    const view = currentView;
+    loadModel(id).then((sc) => { if (sc && view === currentView) applyGlb(view, sc.clone(true)); });
+    $('credits').textContent = CARS[id].credit ? 'Модель: ' + CARS[id].credit : '';
+    $('gCredits').textContent = CARS[id].credit ? 'Модель: ' + CARS[id].credit : '';
+    $('carname').textContent = CARS[id].name;
+    refreshUI();
+  }
+
+  // ---------- стробоскопы в решётке: ставятся/снимаются для каждой машины ----------
+  function strobesInstalled(id) { try { return localStorage.getItem('strobes_' + id) === '1'; } catch (_) { return false; } }
+  function attachStrobes(view) {
+    if (view.strobes) { view.strobes.group.parent && view.strobes.group.parent.remove(view.strobes.group); view.strobes = null; }
+    if (!strobesInstalled(view.id)) { refreshSguUi(); return; }
+    const cfg = CARS[view.id];
+    const spots = (view.custom && cfg.strobes) ? cfg.strobes : defaultStrobeSpots(cfg);
+    const s = buildStrobes(spots, quality !== 'low');
+    view.body.add(s.group); view.strobes = s;
+    refreshSguUi();
+  }
+  function updateStrobes(dt) {
+    const v = currentView; if (!v || !v.strobes) return;
+    strobeT += dt;
+    const fso = strobePat === 'fso';
+    const lv = { 1: strobesOn ? strobeLevel(strobePat, strobeT, 1) : 0, '-1': strobesOn ? strobeLevel(strobePat, strobeT, -1) : 0 };
+    for (const lamp of v.strobes.lamps) {
+      const l = lv[lamp.side];
+      const col = fso ? STROBE_WHITE : lamp.col;
+      lamp.mat.emissive.setHex(col); lamp.glow.material.color.setHex(col);
+      lamp.mat.emissiveIntensity = l * 6; lamp.glow.material.opacity = l;
+    }
+    for (const L of v.strobes.lights) {
+      L.light.color.setHex(fso ? STROBE_WHITE : (L.side > 0 ? STROBE_RED : STROBE_BLUE));
+      L.light.intensity = lv[L.side] * 7;
+    }
+  }
+
+  // ---------- эффекты ----------
+  const smokeTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  })();
+  const SMOKE_N = isTouch ? 32 : 56;
+  const smoke = [];
+  for (let i = 0; i < SMOKE_N; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdfe3e8 }));
+    s.visible = false; scene.add(s);
+    smoke.push({ s, age: 1, life: 1, vx: 0, vy: 0, vz: 0, size: 1, o: 0.4 });
+  }
+  let smokeIdx = 0;
+  function spawnSmoke(x, z, vx, vz, strength) {
+    const p = smoke[smokeIdx++ % SMOKE_N];
+    p.age = 0; p.life = 0.55 + Math.random() * 0.45; p.size = 0.5 + strength * 0.4;
+    p.vx = vx * 0.2 + (Math.random() - 0.5) * 0.6; p.vz = vz * 0.2 + (Math.random() - 0.5) * 0.6; p.vy = 0.3 + Math.random() * 0.5;
+    p.o = 0.22 * strength; p.s.position.set(x, 0.2, z); p.s.visible = true; p.s.material.opacity = p.o;
+  }
+  function updateSmoke(dt) {
+    for (const p of smoke) {
+      if (!p.s.visible) continue;
+      p.age += dt;
+      if (p.age >= p.life) { p.s.visible = false; continue; }
+      const k = p.age / p.life;
+      p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+      p.s.scale.setScalar(p.size * (1 + k * 2.2));
+      p.s.material.opacity = p.o * (1 - k);
+    }
+  }
+
+  const SKID_N = isTouch ? 1200 : 2200;
+  const skidGeo = new THREE.PlaneGeometry(0.22, 1); skidGeo.rotateX(-Math.PI / 2);
+  const skidMesh = new THREE.InstancedMesh(skidGeo,
+    new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKID_N);
+  skidMesh.frustumCulled = false; skidMesh.count = 0; scene.add(skidMesh);
+  let skidIdx = 0, skidCount = 0;
+  const lastSkid = [null, null, null, null];
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+  function addSkid(i, w) {
+    const prev = lastSkid[i];
+    if (w.slide < 0.4 || !veh.grounded) { lastSkid[i] = null; return; }
+    const cur = { x: w.worldX, z: w.worldZ };
+    if (prev) {
+      const dx = cur.x - prev.x, dz = cur.z - prev.z, len = Math.hypot(dx, dz);
+      if (len > 0.04 && len < 3) {
+        _e.set(0, Math.atan2(dx, dz), 0); _q.setFromEuler(_e);
+        _p.set((cur.x + prev.x) / 2, 0.012, (cur.z + prev.z) / 2); _s.set(1, 1, len + 0.05);
+        _m.compose(_p, _q, _s);
+        skidMesh.setMatrixAt(skidIdx, _m);
+        skidIdx = (skidIdx + 1) % SKID_N; skidCount = Math.min(SKID_N, skidCount + 1);
+        skidMesh.count = skidCount; skidMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+    lastSkid[i] = cur;
+  }
+
+  // ===================================================== ВВОД
+  const keys = new Set(), once = new Set(), act = new Set();
+  let padSteer = 0;
+  const HOLD = new Set(['left', 'right', 'gas', 'brake', 'hb', 'rideUp', 'rideDown']);
+  const take = (c) => once.delete(c);
+  addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) e.preventDefault();
+    if (!e.repeat) once.add(e.code);
+    keys.add(e.code);
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => { keys.clear(); act.clear(); });
+
+  document.querySelectorAll('[data-act]').forEach((el) => {
+    const name = el.dataset.act;
+    const press = (e) => {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
+      if (HOLD.has(name)) act.add(name); else once.add('act:' + name);
+      el.classList.add('on');
+    };
+    const release = () => { act.delete(name); el.classList.remove('on'); };
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  // ---- три схемы управления: стрелки / руль / полоса ----
+  let ctlMode = 'arrows';
+  try { const s = localStorage.getItem('ctlMode'); if (s === 'arrows' || s === 'wheel' || s === 'strip') ctlMode = s; } catch (_) { /* нет хранилища — ок */ }
+  let wheelRot = 0, wheelId = null, wheelLast = 0;
+  const WHEEL_MAX = (100 * Math.PI) / 180;
+
+  // полоса: положение пальца по горизонтали = угол руля
+  {
+    const pad = $('pad'), knob = $('knob');
+    let pid = null;
+    const move = (e) => {
+      const r = pad.getBoundingClientRect();
+      const span = r.width * 0.34;
+      let x = clamp((e.clientX - (r.left + r.width / 2)) / span, -1, 1);
+      if (Math.abs(x) < 0.04) x = 0;
+      padSteer = -x;
+      knob.style.transform = 'translateX(' + (x * span) + 'px)';
+    };
+    const end = () => { pid = null; padSteer = 0; knob.style.transform = 'translateX(0)'; };
+    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch (_) { /* ok */ } move(e); });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) move(e); });
+    pad.addEventListener('pointerup', (e) => { if (e.pointerId === pid) end(); });
+    pad.addEventListener('pointercancel', end);
+    pad.addEventListener('lostpointercapture', end);
+  }
+
+  // руль: крутим пальцем по кругу, отпустили — возвращается в центр
+  {
+    const wheel = $('wheel');
+    const ang = (e) => { const r = wheel.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
+    wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); wheelId = e.pointerId; wheelLast = ang(e); try { wheel.setPointerCapture(wheelId); } catch (_) { /* ok */ } });
+    wheel.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== wheelId) return;
+      const a = ang(e); let d = a - wheelLast;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      wheelLast = a; wheelRot = clamp(wheelRot + d, -WHEEL_MAX, WHEEL_MAX);
+    });
+    const end = (e) => { if (!e || e.pointerId === wheelId) wheelId = null; };
+    wheel.addEventListener('pointerup', end); wheel.addEventListener('pointercancel', end); wheel.addEventListener('lostpointercapture', end);
+  }
+
+  function setCtlMode(m) {
+    ctlMode = m; padSteer = 0; wheelRot = 0; wheelId = null;
+    $('knob').style.transform = 'translateX(0)';
+    document.querySelectorAll('.ctl').forEach((el) => { el.style.display = el.id === 'ctl-' + m ? 'flex' : 'none'; });
+    document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.classList.toggle('sel', b.dataset.mode === m));
+    act.delete('left'); act.delete('right');
+    try { localStorage.setItem('ctlMode', m); } catch (_) { /* ок */ }
+    if (typeof resize === 'function') resize();
+  }
+
+  function readInput() {
+    const up = keys.has('KeyW') || keys.has('ArrowUp') || act.has('gas');
+    const dn = keys.has('KeyS') || keys.has('ArrowDown') || act.has('brake');
+    const l = keys.has('KeyA') || keys.has('ArrowLeft') || act.has('left'), r = keys.has('KeyD') || keys.has('ArrowRight') || act.has('right');
+    const analog = ctlMode === 'strip' ? padSteer : ctlMode === 'wheel' ? -wheelRot / WHEEL_MAX : 0;
+    return {
+      gas: up ? 1 : 0,
+      brake: dn ? 1 : 0,
+      steer: clamp((l ? 1 : 0) - (r ? 1 : 0) + analog, -1, 1),
+      handbrake: keys.has('Space') || act.has('hb') ? 1 : 0,
+      rideUp: keys.has('KeyE') || act.has('rideUp'),
+      rideDown: keys.has('KeyQ') || act.has('rideDown'),
+    };
+  }
+
+  const audio = new AudioFX();
+  let audioOn = false;
+  const startAudio = () => { if (audioOn) return; try { audio.start(); audioOn = true; applyVolume(); } catch (_) { /* звук необязателен */ } };
+
+  // ===================================================== UI
+  let toastT = 0;
+  function toast(msg) {
+    let el = $('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'glass'; el.style.cssText = 'position:fixed;left:50%;top:80px;transform:translateX(-50%);padding:8px 14px;z-index:20;font-size:13px;max-width:80%;text-align:center'; document.body.appendChild(el); }
+    el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 3200);
+  }
+
+  // в платной сборке (PAID_BUILD) машины с некоммерческой лицензией не показываются
+  for (let i = CAR_ORDER.length - 1; i >= 0; i--) if (PAID_BUILD && CARS[CAR_ORDER[i]].nonCommercial) CAR_ORDER.splice(i, 1);
+  if (CAR_ORDER.indexOf(carId) < 0) carId = CAR_ORDER[0];
+  CAR_ORDER.forEach(() => { $('gDots').appendChild(document.createElement('i')); });
+  const stepCar = (d) => { const i = CAR_ORDER.indexOf(carId); selectCar(CAR_ORDER[(i + d + CAR_ORDER.length) % CAR_ORDER.length]); };
+  $('gPrev').addEventListener('click', () => stepCar(-1));
+  $('gNext').addEventListener('click', () => stepCar(1));
+  const DRV = { FWD: 'передний', RWD: 'задний', AWD: 'полный' };
+  function refreshGarage() {
+    const c = CARS[carId];
+    $('gName').textContent = c.name;
+    $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
+    [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
+    refreshSguUi();
+  }
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('sel', x === t));
+    document.querySelectorAll('.tabpane').forEach((x) => x.classList.toggle('sel', x.id === 'tab-' + t.dataset.tab));
+  }));
+
+  const SLIDERS = [
+    ['rideHeight', 'Высота кузова', -1, 1], ['springF', 'Пружины перед', 0.4, 2.2], ['springR', 'Пружины зад', 0.4, 2.2],
+    ['damper', 'Амортизаторы', 0.3, 2.5], ['arb', 'Стабилизаторы', 0, 3], ['gripF', 'Сцепление перед', 0.5, 1.4],
+    ['gripR', 'Сцепление зад', 0.5, 1.4], ['assist', 'Помощь в заносе (0 = без)', 0, 1.2], ['lock', 'Выворот колёс', 0.8, 1.8], ['power', 'Мощность', 0.4, 2.5], ['hbMu', 'Ручник (блок. колёс)', 0.2, 1.2],
+  ];
+  const sliderEls = {};
+  SLIDERS.forEach(([key, label, min, max]) => {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = '<label><span>' + label + '</span><output></output></label><input type="range" min="' + min + '" max="' + max + '" step="0.01">';
+    const inp = row.querySelector('input'), out = row.querySelector('output');
+    inp.addEventListener('input', () => { tune[key] = parseFloat(inp.value); out.textContent = tune[key].toFixed(2); });
+    sliderEls[key] = { inp, out };
+    $('sliders').appendChild(row);
+  });
+  Object.keys(PRESETS).forEach((name) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = name;
+    b.addEventListener('click', () => { Object.assign(tune, DEFAULT_TUNE, PRESETS[name]); refreshUI(); });
+    $('presets').appendChild(b);
+    const g = b.cloneNode(true); g.addEventListener('click', () => { Object.assign(tune, DEFAULT_TUNE, PRESETS[name]); refreshUI(); toast('Пресет: ' + name); });
+    $('gPresets').appendChild(g);
+  });
+  $('gTuneAll').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
+
+  // ---------- СГУ: интерфейс ----------
+  const siren = new Siren(audio);
+  [['0', 'Нет'], ['1', 'Установить']].forEach(([v, name]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.si = v; b.textContent = name;
+    b.addEventListener('click', () => {
+      try { localStorage.setItem('strobes_' + carId, v); } catch (_) { /* ок */ }
+      attachStrobes(currentView); strobesOn = v === '1'; refreshSguUi();
+    });
+    $('strobeInstall').appendChild(b);
+  });
+  STROBE_PATTERNS.forEach(([id, name]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.bp = id; b.textContent = name;
+    b.addEventListener('click', () => { strobePat = id; try { localStorage.setItem('strobePat', id); } catch (_) { /* ок */ } refreshSguUi(); });
+    $('strobePatterns').appendChild(b);
+  });
+  function toggleStrobes() {
+    if (!currentView || !currentView.strobes) { toast('Стробы не установлены — поставьте их в гараже: «Спецсигналы»'); strobesOn = false; refreshSguUi(); return; }
+    strobesOn = !strobesOn; refreshSguUi();
+  }
+  function nextPattern() {
+    const i = STROBE_PATTERNS.findIndex((p) => p[0] === strobePat);
+    strobePat = STROBE_PATTERNS[(i + 1) % STROBE_PATTERNS.length][0]; toast('Стробы: ' + STROBE_PATTERNS.find((p) => p[0] === strobePat)[1]); refreshSguUi();
+  }
+  function setSiren(m) {
+    siren.setMode(siren.mode === m ? 'off' : m);
+    if (siren.mode !== 'off' && currentView && currentView.strobes) strobesOn = true;
+    refreshSguUi();
+  }
+  function refreshSguUi() {
+    const inst = strobesInstalled(carId) ? '1' : '0';
+    document.querySelectorAll('#strobeInstall .chip').forEach((b) => b.classList.toggle('sel', b.dataset.si === inst));
+    document.querySelectorAll('#strobePatterns .chip').forEach((b) => b.classList.toggle('sel', b.dataset.bp === strobePat));
+    $('gTestBeacon').textContent = strobesOn ? 'Выключить стробы' : 'Включить стробы';
+    $('gTestSiren').textContent = 'Сирена: ' + SIREN_NAMES[siren.mode];
+    document.querySelectorAll('#sgu .sbtn').forEach((b) => {
+      const k = b.dataset.sgu;
+      if (k === 'man' || k === 'quack') return;
+      b.classList.toggle('on', k === 'beacon' ? strobesOn : (k === siren.mode));
+      if (k === 'pattern') b.textContent = STROBE_PATTERNS.find((p) => p[0] === strobePat)[1];
+    });
+    const q = document.querySelector('#quick .sguBtn'); if (q) q.classList.toggle('lit', strobesOn || siren.mode !== 'off');
+  }
+  $('gTestBeacon').addEventListener('click', () => { startAudio(); toggleStrobes(); });
+  $('gTestSiren').addEventListener('click', () => { startAudio(); siren.next(); refreshSguUi(); });
+  const gm = $('gTestMan');
+  gm.addEventListener('pointerdown', (e) => { e.preventDefault(); startAudio(); siren.man(true); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => gm.addEventListener(ev, () => siren.man(false)));
+  const gq = $('gTestQuack');
+  gq.addEventListener('pointerdown', (e) => { e.preventDefault(); startAudio(); siren.quack(true); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => gq.addEventListener(ev, () => siren.quack(false)));
+  document.querySelectorAll('#sgu .sbtn').forEach((b) => {
+    const k = b.dataset.sgu;
+    if (k === 'quack' || k === 'man') {
+      const fn = (on) => (k === 'man' ? siren.man(on) : siren.quack(on));
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); startAudio(); try { b.setPointerCapture(e.pointerId); } catch (_) { /* ок */ } fn(true); b.classList.add('on'); });
+      const up = () => { fn(false); b.classList.remove('on'); };
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    } else {
+      b.addEventListener('click', () => {
+        if (k === 'beacon') toggleStrobes(); else if (k === 'pattern') nextPattern(); else setSiren(k);
+      });
+    }
+  });
+
+  // ---------- настройки: громкость, графика ----------
+  let quality = 'auto', vol = 0.8;
+  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol') || '0.8'); } catch (_) { /* ок */ }
+  function applyQuality() {
+    pixelRatio = quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : (isTouch ? 1.75 : 2));
+    renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
+    document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === quality));
+    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = quality !== 'low'; });
+  }
+  function applyVolume() {
+    $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
+    $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
+    if (audio.master) audio.master.gain.value = 0.3 * vol;
+    siren.masterVol = vol;
+  }
+  $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
+  $('sirVol').addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol', siren.vol); } catch (_) { /* ок */ } applyVolume(); });
+  document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
+  const openSettings = (on) => { $('settings').classList.toggle('open', on); };
+  $('gSettings').addEventListener('click', () => openSettings(true));
+  $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
+  $('settingsClose').addEventListener('click', () => openSettings(false));
+  $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') openSettings(false); });
+
+  // ---------- переходы гараж ↔ поездка ----------
+  let gYaw = 0.6, gDrag = null, gIdle = 0;
+  let kbdQuack = false, kbdMan = false;
+  function enterGarage() {
+    mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
+    setSheet(false); $('sgu').classList.remove('open');
+    // в лобби спецсигналы глушим сами: сирена в STANDBY, MAN/HORN отпущены, стробы выключены
+    siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 600; siren.manIdle = 9; siren.hornT = 9;
+    kbdQuack = false; kbdMan = false; strobesOn = false;
+    if (typeof refreshSguUi === 'function') refreshSguUi();
+    veh.reset(0, 0, 0);
+    if (currentView) turntable.add(currentView.root);
+    resize();
+  }
+  function startDrive() {
+    startAudio();
+    mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
+    setSheet(false);
+    veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0;
+    if (currentView) { scene.add(currentView.root); currentView.root.rotation.set(0, 0, 0); }
+    camYaw = 0; camera.position.set(0, 3, -8);
+    resize();
+  }
+  $('playBtn').addEventListener('click', startDrive);
+  $('toGarage').addEventListener('click', enterGarage);
+  {
+    // в гараже машину крутим пальцем/мышью
+    // слушаем всё окно: оверлеи поверх картинки не должны мешать крутить (кроме кнопок и панелей)
+    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
+    addEventListener('pointermove', (e) => { if (gDrag && e.pointerId === gDrag.id) { gYaw += (e.clientX - gDrag.x) * 0.01; gDrag.x = e.clientX; gIdle = 0; } });
+    const end = (e) => { if (gDrag && e.pointerId === gDrag.id) gDrag = null; };
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
+  addEventListener('pointerdown', startAudio, { once: false });
+  addEventListener('keydown', startAudio);
+  PAINTS.forEach(([name, c]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.p = name;
+    const sw = c ? 'rgb(' + c.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',') + ')' : 'conic-gradient(#c33,#3c3,#33c,#c33)';
+    b.innerHTML = '<span class="sw" style="background:' + sw + '"></span>' + name;
+    b.addEventListener('click', () => { try { localStorage.setItem(paintKey(carId), name); } catch (_) { /* ок */ } applyPaint(currentView); });
+    $('paints').appendChild(b);
+  });
+  document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.addEventListener('click', () => setCtlMode(b.dataset.mode)));
+  $('drive').addEventListener('change', (e) => { tune.drive = e.target.value || null; refreshUI(); });
+  function refreshUI() {
+    for (const key in sliderEls) { sliderEls[key].inp.value = tune[key]; sliderEls[key].out.textContent = tune[key].toFixed(2); }
+    $('drive').value = tune.drive || '';
+    $('drv').textContent = tune.drive || CARS[carId].drive;
+  }
+  function setSheet(open) {
+    $('sheet').classList.toggle('open', open);
+    resize();
+  }
+  $('menuBtn').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
+  $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); });
+
+  // загрузка своей .glb (GLTFLoader подтягиваем лениво; если не вышло — кнопку не показываем)
+  {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+    let resolveLoader; gltfReady = new Promise((r) => { resolveLoader = r; });
+    s.onerror = () => resolveLoader(false);
+    s.onload = () => {
+      resolveLoader(!!THREE.GLTFLoader);
+      if (!THREE.GLTFLoader) return;
+      const btn = $('glbBtn'), file = $('glbFile');
+      btn.style.display = 'block';
+      btn.addEventListener('click', () => file.click());
+      file.addEventListener('change', () => {
+        const f = file.files && file.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => new THREE.GLTFLoader().parse(rd.result, '', (gltf) => { if (applyGlb(currentView, gltf.scene)) toast('Модель загружена'); }, () => toast('Не удалось прочитать модель'));
+        rd.readAsArrayBuffer(f);
+      });
+    };
+    document.head.appendChild(s);
+  }
+
+  // ===================================================== ЦИКЛ
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // сдвигаем картинку чуть вверх, чтобы машина не пряталась за кнопками (и панелью настроек)
+    let top = h;
+    ['steer', 'pedals'].forEach((id) => { const r = $(id).getBoundingClientRect(); if (r.height > 0) top = Math.min(top, r.top); });
+    let covered = h - top;
+    if (mode === 'garage') {
+      const r = document.querySelector('.gpanel').getBoundingClientRect();
+      if (w / h < 1.2) { camera.setViewOffset(w, h, 0, Math.round(r.height * 0.5), w, h); }
+      else { camera.setViewOffset(w, h, Math.round(r.width * 0.45), 0, w, h); }
+      camera.updateProjectionMatrix(); return;
+    }
+    document.documentElement.style.setProperty('--ctrl-h', Math.round(covered) + 'px');
+    if ($('sheet').classList.contains('open') && w / h < 1.2) covered += $('sheet').getBoundingClientRect().height;
+    camera.setViewOffset(w, h, 0, Math.round(covered * 0.35), w, h);
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+  const STEP = 1 / 240;
+  let acc = 0, last = performance.now(), clock = 0, camYaw = 0, hudT = 0, slowFrames = 0, frames = 0;
+  camera.position.set(0, 4, -8);
+
+  // камера крутится пальцем (или мышью) по экрану; без касания через ~2 с возвращается за машину.
+  // Касания по кнопкам сюда не доходят, поэтому рулить и крутить камеру можно одновременно.
+  const orbit = { yaw: 0, pitch: 0, idle: 0, id: null, lx: 0, ly: 0 };
+  {
+    // камера в поездке: тянуть мышью (любой кнопкой) или пальцем по свободному месту экрана
+    addEventListener('pointerdown', (e) => {
+      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
+      if (orbit.id !== null && e.pointerType !== 'mouse') return;
+      orbit.id = e.pointerId; orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
+    });
+    addEventListener('contextmenu', (e) => { if (e.target === $('c')) e.preventDefault(); });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerId !== orbit.id) return;
+      orbit.yaw -= (e.clientX - orbit.lx) * 0.008;
+      orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.ly) * 0.005, -0.2, 1.1);
+      orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
+    });
+    const end = (e) => { if (e.pointerId === orbit.id) { orbit.id = null; orbit.idle = 0; } };
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+
+    // руль-колесо возвращается в центр, когда палец отпущен
+    if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 10); if (Math.abs(wheelRot) < 0.003) wheelRot = 0; }
+    if (ctlMode === 'wheel') $('wheelimg').style.transform = 'rotate(' + wheelRot + 'rad)';
+
+    // автоподбор качества: если телефон не тянет, снижаем разрешение
+    frames++; if (dt > 0.03) slowFrames++;
+    if (frames >= 90) {
+      if (slowFrames > 45 && pixelRatio > 0.8) { pixelRatio = Math.max(0.8, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); }
+      frames = 0; slowFrames = 0;
+    }
+
+    // СГУ (работает и в гараже, и в поездке)
+    const shiftG = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if (take('KeyG')) { if (shiftG) nextPattern(); else toggleStrobes(); }
+    if (take('KeyJ')) { siren.next(); if (siren.mode !== 'off' && currentView && currentView.strobes) strobesOn = true; refreshSguUi(); }
+    const kq = keys.has('KeyK');
+    if (kq !== kbdQuack) { kbdQuack = kq; siren.quack(kq); }
+    const km = keys.has('KeyL');
+    if (km !== kbdMan) { kbdMan = km; siren.man(km); }
+    if (take('act:sgu')) { $('sgu').classList.toggle('open'); refreshSguUi(); }
+    siren.update(dt);
+    updateStrobes(dt);
+    if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') enterGarage(); }
+
+    if (mode === 'garage') { garageFrame(dt); return; }
+
+    if (take('KeyH') || take('act:hazard')) { hazard = !hazard; if (!hazard) hazOn = false; audio.tick(); }
+    if (take('KeyT')) setSheet(!$('sheet').classList.contains('open'));
+    if (take('KeyC')) camMode = (camMode + 1) % 3;
+    if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
+    const inp = readInput();
+    if (take('KeyF') || take('act:hop')) veh.hop(-inp.steer * 0.6);
+    const dRide = (inp.rideUp ? 1 : 0) - (inp.rideDown ? 1 : 0);
+    if (dRide) {
+      tune.rideHeight = clamp(tune.rideHeight + dRide * dt * 1.1, -1, 1);
+      sliderEls.rideHeight.inp.value = tune.rideHeight; sliderEls.rideHeight.out.textContent = tune.rideHeight.toFixed(2);
+    }
+
+    acc += dt;
+    while (acc >= STEP) { veh.step(STEP, inp); acc -= STEP; }
+    if (Math.hypot(veh.x, veh.z) > 600) veh.reset(0, 0, 0);
+
+    syncView(dt, inp);
+    updateEffects(dt);
+    updateCamera(dt);
+
+    let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
+    audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1));
+
+    hudT += dt;
+    if (hudT > 0.08) {
+      hudT = 0;
+      $('speed').firstChild.nodeValue = Math.round(veh.kmh);
+      $('gear').textContent = audio.gear;
+      const D = veh.drift;
+      $('drift').textContent = D.active ? 'Дрифт: ' + Math.round(D.current) + ' ×' + (1 + D.time * 0.3).toFixed(1) : 'Дрифт: ' + D.total + (D.last ? '  (+' + D.last + ')' : '');
+      $('lowwarn').style.display = tune.rideHeight < -0.85 ? 'block' : 'none';
+      $('haz').classList.toggle('blink', hazard && hazOn);
+    }
+    renderer.render(scene, camera);
+  }
+
+  // ---------- кадр гаража ----------
+  function garageFrame(dt) {
+    const idle = { gas: 0, brake: 0, steer: 0, handbrake: 0 };
+    acc += dt;
+    while (acc >= STEP) { veh.step(STEP, idle); acc -= STEP; }
+    veh.x = 0; veh.z = 0; veh.heading = 0; veh.u = veh.v = veh.r = 0;
+    const gk = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    if (gk) { gYaw += gk * dt * 1.6; gIdle = 0; }
+    gIdle += dt; if (!gDrag && gIdle > 1.5) gYaw += dt * 0.25;
+    turntable.rotation.y = gYaw;
+    const v = currentView;
+    if (v) {
+      v.root.position.set(0, 0.08, 0); v.root.rotation.set(0, 0, 0);
+      v.body.position.y = veh.h; v.body.rotation.x = 0; v.body.rotation.z = 0;
+      for (let i = 0; i < 4; i++) { if (i < 2) v.pivots[i].rotation.y = 0.25; }
+      const blinkOn = hazard && Math.floor(clock * 2.9) % 2 === 0;
+      if (hazard && blinkOn !== hazOn) audio.tick();
+      hazOn = blinkOn;
+      for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
+      for (const m of v.tailMats) m.emissiveIntensity = 0.7;
+    }
+    audio.update(0, 0, 0);
+    // камера: машина в кадре над панелью
+    const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
+    const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0);
+    const k = 1 - Math.exp(-dt * 4);
+    camera.position.x += (dist * 0.78 - camera.position.x) * k;
+    camera.position.y += ((portrait ? 2.6 : 1.7) - camera.position.y) * k;
+    camera.position.z += (dist * 0.62 - camera.position.z) * k;
+    camera.lookAt(0, 0.65, 0);
+    const fov = portrait ? 58 : 42;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
+    renderer.render(garage, camera);
+  }
+
+  function syncView(dt, inp) {
+    const v = currentView; if (!v) return;
+    v.root.position.set(veh.x, 0, veh.z);
+    v.root.rotation.y = veh.heading;
+    const vis = 1.2; // небольшое преувеличение крена/клевка для наглядности
+    v.body.position.y = veh.h;
+    v.body.rotation.x = -veh.pitch * vis;
+    v.body.rotation.z = veh.roll * vis;
+    for (let i = 0; i < 4; i++) {
+      if (i < 2) v.pivots[i].rotation.y = veh.steer * 1.3;  // чуть преувеличено, чтобы поворот передних колёс был виден
+      v.spins[i].rotation.x += veh.wheels[i].omega * dt;
+    }
+    const blinkOn = hazard && Math.floor(clock * 2.9) % 2 === 0;
+    if (hazard && blinkOn !== hazOn) audio.tick();
+    hazOn = blinkOn;
+    for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
+    for (const g of v.turnGlows) g.visible = hazOn;
+    const braking = inp.brake > 0 && veh.u > 0.8;
+    for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
+  }
+
+  function updateEffects(dt) {
+    const sinH = Math.sin(veh.heading), cosH = Math.cos(veh.heading);
+    const vx = veh.u * sinH + veh.v * cosH, vz = veh.u * cosH - veh.v * sinH;
+    veh.wheels.forEach((w, i) => {
+      addSkid(i, w);
+      if (w.slide > 0.65 && veh.grounded) {
+        w._acc = (w._acc || 0) + dt * (4 + 9 * w.slide);
+        while (w._acc > 1) { w._acc -= 1; spawnSmoke(w.worldX, w.worldZ, vx, vz, w.slide); }
+      }
+    });
+    updateSmoke(dt);
+  }
+
+  function updateCamera(dt) {
+    camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
+    const portrait = camera.aspect < 0.9;
+    const mode = [{ d: 7.4, h: 2.7 }, { d: 11.5, h: 4.6 }, { d: 7, h: 17 }][camMode];
+    const dist = mode.d * (portrait ? 1.15 : 1) + veh.speed * 0.035, h = mode.h + veh.speed * 0.01;
+    const kRot = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
+    if (orbit.id === null && !kRot) {
+      orbit.idle += dt;
+      if (orbit.idle > 2) { const f = Math.exp(-dt * 3); orbit.yaw *= f; orbit.pitch *= f; }
+    }
+    const az = camYaw + orbit.yaw;
+    const tx = veh.x - Math.sin(az) * dist, tz = veh.z - Math.cos(az) * dist;
+    const k = 1 - Math.exp(-dt * 8);
+    const hh = Math.max(0.7, h + orbit.pitch * dist * 0.9);
+    camera.position.x += (tx - camera.position.x) * k;
+    camera.position.y += (hh - camera.position.y) * k;
+    camera.position.z += (tz - camera.position.z) * k;
+    const look = (camMode === 2 ? 0 : 3) * Math.max(0, Math.cos(clamp(orbit.yaw, -1.5, 1.5)));
+    camera.lookAt(veh.x + Math.sin(camYaw) * look, 1.0 + veh.h, veh.z + Math.cos(camYaw) * look);
+    const fov = (portrait ? 74 : 62) + clamp(veh.speed * 0.28, 0, 14);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
+    sun.position.set(veh.x + 35, 70, veh.z + 22);
+    sun.target.position.set(veh.x, 0, veh.z);
+  }
+
+  selectCar(carId);
+  refreshUI();
+  setCtlMode(ctlMode);
+  applyQuality(); applyVolume();
+  enterGarage();
+  refreshGarage();
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+})();
+
 </script>
-<script type="module" src="./src/main.js"></script>
 </body>
 </html>

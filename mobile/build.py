@@ -32,6 +32,8 @@ script = "\n".join(parts).replace("</script>", "<\\/script>")
 html = (root / "mobile" / "template.html").read_text(encoding="utf-8")
 out = html.replace("/*__SCRIPT__*/", script)
 (dist := root / "dist").mkdir(exist_ok=True)
+# index.html — веб-версия для хостинга (GitHub Pages, Vercel и т.п.): модели грузятся из assets/cars/
+(root / "index.html").write_text(out, encoding="utf-8")
 # play.html — для ПК: модели встроены прямо в файл (base64), открывается двойным щелчком без сервера
 import base64
 local = out

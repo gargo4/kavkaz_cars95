@@ -191,7 +191,7 @@ function buildCarView(cfg) {
 // Требования к модели — в README.md.
 const gltfLoader = new GLTFLoader();
 function trySwapModel(view, id) {
-  gltfLoader.load(`assets/cars/${id}.glb`, (gltf) => {
+  gltfLoader.load(`../assets/cars/${id}.glb`, (gltf) => {
     if (view !== currentView) return;
     const sc = gltf.scene;
     const names = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
