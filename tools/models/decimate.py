@@ -56,7 +56,7 @@ def _boundary_quadrics(P, F, fn, weight=1000.0):
     return eb, Kb
 
 
-def simplify(pos, idx, target_tris, nor=None, uv=None, max_rounds=60, verbose=False):
+def simplify(pos, idx, target_tris, nor=None, uv=None, max_rounds=60, verbose=False, lock_boundary=False):
     pos = np.asarray(pos, np.float64); F0 = np.asarray(idx, np.int64).reshape(-1, 3)
     first, inv = _weld(pos, nor, uv)
     P = pos[first].copy(); F = inv[F0]
@@ -64,6 +64,10 @@ def simplify(pos, idx, target_tris, nor=None, uv=None, max_rounds=60, verbose=Fa
     U = uv[first].astype(np.float64).copy() if uv is not None else None
     F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
     if len(F) <= target_tris: return _compact(P, F, N, U)
+    locked = None
+    if lock_boundary:   # швы текстуры и края не трогаем — иначе между кусками появятся щели
+        e0 = np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1); ue, cnt0 = np.unique(e0, axis=0, return_counts=True)
+        locked = np.zeros(len(P), bool); locked[ue[cnt0 == 1].ravel()] = True
 
     for rnd in range(max_rounds):
         nf = len(F)
@@ -80,6 +84,11 @@ def simplify(pos, idx, target_tris, nor=None, uv=None, max_rounds=60, verbose=Fa
         cands = np.stack([P[a], P[b], (P[a] + P[b]) * 0.5], 1)                 # (E,3,3)
         h = np.concatenate([cands, np.ones(cands.shape[:2] + (1,))], 2)       # (E,3,4)
         cost3 = np.einsum('eki,eij,ekj->ek', h, Qe, h)
+        if locked is not None:
+            la, lb = locked[a], locked[b]
+            cost3[la & lb] = np.inf                 # оба на шве — не схлопываем
+            cost3[la, 0] = cost3[la, 0]; cost3[la, 1:] = np.inf          # a закреплена → можно только в точку a
+            cost3[lb, 1] = cost3[lb, 1]; cost3[lb, 0] = np.inf; cost3[lb, 2] = np.inf
         best = cost3.argmin(1); cost = cost3[np.arange(len(E)), best]
         tpos = cands[np.arange(len(E)), best]
         tlerp = np.array([0.0, 1.0, 0.5])[best]
@@ -125,6 +134,7 @@ def simplify(pos, idx, target_tris, nor=None, uv=None, max_rounds=60, verbose=Fa
             N[b[pick]] = nn / (np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12)
         if U is not None: U[b[pick]] = U[a[pick]] * (1 - t) + U[b[pick]] * t
         P[b[pick]] = tpos[pick]
+        if locked is not None: locked[b[pick]] |= locked[a[pick]]   # вершина заняла место шва — теперь тоже закреплена
         F = mp[F]
         F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
         F = np.unique(np.sort(F, 1), axis=0, return_index=True)[1].__array__() if False else F

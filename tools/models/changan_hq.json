@@ -1,0 +1,55 @@
+{
+ "id": "changan",
+ "input": "/tmp/newm/changan.glb",
+ "output": "out/changan_hq.glb",
+ "scale": 3.83,
+ "wheelCenters": [
+  [
+   0.82,
+   0.39,
+   1.278
+  ],
+  [
+   -0.82,
+   0.39,
+   1.278
+  ],
+  [
+   0.82,
+   0.39,
+   -1.333
+  ],
+  [
+   -0.82,
+   0.39,
+   -1.333
+  ]
+ ],
+ "wheelRadius": 0.42,
+ "wheelHalfWidth": 0.21,
+ "center": true,
+ "texPaint": {
+  "mat": "Material",
+  "lumMin": 0.6,
+  "satMax": 0.1,
+  "smooth": 2
+ },
+ "texLights": {
+  "mat": "Material",
+  "rear": -1.9,
+  "redMin": 0.3
+ },
+ "paintDefault": [
+  0.9,
+  0.9,
+  0.9
+ ],
+ "targetTris": 380000,
+ "wheelTris": 12000,
+ "tex": 1024,
+ "cullHidden": {
+  "res": 320,
+  "eps": 0.012
+ },
+ "lockSeams": true
+}

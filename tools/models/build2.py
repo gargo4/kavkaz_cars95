@@ -340,7 +340,7 @@ def main(spec_path):
                 tgt = min(tgt, n)
             if mname(mat) in S.get('keep', []): tgt = n   # мелкие важные детали (стёкла) не упрощаем
             if n > tgt * 1.05:
-                P2, F2, N2, U2 = simplify(d['pos'], d['idx'], tgt, nor=d['nor'], uv=d['uv'])
+                P2, F2, N2, U2 = simplify(d['pos'], d['idx'], tgt, nor=d['nor'], uv=d['uv'], lock_boundary=bool(S.get('lockSeams')))
                 d = {'pos': P2, 'idx': F2.ravel(), 'nor': N2, 'uv': U2}
         if BAKE:
             dist, nn_ = BAKE_TREE[0].query(d['pos'], k=4)
