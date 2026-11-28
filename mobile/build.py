@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Собирает мобильную версию в ОДИН html-файл (для артефакта): dist/artifact.html.
 Подставляет физику, конфиги и звук из src/ (убирая export) + mobile/main.js."""
+import json
 import re, pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -24,6 +25,7 @@ parts = [
     f"const PAID_BUILD = {'true' if PAID else 'false'};\n",
     module("vehicle.js", ["Vehicle"]),
     module("config.js", ["CARS", "CAR_ORDER", "DEFAULT_TUNE", "PRESETS", "PAINTS"]),
+    "const ENGINE_WORKLET_SRC = " + json.dumps((root / "src" / "engine-worklet.js").read_text(encoding="utf-8")) + ";",
     module("audio.js", ["AudioFX", "ENGINE_DEFAULT", "engineHarmonics", "Gearbox"]),
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
     (root / "mobile" / "fx.js").read_text(encoding="utf-8"),

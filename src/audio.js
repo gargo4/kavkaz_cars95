@@ -55,6 +55,14 @@ export class Gearbox {
   }
 }
 
+// исходник звукового процессора мотора подставляет сборщик (mobile/build.py) строкой ENGINE_WORKLET_SRC
+const WSRC = (typeof ENGINE_WORKLET_SRC !== 'undefined') ? ENGINE_WORKLET_SRC : null;
+let _profileFn = null;
+const engineProfileOf = (eng) => {
+  if (!_profileFn && WSRC) _profileFn = new Function(WSRC + '; return engineProfile;')();
+  return _profileFn ? _profileFn(eng) : null;
+};
+
 export class AudioFX {
   constructor() {
     this.ctx = null; this.gear = 1; this.rpm = 0.2; this.eng = { ...ENGINE_DEFAULT };
@@ -124,6 +132,23 @@ export class AudioFX {
     sN.connect(this.sq1); sN.connect(this.sq2); this.sq1.connect(this.sg); this.sq2.connect(this.sg); this.sg.connect(this.master);
 
     this.setCar(this._cfg || null);
+
+    // физическая модель мотора (AudioWorklet). Пока не загрузилась или не поддерживается — работает простой синтез.
+    if (WSRC && ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+      const url = URL.createObjectURL(new Blob([WSRC], { type: 'application/javascript' }));
+      ctx.audioWorklet.addModule(url).then(() => {
+        this.wNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+        this.wGain = ctx.createGain(); this.wGain.gain.value = 0;
+        this.wNode.connect(this.wGain); this.wGain.connect(this.master);
+        this.useW = true; this._postProfile();
+      }).catch(() => { this.useW = false; });
+    }
+  }
+
+  _postProfile() {
+    if (!this.wNode) return;
+    const prof = engineProfileOf(this.eng);
+    if (prof) this.wNode.port.postMessage({ profile: prof });
   }
 
   // звук мотора выбранной машины
@@ -136,6 +161,7 @@ export class AudioFX {
     const h = engineHarmonics(this.eng);
     this.osc.setPeriodicWave(this.ctx.createPeriodicWave(h.re, h.im));
     this.res1.frequency.value = this.eng.res; this.res2.frequency.value = this.eng.res * 2.3;
+    this._postProfile();
   }
 
   // garage: true — холостые потише (машина на подиуме)
@@ -198,10 +224,17 @@ export class AudioFX {
     if (decel) g *= 0.7;
     if (limCut) g *= 0.3;
     if (o.garage) g *= 0.6;
+    if (this.useW) {
+      // физическая модель: обороты и нагрузка; старый синтез молчит
+      this.wNode.parameters.get('rpm').setValueAtTime(this.rpmS, t);
+      this.wNode.parameters.get('load').setValueAtTime(limCut ? 0 : (decel ? 0 : this.load), t);
+      this.wGain.gain.setTargetAtTime(eng.vol * 0.55 * (o.garage ? 0.6 : 1) * (limCut ? 0.35 : 1), t, 0.02);
+      g = 0;
+    }
     this.eg.gain.setTargetAtTime(g, t, 0.025);
-    this.raspG.gain.setTargetAtTime((0.08 + 0.22 * this.load) * (0.6 + eng.rough), t, 0.03);   // идёт в тот же тракт, громкость задаёт eg
+    this.raspG.gain.setTargetAtTime(this.useW ? 0 : (0.08 + 0.22 * this.load) * (0.6 + eng.rough), t, 0.03);   // идёт в тот же тракт, громкость задаёт eg
     this.inBp.frequency.setTargetAtTime(500 + 2600 * rpmN, t, 0.05);
-    this.inG.gain.setTargetAtTime((0.006 + 0.03 * this.load * rpmN) * eng.vol, t, 0.05);
+    this.inG.gain.setTargetAtTime((this.useW ? 0.004 : 0.006 + 0.03 * this.load * rpmN) * eng.vol, t, 0.05);
     if (eng.turbo) {
       this.tOsc.frequency.setTargetAtTime(2200 + 5200 * this.boost, t, 0.08);
       this.tG.gain.setTargetAtTime(0.012 * this.boost * this.boost, t, 0.08);
