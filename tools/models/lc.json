@@ -1,0 +1,58 @@
+{
+ "id": "prado",
+ "input": "in/lc.glb",
+ "output": "out/prado.glb",
+ "scale": 0.1,
+ "wheelCenters": [
+  [
+   0.79,
+   0.39,
+   1.46
+  ],
+  [
+   -0.79,
+   0.39,
+   1.46
+  ],
+  [
+   0.8,
+   0.39,
+   -1.32
+  ],
+  [
+   -0.8,
+   0.39,
+   -1.32
+  ]
+ ],
+ "wheelRadius": 0.39,
+ "wheelHalfWidth": 0.18,
+ "dropMatch": "^(interior)$",
+ "paint": [
+  "body"
+ ],
+ "paintDefault": [
+  0.03,
+  0.03,
+  0.035
+ ],
+ "lightsBrake": [
+  "r_glass"
+ ],
+ "glass": [
+  "glass",
+  "d_glass",
+  "vd_glass"
+ ],
+ "chrome": [
+  "chrome"
+ ],
+ "targetTris": 55000,
+ "wheelTris": 2500,
+ "tex": 512,
+ "weights": {
+  "black_shiny": 0.5,
+  "black_matt": 0.7,
+  "silver": 0.7
+ }
+}

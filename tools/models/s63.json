@@ -1,0 +1,3 @@
+{"id":"s63","input":"in/s63.glb","output":"out/s63.glb","rotY180":true,"wheelMatch":"^tire",
+ "paint":["mat_0003_body"],"paintDefault":[0.03,0.03,0.035],
+ "lightsSplit":["mat_0007_lights"],"glass":["mat_0008_glass_ex"],"chrome":["mat_0005_chrom"],"tex":512}

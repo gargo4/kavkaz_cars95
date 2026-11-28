@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Собирает мобильную версию в ОДИН html-файл (для артефакта): dist/artifact.html.
+Подставляет физику, конфиги и звук из src/ (убирая export) + mobile/main.js."""
+import re, pathlib
+
+root = pathlib.Path(__file__).resolve().parent.parent
+src = root / "src"
+
+
+def strip_exports(code: str) -> str:
+    code = re.sub(r"^export\s+(?=(class|const|let|function)\b)", "", code, flags=re.M)
+    code = re.sub(r"^import .*?;\s*$", "", code, flags=re.M)
+    return code
+
+
+def module(path, names):
+    code = strip_exports((src / path).read_text(encoding="utf-8"))
+    return f"const {{{', '.join(names)}}} = (() => {{\n{code}\nreturn {{{', '.join(names)}}};\n}})();\n"
+
+
+import sys as _sys
+PAID = "--paid" in _sys.argv   # платная сборка: без моделей с некоммерческой лицензией
+parts = [
+    f"const PAID_BUILD = {'true' if PAID else 'false'};\n",
+    module("vehicle.js", ["Vehicle"]),
+    module("config.js", ["CARS", "CAR_ORDER", "DEFAULT_TUNE", "PRESETS", "PAINTS"]),
+    module("audio.js", ["AudioFX"]),
+    (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "main.js").read_text(encoding="utf-8"),
+]
+script = "\n".join(parts).replace("</script>", "<\\/script>")
+html = (root / "mobile" / "template.html").read_text(encoding="utf-8")
+out = html.replace("/*__SCRIPT__*/", script)
+(dist := root / "dist").mkdir(exist_ok=True)
+# play.html — для ПК: модели встроены прямо в файл (base64), открывается двойным щелчком без сервера
+import base64
+local = out
+for glb in sorted((root / "assets" / "cars").glob("*.glb")):
+    rel = f"assets/cars/{glb.name}"
+    if rel in local:
+        local = local.replace(rel, "data:model/gltf-binary;base64," + base64.b64encode(glb.read_bytes()).decode())
+(root / "play.html").write_text(local, encoding="utf-8")
+print(f"play.html: {len(local)/1e6:.1f} МБ (модели внутри)")
+# artifact.html — для артефакта (модели лежат в ассетах артефакта)
+import json
+amap = json.loads((root / "mobile" / "artifact_assets.json").read_text(encoding="utf-8"))
+art = out
+for k, v in amap.items():
+    assert k in art, k
+    art = art.replace(k, v)
+(dist / "artifact.html").write_text(art, encoding="utf-8")
+print(f"play.html + dist/artifact.html: {len(out)/1024:.1f} KB, моделей в ассетах: {len(amap)}")

@@ -1,0 +1,4 @@
+{"id":"volga","input":"in/volga.glb","output":"out/volga.glb","rotY180":false,"wheelMatch":"^Wheel(FL|FR|RL|RR)$",
+ "paint":["BodyColor"],"paintDefault":[0.03,0.03,0.035],
+ "lightsHead":["Light"],"lightsTurn":["Light2"],"lightsBrake":["Light3"],
+ "glass":["Mirror"],"chrome":["Chrome"],"tex":512}

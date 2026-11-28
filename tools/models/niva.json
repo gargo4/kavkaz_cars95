@@ -1,0 +1,78 @@
+{
+ "id": "niva",
+ "input": "in/niva.glb",
+ "output": "out/niva.glb",
+ "scale": 0.001,
+ "axes": [
+  [
+   0,
+   0,
+   1
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   -1,
+   0,
+   0
+  ]
+ ],
+ "wheelCenters": [
+  [
+   0.719,
+   0.342,
+   1.251
+  ],
+  [
+   -0.706,
+   0.342,
+   1.25
+  ],
+  [
+   0.719,
+   0.342,
+   -1.05
+  ],
+  [
+   -0.706,
+   0.342,
+   -1.05
+  ]
+ ],
+ "wheelRadius": 0.345,
+ "wheelHalfWidth": 0.16,
+ "dropMatch": "^vray_(seating|leather|potolok|radio|light_interior|fueltemp|Material__251|metello)$",
+ "paint": [
+  "vray_Carpaint_olive"
+ ],
+ "paintDefault": [
+  0.12,
+  0.16,
+  0.08
+ ],
+ "lightsHead": [
+  "vray_lens_glass"
+ ],
+ "lightsBrake": [
+  "vray_CarGlass_RedBrake"
+ ],
+ "lightsTurn": [
+  "vray_CarGlass_OrangeBlinker"
+ ],
+ "glass": [
+  "vray_CarGlass_Clear",
+  "vray_CarGlass_Clear_rear",
+  "vray_glass"
+ ],
+ "chrome": [
+  "vray_chrom100",
+  "vray_chromes",
+  "vray_chrome_inside"
+ ],
+ "targetTris": 45000,
+ "wheelTris": 5000,
+ "tex": 512
+}

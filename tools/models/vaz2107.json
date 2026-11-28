@@ -1,0 +1,172 @@
+{
+ "id": "vaz2107",
+ "input": "in/vaz2107.glb",
+ "output": "out/vaz2107.glb",
+ "axes": [
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   1
+  ],
+  [
+   0,
+   -1,
+   0
+  ]
+ ],
+ "wheelRadius": 0.31,
+ "wheelHalfWidth": 0.14,
+ "wheels": [
+  {
+   "name": "wheel_FL",
+   "center": [
+    0.72,
+    0.31,
+    1.21
+   ]
+  },
+  {
+   "name": "wheel_FR",
+   "center": [
+    -0.72,
+    0.31,
+    1.21
+   ]
+  },
+  {
+   "name": "wheel_RL",
+   "center": [
+    0.72,
+    0.31,
+    -1.21
+   ]
+  },
+  {
+   "name": "wheel_RR",
+   "center": [
+    -0.72,
+    0.31,
+    -1.21
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "mesh": 0,
+   "name": "interior",
+   "tex": 512
+  },
+  {
+   "mesh": 1,
+   "name": "bottom",
+   "tex": 1024,
+   "wheels": true
+  },
+  {
+   "mesh": 2,
+   "name": "windows",
+   "tex": 512
+  },
+  {
+   "mesh": 3,
+   "name": "details",
+   "tex": 1024,
+   "wheels": true
+  },
+  {
+   "mesh": 4,
+   "name": "lights",
+   "tex": 512,
+   "lights": true
+  },
+  {
+   "mesh": 5,
+   "name": "paint_body",
+   "tex": 1024,
+   "paint": [
+    0.5,
+    0.28,
+    0.235
+   ],
+   "extract": [
+    {
+     "name": "bumper_front",
+     "box": [
+      -0.9,
+      0.9,
+      0.3,
+      0.65,
+      1.5,
+      1.95
+     ],
+     "color": [
+      0.78,
+      0.79,
+      0.8
+     ],
+     "metal": 0.9,
+     "rough": 0.28
+    },
+    {
+     "name": "bumper_rear",
+     "box": [
+      -0.9,
+      0.9,
+      0.3,
+      0.6,
+      -2.45,
+      -1.95
+     ],
+     "color": [
+      0.78,
+      0.79,
+      0.8
+     ],
+     "metal": 0.9,
+     "rough": 0.28
+    },
+    {
+     "name": "handle_L",
+     "box": [
+      0.74,
+      0.87,
+      0.78,
+      0.93,
+      -1.1,
+      -0.05
+     ],
+     "color": [
+      0.78,
+      0.79,
+      0.8
+     ],
+     "metal": 0.9,
+     "rough": 0.28
+    },
+    {
+     "name": "handle_R",
+     "box": [
+      -0.87,
+      -0.74,
+      0.78,
+      0.93,
+      -1.1,
+      -0.05
+     ],
+     "color": [
+      0.78,
+      0.79,
+      0.8
+     ],
+     "metal": 0.9,
+     "rough": 0.28
+    }
+   ]
+  }
+ ]
+}

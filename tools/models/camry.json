@@ -1,0 +1,64 @@
+{
+ "id": "camry70",
+ "input": "in/camry.glb",
+ "output": "out/camry70.glb",
+ "scale": 100,
+ "rotY180": false,
+ "wheelCenters": [
+  [
+   1.01,
+   -0.06,
+   -1.0
+  ],
+  [
+   -0.55,
+   -0.06,
+   -1.0
+  ],
+  [
+   1.01,
+   -0.06,
+   -3.83
+  ],
+  [
+   -0.55,
+   -0.06,
+   -3.83
+  ]
+ ],
+ "wheelRadius": 0.335,
+ "wheelHalfWidth": 0.17,
+ "dropNodes": "_IN_",
+ "dropMatch": "^(In_|Seat_|Stitch|Leather_Dots|Defogger|Decals|In_reflector|Mirror$)",
+ "paint": [
+  "EX_CarPaint"
+ ],
+ "paintDefault": [
+  0.03,
+  0.03,
+  0.035
+ ],
+ "lightsSplit": [
+  "Glass_Light",
+  "Light_Emiss",
+  "Light_Reflector",
+  "Light_Detail"
+ ],
+ "lightsBrake": [
+  "Red_glass"
+ ],
+ "glass": [
+  "Windows",
+  "OP_Glass",
+  "D_glass",
+  "Glass_Ref"
+ ],
+ "chrome": [
+  "Ex_chrome",
+  "Red_Chrome"
+ ],
+ "targetTris": 45000,
+ "wheelTris": 2500,
+ "tex": 512,
+ "turnNodes": "BLINKER"
+}
