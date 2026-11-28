@@ -32,6 +32,7 @@ export const CARS = {
     vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
   }),
   gelik: car({
+    dance: true,   // «танцы» на подвеске (как у Майбаха/G-класса)
     plates: { front: [0, 0.625, 2.279], rear: [0, 0.589, -2.134] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
@@ -39,7 +40,7 @@ export const CARS = {
     name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.393, b: 1.393, track: 1.55, hcg: 0.85,
     wheelR: 0.415, power: 210000, peakForce: 12000, vmax: 55, brake: 22000, mu: 1.0,
     kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
-    length: 4.72, width: 1.98, height: 1.93, color: 0x0d0d0f, hopSpeed: 2.0,
+    length: 4.72, width: 1.98, height: 1.93, color: 0x0d0d0f, hopSpeed: 2.8,
     model: 'assets/cars/gelik.glb',
     strobes: [[0.22, 0.93, 2.127, 0, 0, 1], [-0.22, 0.93, 2.118, 0, 0, 1], [0.36, 0.55, 2.249, 0, 0, 1], [-0.36, 0.55, 2.249, 0, 0, 1]],
     credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
@@ -145,13 +146,14 @@ export const CARS = {
     credit: '«Bmw E38» — Ruletă (romanian_guy_0069), CC BY 4.0 (упрощена)',
   }),
   changan: car({
+    dance: true,   // «танцы» на подвеске (как у Майбаха/G-класса)
     plates: { front: [0, 0.58, 2.424], rear: [0, 0.95, -2.328] },
     defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 750, red: 6300, rough: 0.18, res: 150, lp: 1250, vol: 1, turbo: true },
     name: 'Changan UNI-K', drive: 'FWD', mass: 1750, a: 1.442, b: 1.442, track: 1.63, hcg: 0.62,
     wheelR: 0.386, power: 171000, peakForce: 10000, vmax: 57, brake: 17000, mu: 1.03,
     kF: 28000, kR: 26000, cF: 3000, cR: 2800, arbF: 21000, arbR: 16000,
-    length: 4.85, width: 1.89, height: 1.71, color: 0xe8e8e8, hopSpeed: 2.2,
+    length: 4.85, width: 1.89, height: 1.71, color: 0xe8e8e8, hopSpeed: 2.8,
     model: 'assets/cars/changan.glb',
     strobes: [[0.28, 0.7, 2.379, 0, 0, 1], [-0.28, 0.7, 2.379, 0, 0, 1], [0.3, 0.47, 2.394, 0, 0, 1], [-0.3, 0.47, 2.383, 0, 0, 1]],
     credit: '«Changan UNI-K (2021)» — geyges, лицензия Sketchfab Standard (упрощена)',
@@ -170,6 +172,7 @@ export const PAINTS = [
 // Параметры, которые игрок меняет в тюнинге.
 export const DEFAULT_TUNE = {
   rideHeight: 0,   // -1 (лежит) .. +1 (поднят)
+  rideF: 0, rideR: 0,   // отдельно перед / зад, -1..1 (добавляется к общей высоте)
   springF: 1, springR: 1,
   damper: 1,
   arb: 1,          // стабилизаторы

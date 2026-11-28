@@ -121,7 +121,10 @@ export class Vehicle {
     const kF = c.kF * t.springF, kR = c.kR * t.springR;
     const dF = c.cF * t.damper, dR = c.cR * t.damper;
     const aF = c.arbF * t.arb, aR = c.arbR * t.arb;
-    const rh = t.rideHeight * c.rideRange;
+    // высота: общая + отдельно перед/зад (-1..1) + «танец» (смещение по каждому колесу, м)
+    const rhF = clamp(t.rideHeight + (t.rideF || 0), -1.6, 1.6) * c.rideRange;
+    const rhR = clamp(t.rideHeight + (t.rideR || 0), -1.6, 1.6) * c.rideRange;
+    const dOff = this.danceOff;
     const stF = 0.5 * M * G * (c.b / L), stR = 0.5 * M * G * (c.a / L);
 
     // высота/скорость кузова над каждым колесом
@@ -142,6 +145,7 @@ export class Vehicle {
       // ----- вертикальная сила в подвеске -----
       const k = front ? kF : kR, d = front ? dF : dR, arb = front ? aF : aR;
       const c0 = (front ? stF : stR) / k;
+      const rh = (front ? rhF : rhR) + (dOff ? dOff[i] : 0);
       let F = k * (c0 + rh - z[i]) + d * -zd[i];
       F += -arb * (z[i] - z[i ^ 1]);
       if (z[i] < -c.bump) F += 300000 * (-c.bump - z[i]) + 3000 * Math.max(0, -zd[i]);

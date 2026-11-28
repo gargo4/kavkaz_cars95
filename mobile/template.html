@@ -234,12 +234,13 @@
   <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
+  <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
   <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
 </div>
 
 <div id="kbhelp" class="glass">
   <b>W/S</b> газ/тормоз · <b>A/D</b> руль · <b>Пробел</b> ручник · <b>Q/E</b> высота · <b>F</b> прыжок · <b>H</b> аварийка ·
-  <b>G</b> стробы (<b>Shift+G</b> режим) · <b>J</b> сирена · <b>L</b> MAN · <b>K</b> HORN · <b>Z/X</b> или мышь — камера · <b>T</b> меню · <b>Esc</b> гараж
+  <b>G</b> стробы (<b>Shift+G</b> режим) · <b>J</b> сирена · <b>L</b> MAN · <b>K</b> HORN · <b>Z/X</b> или мышь — камера · <b>B</b> танец (Гелик, Changan) · <b>T</b> меню · <b>Esc</b> гараж
 </div>
 
 <div id="sgu" class="glass">
@@ -340,6 +341,13 @@
     </div>
     <div class="tabpane" id="tab-tune">
       <h4>Пресеты</h4><div class="chips" id="gPresets"></div>
+      <h4>Внешний вид и подвеска</h4>
+      <div class="row"><label><span>Тонировка</span><output id="tintOut"></output></label><input type="range" id="tint" min="0" max="1" step="0.01"></div>
+      <div class="row"><label><span>Подвеска перед</span><output id="rideFOut"></output></label><input type="range" id="gRideF" min="-1" max="1" step="0.01"></div>
+      <div class="row"><label><span>Подвеска зад</span><output id="rideROut"></output></label><input type="range" id="gRideR" min="-1" max="1" step="0.01"></div>
+      <h4>Пневмоподвеска («танцы»)</h4>
+      <div class="chips" id="airRow"><button class="chip" data-air="0">Нет</button><button class="chip" data-air="1">Установить</button><span id="airFactory" class="chip sel" style="display:none">Заводская</span></div>
+      <div class="chips" id="danceRow"><button class="chip" id="gDance">Танец: выкл</button></div>
       <h4>Тонкая настройка</h4>
       <div class="chips"><button class="chip" id="gTuneAll">Подвеска, сцепление, привод…</button></div>
     </div>

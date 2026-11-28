@@ -268,7 +268,7 @@
         tag.push(o.material);
       }
     });
-    view.paintMat = null;
+    view.paintMat = null; view.glassMats = [];
     sc.traverse((o) => {
       if (o.isMesh && o.name === 'paint_body') {
         // единый «лак» для всех моделей: у части моделей краска матовая — делаем как у настоящей машины:
@@ -282,7 +282,13 @@
         o.material = m; view.paintMat = m; view.paintBase = m.color.clone();
       } else if (o.isMesh && o.material && !view.turnMats.includes(o.material) && !view.tailMats.includes(o.material) && !view.headMats.includes(o.material)) {
         const mm = o.material, nm = (mm.name || '').toLowerCase();
-        if (mm.transparent && mm.opacity < 0.95) { mm.roughness = Math.min(mm.roughness, 0.05); mm.envMapIntensity = 1.6; }   // стёкла — зеркальные
+        if (mm.transparent && mm.opacity < 0.95) {   // стёкла — зеркальные
+          mm.roughness = Math.min(mm.roughness, 0.05); mm.envMapIntensity = 1.6;
+          // стекло для тонировки: тёмное полупрозрачное (не линзы фар — у них имена trans_/lamp/light)
+          if (mm.opacity > 0.2 && Math.max(mm.color.r, mm.color.g, mm.color.b) < 0.3 && !/^(trans_|lamp|light)/i.test(mm.name || '') && !view.glassMats.includes(mm)) {
+            o.material = mm.clone(); view.glassMats.push(o.material);
+          }
+        }
         else if (mm.metalness > 0.85) { mm.roughness = Math.min(mm.roughness, 0.18); mm.envMapIntensity = 1.4; }           // хром
         else if (/glass|chrom/.test(nm)) { mm.roughness = Math.min(mm.roughness, 0.12); mm.envMapIntensity = 1.4; }
       }
@@ -293,6 +299,7 @@
     view.turnMats.forEach((m) => { m.emissive = new THREE.Color(0xff5200); m.emissiveIntensity = 0.05; });
     view.body.add(sc); view.custom = true;
     applyPaint(view);
+    applyTint(view);
     attachStrobes(view);
     attachExhaust(view);
     attachPlates(view);
@@ -332,6 +339,39 @@
     else if (view.paintBase) m.color.copy(view.paintBase);
     else m.color.set(CARS[view.id].color);
     document.querySelectorAll('#paints .chip').forEach((b) => b.classList.toggle('sel', b.dataset.p === (entry ? entry[0] : 'Родной')));
+  }
+
+  // ===================================================== ТАНЕЦ НА ПОДВЕСКЕ (Гелик, Changan)
+  // Подвеска сама «качает» кузов: волна перед/зад, качели борт/борт, прыжки (кузов подбрасывает).
+  const DANCE_NAMES = ['выкл', 'волна', 'качели', 'прыжки', 'всё сразу'];
+  let danceMode = 0, danceT = 0, danceHop = 0;
+  const danceOff = [0, 0, 0, 0];
+  // заводская у Гелика и Changan; на остальные ставится в гараже (Тюнинг → Пневмоподвеска)
+  function airInstalled(id) { try { return localStorage.getItem('air_' + id) === '1'; } catch (_) { return false; } }
+  function canDance(id) { return !!CARS[id].dance || airInstalled(id); }
+  function nextDance() {
+    if (!canDance(carId)) return;
+    danceMode = (danceMode + 1) % DANCE_NAMES.length; danceT = 0; danceHop = 0.2;
+    toast('Танец: ' + DANCE_NAMES[danceMode]);
+    if (typeof refreshTuneTab === 'function') refreshTuneTab();
+  }
+  function updateDance(dt) {
+    const on = danceMode > 0 && canDance(carId);
+    let tgt = [0, 0, 0, 0];
+    if (on) {
+      danceT += dt; const A = 0.13, ph = danceT * Math.PI * 2 * 1.35;
+      const mode = danceMode === 4 ? 1 + (Math.floor(danceT / 4) % 3) : danceMode;   // «всё сразу» — по очереди
+      const s1 = Math.sin(ph);
+      if (mode === 1) tgt = [A * s1, A * s1, -A * s1, -A * s1];                   // волна: перед вверх — зад вниз
+      else if (mode === 2) tgt = [A * s1, -A * s1, A * s1, -A * s1];              // качели: левый борт — правый
+      else if (mode === 3) {                                                      // прыжки: присел и подбросило
+        const c = Math.sin(danceT * Math.PI * 2 * 0.9); tgt = [-0.08 * Math.max(0, c), -0.08 * Math.max(0, c), -0.08 * Math.max(0, c), -0.08 * Math.max(0, c)];
+        danceHop -= dt;
+        if (danceHop <= 0 && veh.grounded) { veh.hop((Math.random() - 0.5) * 0.6); audio.thump(0.7); danceHop = 1 / 0.9; }
+      }
+    }
+    for (let i = 0; i < 4; i++) danceOff[i] += (tgt[i] - danceOff[i]) * Math.min(1, dt * (on ? 10 : 4));
+    veh.danceOff = danceOff;
   }
 
   // ===================================================== СОСТОЯНИЕ
@@ -378,6 +418,18 @@
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
   }
+  // ---------- тонировка (0 — прозрачные стёкла, 1 — «в ноль») ----------
+  function tintLevel(id) { try { const v = localStorage.getItem('tint_' + id); if (v != null) return parseFloat(v); } catch (_) { /* ок */ } return 0.55; }
+  function applyTint(view) {
+    if (!view || !view.glassMats) return;
+    const t = tintLevel(view.id);
+    for (const m of view.glassMats) {
+      m.opacity = 0.18 + 0.8 * t;
+      const c = 0.13 * (1 - t) + 0.004; m.color.setRGB(c, c * 1.08, c * 1.15);
+      m.depthWrite = t > 0.92; m.needsUpdate = true;
+    }
+  }
+
   // ---------- номера ----------
   function plateState(id) {
     let st = null; try { st = JSON.parse(localStorage.getItem('plate_' + id) || 'null'); } catch (_) { /* ок */ }
@@ -624,6 +676,7 @@
     const c = CARS[carId];
     $('gName').textContent = c.name;
     refreshPlateUi();
+    if (typeof refreshTuneTab === 'function') { if (!canDance(carId)) danceMode = 0; refreshTuneTab(); }
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
@@ -634,7 +687,7 @@
   }));
 
   const SLIDERS = [
-    ['rideHeight', 'Высота кузова', -1, 1], ['springF', 'Пружины перед', 0.4, 2.2], ['springR', 'Пружины зад', 0.4, 2.2],
+    ['rideHeight', 'Высота кузова', -1, 1], ['rideF', 'Высота перед', -1, 1], ['rideR', 'Высота зад', -1, 1], ['springF', 'Пружины перед', 0.4, 2.2], ['springR', 'Пружины зад', 0.4, 2.2],
     ['damper', 'Амортизаторы', 0.3, 2.5], ['arb', 'Стабилизаторы', 0, 3], ['gripF', 'Сцепление перед', 0.5, 1.4],
     ['gripR', 'Сцепление зад', 0.5, 1.4], ['assist', 'Помощь в заносе (0 = без)', 0, 1.2], ['lock', 'Выворот колёс', 0.8, 1.8], ['power', 'Мощность', 0.4, 2.5], ['hbMu', 'Ручник (блок. колёс)', 0.2, 1.2],
   ];
@@ -719,6 +772,29 @@
       });
     }
   });
+
+  // ---------- вкладка «Тюнинг»: тонировка, подвеска перед/зад, танец ----------
+  function refreshTuneTab() {
+    const t = tintLevel(carId);
+    $('tint').value = t; $('tintOut').textContent = Math.round(t * 100) + '%';
+    $('gRideF').value = tune.rideF; $('rideFOut').textContent = tune.rideF.toFixed(2);
+    $('gRideR').value = tune.rideR; $('rideROut').textContent = tune.rideR.toFixed(2);
+    const can = canDance(carId), factory = !!CARS[carId].dance;
+    $('danceRow').style.display = can ? '' : 'none';
+    $('airFactory').style.display = factory ? '' : 'none';
+    document.querySelectorAll('#airRow [data-air]').forEach((b) => { b.style.display = factory ? 'none' : ''; b.classList.toggle('sel', b.dataset.air === (airInstalled(carId) ? '1' : '0')); });
+    $('gDance').textContent = 'Танец: ' + DANCE_NAMES[can ? danceMode : 0];
+    const qb = document.querySelector('#quick .danceBtn'); if (qb) { qb.style.display = can ? '' : 'none'; qb.classList.toggle('lit', can && danceMode > 0); }
+  }
+  $('tint').addEventListener('input', (e) => { try { localStorage.setItem('tint_' + carId, e.target.value); } catch (_) { /* ок */ } applyTint(currentView); refreshTuneTab(); });
+  $('gRideF').addEventListener('input', (e) => { tune.rideF = parseFloat(e.target.value); refreshUI(); refreshTuneTab(); });
+  $('gRideR').addEventListener('input', (e) => { tune.rideR = parseFloat(e.target.value); refreshUI(); refreshTuneTab(); });
+  $('gDance').addEventListener('click', () => { nextDance(); });
+  document.querySelectorAll('#airRow [data-air]').forEach((b) => b.addEventListener('click', () => {
+    try { localStorage.setItem('air_' + carId, b.dataset.air); } catch (_) { /* ок */ }
+    if (b.dataset.air === '0') danceMode = 0;
+    refreshTuneTab();
+  }));
 
   // ---------- вкладка «Номера» ----------
   function refreshPlateUi() {
@@ -832,6 +908,7 @@
   $('drive').addEventListener('change', (e) => { tune.drive = e.target.value || null; refreshUI(); });
   function refreshUI() {
     for (const key in sliderEls) { sliderEls[key].inp.value = tune[key]; sliderEls[key].out.textContent = tune[key].toFixed(2); }
+    if ($('gRideF')) refreshTuneTab();
     $('drive').value = tune.drive || '';
     $('drv').textContent = tune.drive || CARS[carId].drive;
   }
@@ -947,6 +1024,8 @@
     if (take('KeyC')) camMode = (camMode + 1) % 3;
     if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
+    if (take('KeyB') || take('act:dance')) nextDance();
+    updateDance(dt);
     if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
     if (inp.handbrake && !prevHb) audio.click();
     prevHb = !!inp.handbrake;
@@ -990,6 +1069,7 @@
   // ---------- кадр гаража ----------
   function garageFrame(dt) {
     const idle = { gas: 0, brake: 0, steer: 0, handbrake: 0 };
+    updateDance(dt);
     acc += dt;
     while (acc >= STEP) { veh.step(STEP, idle); acc -= STEP; }
     veh.x = 0; veh.z = 0; veh.heading = 0; veh.u = veh.v = veh.r = 0;
