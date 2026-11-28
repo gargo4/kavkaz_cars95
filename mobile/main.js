@@ -270,7 +270,22 @@
     });
     view.paintMat = null;
     sc.traverse((o) => {
-      if (o.isMesh && o.name === 'paint_body') { o.material = o.material.clone(); view.paintMat = o.material; view.paintBase = o.material.color.clone(); }
+      if (o.isMesh && o.name === 'paint_body') {
+        // единый «лак» для всех моделей: у части моделей краска матовая — делаем как у настоящей машины:
+        // цветной слой с металликом + прозрачный лак сверху (блики и отражение окружения)
+        const src = o.material;
+        const m = new THREE.MeshPhysicalMaterial({
+          color: src.color.clone(), map: src.map || null, normalMap: src.normalMap || null, aoMap: src.aoMap || null,
+          metalness: 0.45, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.3,
+        });
+        if (src.normalScale) m.normalScale.copy(src.normalScale);
+        o.material = m; view.paintMat = m; view.paintBase = m.color.clone();
+      } else if (o.isMesh && o.material && !view.turnMats.includes(o.material) && !view.tailMats.includes(o.material) && !view.headMats.includes(o.material)) {
+        const mm = o.material, nm = (mm.name || '').toLowerCase();
+        if (mm.transparent && mm.opacity < 0.95) { mm.roughness = Math.min(mm.roughness, 0.05); mm.envMapIntensity = 1.6; }   // стёкла — зеркальные
+        else if (mm.metalness > 0.85) { mm.roughness = Math.min(mm.roughness, 0.18); mm.envMapIntensity = 1.4; }           // хром
+        else if (/glass|chrom/.test(nm)) { mm.roughness = Math.min(mm.roughness, 0.12); mm.envMapIntensity = 1.4; }
+      }
     });
     view.headMats.forEach((m) => { m.emissiveIntensity = 0.5; });
     // поворотники/аварийка: мигают сами фонари модели (меши light_turn_*), без отдельных точек
@@ -280,6 +295,7 @@
     applyPaint(view);
     attachStrobes(view);
     attachExhaust(view);
+    attachPlates(view);
     return true;
   }
 
@@ -339,6 +355,7 @@
     applyPaint(currentView);
     attachStrobes(currentView);
     attachExhaust(currentView);
+    attachPlates(currentView);
     audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
@@ -361,6 +378,25 @@
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
   }
+  // ---------- номера ----------
+  function plateState(id) {
+    let st = null; try { st = JSON.parse(localStorage.getItem('plate_' + id) || 'null'); } catch (_) { /* ок */ }
+    if (!st || !st.c) {   // по умолчанию — свой случайный номер 95 региона для каждой машины
+      let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const L = 'АВЕКМНОРСТУХ'; st = { c: 'ru', t: L[h % 12] + String(100 + (h % 900)).padStart(3, '0') + L[(h >> 4) % 12] + L[(h >> 8) % 12], r: '95' };
+    }
+    return st;
+  }
+  function savePlate(id, st) { try { localStorage.setItem('plate_' + id, JSON.stringify(st)); } catch (_) { /* ок */ } }
+  function attachPlates(view) {
+    if (view.plates) { view.plates.group.parent && view.plates.group.parent.remove(view.plates.group); view.plates = null; }
+    const cfg = CARS[view.id];
+    if (cfg.model && !view.custom) return;            // у машин с моделью — после загрузки модели
+    const spots = (view.custom && cfg.plates) ? cfg.plates : defaultPlateSpots(cfg);
+    const pl = buildPlates(spots, plateState(view.id));
+    view.body.add(pl.group); view.plates = pl;
+  }
+
   // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
   function attachExhaust(view) {
     if (view.exhaust) { view.exhaust.group.parent && view.exhaust.group.parent.remove(view.exhaust.group); view.exhaust = null; }
@@ -584,6 +620,7 @@
   function refreshGarage() {
     const c = CARS[carId];
     $('gName').textContent = c.name;
+    refreshPlateUi();
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
@@ -679,6 +716,41 @@
       });
     }
   });
+
+  // ---------- вкладка «Номера» ----------
+  function refreshPlateUi() {
+    const st = plateState(carId);
+    drawPlate($('platePrev'), st);
+    document.querySelectorAll('#plCountry .chip').forEach((b) => b.classList.toggle('sel', b.dataset.c === st.c));
+    const ae = document.activeElement;
+    if (ae !== $('plText')) $('plText').value = normPlate(st.c, st.t);
+    if (ae !== $('plRegion')) $('plRegion').value = st.r || '';
+    $('plRegion').style.display = (st.c === 'ru' || st.c === 'kz') ? '' : 'none';
+    $('plText').placeholder = { ru: 'А777АА', kz: '777AAA', am: '77AA777', ge: 'AA777AA' }[st.c];
+    const regs = st.c === 'ru' ? RU_REGIONS : st.c === 'kz' ? KZ_REGIONS : [];
+    $('plRegions').innerHTML = regs.map(([r, n]) => `<button class="chip${st.r === r ? ' sel' : ''}" data-r="${r}">${r} <small style="opacity:.6">${n}</small></button>`).join('');
+    $('plPresets').innerHTML = (PLATE_PRESETS[st.c] || []).map((t) => `<button class="chip" data-t="${t}">${normPlate(st.c, t)}</button>`).join('');
+  }
+  function setPlate(ch) {
+    const st = Object.assign(plateState(carId), ch);
+    if (ch.c && ch.c !== 'ru' && ch.c !== 'kz') st.r = '';
+    if (ch.c === 'kz' && !/^\d{2}$/.test(st.r || '')) st.r = '01';
+    if (ch.c === 'ru' && !st.r) st.r = '95';
+    st.t = normPlate(st.c, st.t);
+    savePlate(carId, st);
+    if (currentView && currentView.plates) updatePlates(currentView.plates, st);
+    refreshPlateUi();
+  }
+  $('plCountry').innerHTML = PLATE_COUNTRIES.map(([c, n]) => `<button class="chip" data-c="${c}">${n}</button>`).join('');
+  document.querySelectorAll('#plCountry .chip').forEach((b) => b.addEventListener('click', () => setPlate({ c: b.dataset.c, t: plateState(carId).c === b.dataset.c ? plateState(carId).t : randomPlate(b.dataset.c) })));
+  $('plText').addEventListener('input', (e) => setPlate({ t: e.target.value }));
+  $('plText').addEventListener('blur', refreshPlateUi);
+  $('plRegion').addEventListener('input', (e) => setPlate({ r: e.target.value.replace(/\D/g, '').slice(0, 3) }));
+  $('plRegion').addEventListener('blur', refreshPlateUi);
+  $('plRandom').addEventListener('click', () => setPlate({ t: randomPlate(plateState(carId).c) }));
+  $('plRegions').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b) setPlate({ r: b.dataset.r }); });
+  $('plPresets').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) setPlate({ t: b.dataset.t }); });
+  refreshPlateUi();
 
   // ---------- настройки: громкость, графика ----------
   let quality = 'auto', vol = 0.8;

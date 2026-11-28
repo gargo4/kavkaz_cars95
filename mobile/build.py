@@ -29,6 +29,7 @@ parts = [
     module("audio.js", ["AudioFX", "ENGINE_DEFAULT", "engineHarmonics", "Gearbox"]),
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
     (root / "mobile" / "fx.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "plates.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]
 script = "\n".join(parts).replace("</script>", "<\\/script>")

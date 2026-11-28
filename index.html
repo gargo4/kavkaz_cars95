@@ -151,6 +151,10 @@
   .tabs { display: flex; gap: 6px; margin: 12px 0 8px; }
   .tab { flex: 1; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); font-size: 13px; font-weight: 600; touch-action: manipulation; }
   .tab.sel { background: rgba(255,176,32,.16); border-color: var(--acc); color: var(--acc); }
+  #platePrev { width: min(300px, 100%); height: auto; display: block; margin: 4px auto 8px; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .plrow { display: flex; gap: 6px; margin: 6px 0; }
+  .plrow input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); color: inherit; font: 700 16px/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  .plrow #plRegion { flex: 0 0 64px; }
   .tabpane { display: none; max-height: 26vh; overflow-y: auto; touch-action: pan-y; padding: 2px 0 4px; }
   .tabpane.sel { display: block; }
   .tabpane h4 { margin: 8px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .55; font-weight: 700; }
@@ -310,10 +314,19 @@
     </div>
     <div class="tabs">
       <button class="tab sel" data-tab="paint">Цвет</button>
+      <button class="tab" data-tab="plate">Номера</button>
       <button class="tab" data-tab="sgu">Спецсигналы</button>
       <button class="tab" data-tab="tune">Тюнинг</button>
     </div>
     <div class="tabpane sel" id="tab-paint"><div class="chips" id="paints"></div></div>
+    <div class="tabpane" id="tab-plate">
+      <canvas id="platePrev" width="1040" height="224"></canvas>
+      <div class="chips" id="plCountry"></div>
+      <div class="plrow"><input id="plText" maxlength="9" autocomplete="off" spellcheck="false" placeholder="А777АА">
+        <input id="plRegion" maxlength="3" inputmode="numeric" placeholder="95"><button class="chip" id="plRandom">🎲</button></div>
+      <div class="chips" id="plRegions"></div>
+      <div class="chips" id="plPresets"></div>
+    </div>
     <div class="tabpane" id="tab-sgu">
       <h4>Стробоскопы в решётку</h4><div class="chips" id="strobeInstall"></div>
       <h4>Режим</h4><div class="chips" id="strobePatterns"></div>
@@ -714,6 +727,7 @@ const CARS = {
     vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
   }),
   gelik: car({
+    plates: { front: [0, 0.625, 2.279], rear: [0, 0.589, -2.134] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
     exhaust: [[0.96, 0.335, -0.77, 1, 0, -0.25], [0.96, 0.335, -0.65, 1, 0, -0.25], [-0.96, 0.335, -0.77, -1, 0, -0.25], [-0.96, 0.335, -0.65, -1, 0, -0.25]],   // боковой выхлоп перед задними колёсами, как у G63
@@ -726,6 +740,7 @@ const CARS = {
     credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
   }),
   priora: car({
+    plates: { front: [0, 0.397, 2.117], rear: [0, 0.709, -2.137] },
     defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 820, red: 6600, rough: 0.35, res: 190, lp: 1500, vol: 0.9 },
     name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.25, track: 1.35, hcg: 0.52,
@@ -737,6 +752,7 @@ const CARS = {
     credit: '«Lada Priora concept» — LanosBeamng, CC BY 4.0 (упрощена)',
   }),
   vaz2107: car({
+    plates: { front: [0, 0.413, 1.832], rear: [0, 0.68, -2.241] },
     engine: { type: 'i4', idle: 850, red: 5800, rough: 0.6, res: 150, lp: 1100, vol: 1 },
     // размеры сняты с 3D-модели (колёсная база 2.42 м — как у настоящей 2107)
     name: 'Семёрка', drive: 'RWD', mass: 1050, a: 1.21, b: 1.21, track: 1.44, hcg: 0.5,
@@ -749,6 +765,7 @@ const CARS = {
     credit: '«Old Car - VAZ 2107» — Arkady Gribachev, CC BY 4.0',
   }),
   volga: car({
+    plates: { front: [0, 0.386, 2.412], rear: [0, 0.725, -2.336] },
     defaultPaint: 'Чёрный',
     engine: { type: 'i4', idle: 780, red: 5600, rough: 0.4, res: 135, lp: 1000, vol: 1 },
     name: 'Волга 3110', drive: 'RWD', mass: 1400, a: 1.504, b: 1.252, track: 1.539, hcg: 0.55,
@@ -760,6 +777,7 @@ const CARS = {
     credit: '«Volga Gaz 3110 LOW POLY» — Royd45, CC BY 4.0',
   }),
   s63: car({
+    plates: { front: [0, 0.444, 2.436], rear: [0, 0.644, -2.576] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 650, red: 6500, rough: 0.5, res: 115, lp: 1050, vol: 1.3, pops: true, turbo: true },
     exhaust: [[0.62, 0.37, -2.44, 0, 0, -1], [0.49, 0.37, -2.47, 0, 0, -1], [-0.49, 0.37, -2.47, 0, 0, -1], [-0.62, 0.37, -2.44, 0, 0, -1]],
@@ -772,6 +790,7 @@ const CARS = {
     credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
   }),
   camry70: car({
+    plates: { front: [0, 0.52, 2.381], rear: [0, 0.595, -2.496] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 6600, rough: 0.15, res: 165, lp: 1400, vol: 0.9 },
     name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
@@ -783,6 +802,7 @@ const CARS = {
     nonCommercial: true,   // в платной сборке машина скрывается
   }),
   niva: car({
+    plates: { front: [0, 0.493, 1.847], rear: [0, 0.875, -1.87] },
     defaultPaint: 'Белый',
     engine: { type: 'i4', idle: 850, red: 5400, rough: 0.55, res: 145, lp: 1000, vol: 1 },
     name: 'Нива', drive: 'AWD', mass: 1210, a: 1.151, b: 1.151, track: 1.425, hcg: 0.65,
@@ -794,6 +814,7 @@ const CARS = {
     credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   prado: car({
+    plates: { front: [0, 0.682, 2.368], rear: [0, 0.616, -2.483] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 5800, rough: 0.25, res: 125, lp: 1000, vol: 1.05 },
     name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
@@ -805,6 +826,7 @@ const CARS = {
     credit: '«Toyota Land Cruiser» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   bumer: car({
+    plates: { front: [0, 0.375, 2.391], rear: [0, 0.663, -2.364] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v8', idle: 700, red: 6800, rough: 0.45, res: 125, lp: 1200, vol: 1.2, pops: true },
     name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.496, b: 1.351, power: 190000,
@@ -1461,6 +1483,124 @@ function updateExhaust(ex, dt) {
   if (ex.light) ex.light.intensity = lightLv * 9;
 }
 
+// ===================================================== Номера
+// Свои номера: Россия (с регионом), Казахстан, Армения, Грузия. Рисуются на canvas → текстура на табличку 520×112 мм.
+
+const PLATE_COUNTRIES = [['ru', 'Россия'], ['kz', 'Казахстан'], ['am', 'Армения'], ['ge', 'Грузия']];
+const RU_REGIONS = [['95', 'Чечня'], ['05', 'Дагестан'], ['06', 'Ингушетия'], ['07', 'КБР'], ['15', 'Осетия'], ['116', 'Татарстан'], ['777', 'Москва'], ['199', 'Москва']];
+const KZ_REGIONS = [['01', 'Астана'], ['02', 'Алматы'], ['17', 'Шымкент']];
+const PLATE_PRESETS = {
+  ru: ['А777АА', 'О001ОО', 'Х777ХХ', 'М555ММ', 'Е001КХ', 'В777ОР'],
+  kz: ['777AAA', '001KZ1', '555BBB'], am: ['77AA777', '01AM001', '55OO555'], ge: ['AA777AA', 'GE001GE', 'BB555BB'],
+};
+const RU_LET = 'АВЕКМНОРСТУХ';
+const LAT2CYR = { A: 'А', B: 'В', E: 'Е', K: 'К', M: 'М', H: 'Н', O: 'О', P: 'Р', C: 'С', T: 'Т', Y: 'У', X: 'Х' };
+// шаблон: L — буква, D — цифра
+const PLATE_PATTERN = { ru: 'LDDDLL', kz: 'DDDLLL', am: 'DDLLDDD', ge: 'LLDDDLL' };
+
+// привести ввод к формату страны: лишнее выкидываем, недостающее добиваем
+function normPlate(c, text) {
+  const pat = PLATE_PATTERN[c] || PLATE_PATTERN.ru;
+  let src = String(text || '').toUpperCase().replace(/[^0-9A-ZА-ЯЁ]/g, '');
+  if (c === 'ru') src = src.replace(/[A-Z]/g, (ch) => LAT2CYR[ch] || '');
+  else src = src.replace(/[А-ЯЁ]/g, (ch) => ({ А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', У: 'Y', Х: 'X' }[ch] || ''));
+  const isL = (ch) => (c === 'ru' ? RU_LET.includes(ch) : /[A-Z]/.test(ch)), isD = (ch) => /[0-9]/.test(ch);
+  // буквы и цифры раскладываем по своим местам шаблона по порядку ввода
+  const Ls = [...src].filter(isL), Ds = [...src].filter(isD);
+  let out = '';
+  for (const slot of pat) out += slot === 'L' ? (Ls.shift() || (c === 'ru' ? 'А' : 'A')) : (Ds.shift() || '0');
+  return out;
+}
+function randomPlate(c) {
+  const pat = PLATE_PATTERN[c]; const L = c === 'ru' ? RU_LET : 'ABCEHKMOPTXZ';
+  let s = ''; for (const slot of pat) s += slot === 'L' ? L[Math.floor(Math.random() * L.length)] : String(Math.floor(Math.random() * 10));
+  return s;
+}
+
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function plateFont(px) { return `bold ${px}px "Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif`; }
+// текст, сжатый по ширине (номерной шрифт узкий)
+function narrowText(g, txt, x, y, px, sx, align) {
+  g.save(); g.font = plateFont(px); g.textBaseline = 'alphabetic'; g.textAlign = align || 'left';
+  g.translate(x, y); g.scale(sx, 1); g.fillText(txt, 0, 0); g.restore();
+}
+function blueBand(g, H, code, drawFlag) {
+  g.fillStyle = '#1f4fb4'; g.fillRect(14, 14, 92, H - 28);
+  drawFlag(g, 26, 34, 68, 44);
+  g.fillStyle = '#fff'; narrowText(g, code, 60, H - 34, 54, 0.9, 'center');
+}
+
+// нарисовать номер в canvas 1040×224 (2 пикселя на мм)
+function drawPlate(cv, st) {
+  const W = 1040, H = 224; cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const c = st.c || 'ru', t = normPlate(c, st.t);
+  g.clearRect(0, 0, W, H);
+  rrect(g, 2, 2, W - 4, H - 4, 18); g.fillStyle = '#f4f5f2'; g.fill();
+  g.lineWidth = 7; g.strokeStyle = '#111'; rrect(g, 7, 7, W - 14, H - 14, 14); g.stroke();
+  g.fillStyle = '#111';
+  if (c === 'ru') {
+    // Х 000 ХХ | регион; буквы ниже цифр, как по ГОСТу
+    const reg = String(st.r || '95').replace(/\D/g, '').slice(0, 3) || '95';
+    const rx = 760;
+    g.lineWidth = 6; g.beginPath(); g.moveTo(rx, 10); g.lineTo(rx, H - 10); g.stroke();
+    narrowText(g, t[0], 60, 186, 150, 0.95);
+    narrowText(g, t.slice(1, 4), 165, 196, 190, 0.92);
+    narrowText(g, t.slice(4, 6), 560, 186, 150, 0.95);
+    narrowText(g, reg, (rx + W - 10) / 2, 132, reg.length === 3 ? 118 : 128, reg.length === 3 ? 0.78 : 0.95, 'center');
+    narrowText(g, 'RUS', 840, 200, 44, 0.95, 'center');
+    const fx = 895, fy = 168, fw = 66, fh = 36;
+    g.fillStyle = '#fff'; g.fillRect(fx, fy, fw, fh / 3); g.fillStyle = '#1d47b8'; g.fillRect(fx, fy + fh / 3, fw, fh / 3); g.fillStyle = '#d32f2f'; g.fillRect(fx, fy + 2 * fh / 3, fw, fh / 3);
+    g.strokeStyle = '#111'; g.lineWidth = 2; g.strokeRect(fx, fy, fw, fh);
+  } else if (c === 'kz') {
+    blueBand(g, H, 'KZ', (gg, x, y, w, h) => {
+      gg.fillStyle = '#00aed9'; gg.fillRect(x, y, w, h); gg.fillStyle = '#ffd400'; gg.beginPath(); gg.arc(x + w / 2, y + h / 2 - 2, 11, 0, Math.PI * 2); gg.fill();
+      gg.fillRect(x + 14, y + h - 9, w - 28, 3);
+    });
+    const reg = String(st.r || '01').replace(/\D/g, '').slice(0, 2).padStart(2, '0');
+    g.fillStyle = '#111';
+    narrowText(g, t.slice(0, 3) + ' ' + t.slice(3, 6), 450, 190, 180, 0.88, 'center');
+    g.lineWidth = 6; g.beginPath(); g.moveTo(830, 10); g.lineTo(830, H - 10); g.stroke();
+    narrowText(g, reg, 932, 180, 160, 0.9, 'center');
+  } else if (c === 'am') {
+    blueBand(g, H, 'AM', (gg, x, y, w, h) => {
+      const cols = ['#d90012', '#0033a0', '#f2a800']; cols.forEach((col, i) => { gg.fillStyle = col; gg.fillRect(x, y + i * h / 3, w, h / 3 + 1); });
+    });
+    g.fillStyle = '#111';
+    narrowText(g, t.slice(0, 2) + ' ' + t.slice(2, 4) + ' ' + t.slice(4, 7), 575, 190, 180, 0.88, 'center');
+  } else {
+    blueBand(g, H, 'GE', (gg, x, y, w, h) => {
+      gg.fillStyle = '#fff'; gg.fillRect(x, y, w, h); gg.fillStyle = '#e8112d';
+      gg.fillRect(x + w / 2 - 4, y, 8, h); gg.fillRect(x, y + h / 2 - 4, w, 8);
+      [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].forEach(([a, b]) => { gg.fillRect(x + w * a - 5, y + h * b - 1.5, 10, 3); gg.fillRect(x + w * a - 1.5, y + h * b - 5, 3, 10); });
+    });
+    g.fillStyle = '#111';
+    narrowText(g, t.slice(0, 2) + '-' + t.slice(2, 5) + '-' + t.slice(5, 7), 575, 190, 180, 0.88, 'center');
+  }
+  return cv;
+}
+
+// таблички на машину: front/rear — [x, y, z] в координатах машины
+function buildPlates(spots, st) {
+  const cv = drawPlate(document.createElement('canvas'), st);
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06 });
+  const geo = new THREE.PlaneGeometry(0.52, 0.112);
+  const g = new THREE.Group();
+  for (const [side, p] of Object.entries(spots)) {
+    if (!p) continue;
+    const m = new THREE.Mesh(geo, mat); m.position.set(p[0], p[1], p[2]);
+    if (side === 'rear') m.rotation.y = Math.PI;
+    if (p[3]) m.rotation.x = p[3];                     // наклон таблички, если надо
+    g.add(m);
+  }
+  return { group: g, tex, canvas: cv, mat };
+}
+function updatePlates(pl, st) { drawPlate(pl.canvas, st); pl.tex.needsUpdate = true; }
+function defaultPlateSpots(cfg) {
+  return { front: [0, cfg.wheelR * 1.05, cfg.length / 2 + 0.01], rear: [0, cfg.wheelR * 1.7, -cfg.length / 2 - 0.01] };
+}
+
 // Мобильная/артефактная версия: классический скрипт, THREE r128 из глобала.
 // Физика (Vehicle), конфиги и звук подставляются сборщиком выше этого кода.
 (() => {
@@ -1733,7 +1873,22 @@ function updateExhaust(ex, dt) {
     });
     view.paintMat = null;
     sc.traverse((o) => {
-      if (o.isMesh && o.name === 'paint_body') { o.material = o.material.clone(); view.paintMat = o.material; view.paintBase = o.material.color.clone(); }
+      if (o.isMesh && o.name === 'paint_body') {
+        // единый «лак» для всех моделей: у части моделей краска матовая — делаем как у настоящей машины:
+        // цветной слой с металликом + прозрачный лак сверху (блики и отражение окружения)
+        const src = o.material;
+        const m = new THREE.MeshPhysicalMaterial({
+          color: src.color.clone(), map: src.map || null, normalMap: src.normalMap || null, aoMap: src.aoMap || null,
+          metalness: 0.45, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.3,
+        });
+        if (src.normalScale) m.normalScale.copy(src.normalScale);
+        o.material = m; view.paintMat = m; view.paintBase = m.color.clone();
+      } else if (o.isMesh && o.material && !view.turnMats.includes(o.material) && !view.tailMats.includes(o.material) && !view.headMats.includes(o.material)) {
+        const mm = o.material, nm = (mm.name || '').toLowerCase();
+        if (mm.transparent && mm.opacity < 0.95) { mm.roughness = Math.min(mm.roughness, 0.05); mm.envMapIntensity = 1.6; }   // стёкла — зеркальные
+        else if (mm.metalness > 0.85) { mm.roughness = Math.min(mm.roughness, 0.18); mm.envMapIntensity = 1.4; }           // хром
+        else if (/glass|chrom/.test(nm)) { mm.roughness = Math.min(mm.roughness, 0.12); mm.envMapIntensity = 1.4; }
+      }
     });
     view.headMats.forEach((m) => { m.emissiveIntensity = 0.5; });
     // поворотники/аварийка: мигают сами фонари модели (меши light_turn_*), без отдельных точек
@@ -1743,6 +1898,7 @@ function updateExhaust(ex, dt) {
     applyPaint(view);
     attachStrobes(view);
     attachExhaust(view);
+    attachPlates(view);
     return true;
   }
 
@@ -1802,6 +1958,7 @@ function updateExhaust(ex, dt) {
     applyPaint(currentView);
     attachStrobes(currentView);
     attachExhaust(currentView);
+    attachPlates(currentView);
     audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
@@ -1824,6 +1981,25 @@ function updateExhaust(ex, dt) {
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
   }
+  // ---------- номера ----------
+  function plateState(id) {
+    let st = null; try { st = JSON.parse(localStorage.getItem('plate_' + id) || 'null'); } catch (_) { /* ок */ }
+    if (!st || !st.c) {   // по умолчанию — свой случайный номер 95 региона для каждой машины
+      let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const L = 'АВЕКМНОРСТУХ'; st = { c: 'ru', t: L[h % 12] + String(100 + (h % 900)).padStart(3, '0') + L[(h >> 4) % 12] + L[(h >> 8) % 12], r: '95' };
+    }
+    return st;
+  }
+  function savePlate(id, st) { try { localStorage.setItem('plate_' + id, JSON.stringify(st)); } catch (_) { /* ок */ } }
+  function attachPlates(view) {
+    if (view.plates) { view.plates.group.parent && view.plates.group.parent.remove(view.plates.group); view.plates = null; }
+    const cfg = CARS[view.id];
+    if (cfg.model && !view.custom) return;            // у машин с моделью — после загрузки модели
+    const spots = (view.custom && cfg.plates) ? cfg.plates : defaultPlateSpots(cfg);
+    const pl = buildPlates(spots, plateState(view.id));
+    view.body.add(pl.group); view.plates = pl;
+  }
+
   // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
   function attachExhaust(view) {
     if (view.exhaust) { view.exhaust.group.parent && view.exhaust.group.parent.remove(view.exhaust.group); view.exhaust = null; }
@@ -2047,6 +2223,7 @@ function updateExhaust(ex, dt) {
   function refreshGarage() {
     const c = CARS[carId];
     $('gName').textContent = c.name;
+    refreshPlateUi();
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
@@ -2142,6 +2319,41 @@ function updateExhaust(ex, dt) {
       });
     }
   });
+
+  // ---------- вкладка «Номера» ----------
+  function refreshPlateUi() {
+    const st = plateState(carId);
+    drawPlate($('platePrev'), st);
+    document.querySelectorAll('#plCountry .chip').forEach((b) => b.classList.toggle('sel', b.dataset.c === st.c));
+    const ae = document.activeElement;
+    if (ae !== $('plText')) $('plText').value = normPlate(st.c, st.t);
+    if (ae !== $('plRegion')) $('plRegion').value = st.r || '';
+    $('plRegion').style.display = (st.c === 'ru' || st.c === 'kz') ? '' : 'none';
+    $('plText').placeholder = { ru: 'А777АА', kz: '777AAA', am: '77AA777', ge: 'AA777AA' }[st.c];
+    const regs = st.c === 'ru' ? RU_REGIONS : st.c === 'kz' ? KZ_REGIONS : [];
+    $('plRegions').innerHTML = regs.map(([r, n]) => `<button class="chip${st.r === r ? ' sel' : ''}" data-r="${r}">${r} <small style="opacity:.6">${n}</small></button>`).join('');
+    $('plPresets').innerHTML = (PLATE_PRESETS[st.c] || []).map((t) => `<button class="chip" data-t="${t}">${normPlate(st.c, t)}</button>`).join('');
+  }
+  function setPlate(ch) {
+    const st = Object.assign(plateState(carId), ch);
+    if (ch.c && ch.c !== 'ru' && ch.c !== 'kz') st.r = '';
+    if (ch.c === 'kz' && !/^\d{2}$/.test(st.r || '')) st.r = '01';
+    if (ch.c === 'ru' && !st.r) st.r = '95';
+    st.t = normPlate(st.c, st.t);
+    savePlate(carId, st);
+    if (currentView && currentView.plates) updatePlates(currentView.plates, st);
+    refreshPlateUi();
+  }
+  $('plCountry').innerHTML = PLATE_COUNTRIES.map(([c, n]) => `<button class="chip" data-c="${c}">${n}</button>`).join('');
+  document.querySelectorAll('#plCountry .chip').forEach((b) => b.addEventListener('click', () => setPlate({ c: b.dataset.c, t: plateState(carId).c === b.dataset.c ? plateState(carId).t : randomPlate(b.dataset.c) })));
+  $('plText').addEventListener('input', (e) => setPlate({ t: e.target.value }));
+  $('plText').addEventListener('blur', refreshPlateUi);
+  $('plRegion').addEventListener('input', (e) => setPlate({ r: e.target.value.replace(/\D/g, '').slice(0, 3) }));
+  $('plRegion').addEventListener('blur', refreshPlateUi);
+  $('plRandom').addEventListener('click', () => setPlate({ t: randomPlate(plateState(carId).c) }));
+  $('plRegions').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b) setPlate({ r: b.dataset.r }); });
+  $('plPresets').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) setPlate({ t: b.dataset.t }); });
+  refreshPlateUi();
 
   // ---------- настройки: громкость, графика ----------
   let quality = 'auto', vol = 0.8;

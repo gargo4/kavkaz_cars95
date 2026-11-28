@@ -151,6 +151,10 @@
   .tabs { display: flex; gap: 6px; margin: 12px 0 8px; }
   .tab { flex: 1; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); font-size: 13px; font-weight: 600; touch-action: manipulation; }
   .tab.sel { background: rgba(255,176,32,.16); border-color: var(--acc); color: var(--acc); }
+  #platePrev { width: min(300px, 100%); height: auto; display: block; margin: 4px auto 8px; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .plrow { display: flex; gap: 6px; margin: 6px 0; }
+  .plrow input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass2); color: inherit; font: 700 16px/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  .plrow #plRegion { flex: 0 0 64px; }
   .tabpane { display: none; max-height: 26vh; overflow-y: auto; touch-action: pan-y; padding: 2px 0 4px; }
   .tabpane.sel { display: block; }
   .tabpane h4 { margin: 8px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .55; font-weight: 700; }
@@ -310,10 +314,19 @@
     </div>
     <div class="tabs">
       <button class="tab sel" data-tab="paint">Цвет</button>
+      <button class="tab" data-tab="plate">Номера</button>
       <button class="tab" data-tab="sgu">Спецсигналы</button>
       <button class="tab" data-tab="tune">Тюнинг</button>
     </div>
     <div class="tabpane sel" id="tab-paint"><div class="chips" id="paints"></div></div>
+    <div class="tabpane" id="tab-plate">
+      <canvas id="platePrev" width="1040" height="224"></canvas>
+      <div class="chips" id="plCountry"></div>
+      <div class="plrow"><input id="plText" maxlength="9" autocomplete="off" spellcheck="false" placeholder="А777АА">
+        <input id="plRegion" maxlength="3" inputmode="numeric" placeholder="95"><button class="chip" id="plRandom">🎲</button></div>
+      <div class="chips" id="plRegions"></div>
+      <div class="chips" id="plPresets"></div>
+    </div>
     <div class="tabpane" id="tab-sgu">
       <h4>Стробоскопы в решётку</h4><div class="chips" id="strobeInstall"></div>
       <h4>Режим</h4><div class="chips" id="strobePatterns"></div>
