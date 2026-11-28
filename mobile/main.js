@@ -712,7 +712,7 @@
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
     // в лобби спецсигналы глушим сами: сирена в STANDBY, MAN/HORN отпущены, стробы выключены
-    siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 600; siren.manIdle = 9; siren.hornT = 9;
+    siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 0; siren.manIdle = 9; siren.hornT = 9;
     kbdQuack = false; kbdMan = false; strobesOn = false;
     if (typeof refreshSguUi === 'function') refreshSguUi();
     veh.reset(0, 0, 0);

@@ -351,7 +351,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): ручной тон «пар-пар-пар», ползёт вверх; с сиреной — стартует с её текущей высоты</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>Esc</b><span>в гараж</span>
     </div>
     <button id="settingsClose">Готово</button>
   </div>
@@ -1129,7 +1129,7 @@ class Siren {
     this.audio = audio; this.mode = 'off'; this.t = 0;
     this.hornHeld = false; this.hornT = 9; this.vol = 0.8; this.masterVol = 1; this.n = null;
     // MAN: при работающей сирене — «зажим» тона на текущей частоте (пар-пар-пар), в STANDBY — ручной вой
-    this.manHeld = false; this.manT = 0; this.manIdle = 9; this.manualF = 600;
+    this.manHeld = false; this.manT = 0; this.manIdle = 9; this.manualF = 0;
   }
   _init() {
     if (this.n) return true;
@@ -1170,7 +1170,11 @@ class Siren {
     h1.connect(hg); hg.connect(out);
 
     [sq, sw, h1, h2, rat].forEach((o) => o.start());
-    this.n = { out, sq, sw, sg, h1, h2, hg, rat, ratDepth, sAM, sRatDepth };
+    // трель MAN у верха: квадратный LFO ~22 Гц качает частоту голоса сирены
+    const tr = ctx.createOscillator(); tr.type = 'square'; tr.frequency.value = 22;
+    const trG = ctx.createGain(); trG.gain.value = 0;
+    tr.connect(trG); trG.connect(sq.frequency); trG.connect(sw.frequency); tr.start();
+    this.n = { out, sq, sw, sg, h1, h2, hg, rat, ratDepth, sAM, sRatDepth, trG };
     return true;
   }
   setMode(m) { this.mode = m; this.t = 0; }
@@ -1184,16 +1188,16 @@ class Siren {
     if (this.mode === 'pulsar') return 500 + 1300 * sweep(60 / 650);
     return 0;
   }
-  // MAN (по записи 7007): пока держишь — ручной тон, частота ползёт вверх ~420 Гц/с (до 1800),
-  // звук идёт посылками ~6,7 раза в секунду — «пар-пар-пар». Отпустил — звук сразу обрывается, частота
-  // запоминается: нажал снова в течение 1,5 с — продолжает с той же высоты. Первое нажатие при работающей
-  // сирене берёт высоту, на которой сирена была в этот момент; без сирены — с 600 Гц.
+  // MAN: пока держишь — тон ровно ползёт вверх (≈800 Гц/с, как подъём Wail) и, дойдя до верха,
+  // не стоит, а быстро дрожит «тррррр» (частота скачет ~22 раза в секунду). Отпустил — тон плавно
+  // спадает; если сирена включена, она продолжает со своего места. Нажатие при работающей сирене
+  // стартует с её текущей высоты, без сирены — с 600 Гц (или с того места, где тон ещё не успел упасть).
   man(on) {
     if (on && !this.manHeld) {
       this.manT = 0;
-      if (!(this.manIdle < 1.5)) this.manualF = this.mode !== 'off' ? this.toneAt(this.t) : 600;
+      const from = this.mode !== 'off' ? this.toneAt(this.t) : 600;
+      if (!(this.manualF > from)) this.manualF = from;
     }
-    if (!on && this.manHeld) this.manIdle = 0;
     this.manHeld = on;
   }
   quack(on) { if (on && !this.hornHeld) this.hornT = 0; this.hornHeld = on; }
@@ -1207,11 +1211,17 @@ class Siren {
     // ---- тон сирены ----
     let f = 500, a = 0;
     if (this.mode !== 'off') { f = this.toneAt(t); a = 1; }
+    let trill = 0;
     if (this.manHeld) {
-      this.manualF = Math.min(1800, this.manualF + 420 * dt);
-      f = this.manualF;
-      const ph = (this.manT % 0.15) / 0.15;               // 0,10 с звук / 0,05 с пауза
-      a = ph < 0.667 ? Math.min(1, ph / 0.04) : 0;
+      this.manualF = Math.min(1800, this.manualF + 800 * dt);
+      f = this.manualF; a = 1;
+      trill = Math.max(0, Math.min(1, (this.manualF - 1650) / 150));   // у верха включается «тррр»
+    } else if (this.manualF > 0) {
+      // отпустили: тон спадает; с работающей сиреной — до её текущей высоты, без сирены — затухает внизу
+      this.manualF -= 900 * dt;
+      const floor = this.mode !== 'off' ? f : 450;
+      if (this.manualF > floor) { f = this.manualF; a = this.mode !== 'off' ? 1 : Math.min(1, (this.manualF - 450) / 150); }
+      else this.manualF = 0;
     }
     // ---- HORN (по записи 7007): пока держишь — ревун 710/765 Гц с дребезгом ~55 Гц «кррр», сирена молчит;
     // короткое нажатие — короткое «кря» (минимум ~0,15 с). Отпустил — звук сразу кончается, сирена продолжает.
@@ -1224,7 +1234,9 @@ class Siren {
     n.sRatDepth.gain.setTargetAtTime(0.5 * crack, now, 0.008);   // гейн тона ходит 0..1 с частотой дребезга
     n.sAM.gain.setTargetAtTime(1 - 0.5 * crack, now, 0.008);
     const mv = this.vol * this.masterVol;
-    n.sq.frequency.setTargetAtTime(f, now, 0.003); n.sw.frequency.setTargetAtTime(f, now, 0.003);
+    const fc = f - 160 * trill;                           // центр трели чуть ниже верха: 1480…1800 Гц
+    n.sq.frequency.setTargetAtTime(fc, now, 0.003); n.sw.frequency.setTargetAtTime(fc, now, 0.003);
+    n.trG.gain.setTargetAtTime(160 * trill, now, 0.01);
     n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
         n.hg.gain.setTargetAtTime(h * HORN_LEVEL, now, this.hornHeld ? 0.004 : 0.02);   // спад после отпускания ~60 мс, как на записи
@@ -2092,7 +2104,7 @@ function updateExhaust(ex, dt) {
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
     // в лобби спецсигналы глушим сами: сирена в STANDBY, MAN/HORN отпущены, стробы выключены
-    siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 600; siren.manIdle = 9; siren.hornT = 9;
+    siren.setMode('off'); siren.man(false); siren.quack(false); siren.manualF = 0; siren.manIdle = 9; siren.hornT = 9;
     kbdQuack = false; kbdMan = false; strobesOn = false;
     if (typeof refreshSguUi === 'function') refreshSguUi();
     veh.reset(0, 0, 0);
