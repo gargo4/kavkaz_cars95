@@ -1,0 +1,13 @@
+{"id":"changan","input":"/tmp/newm/unik.glb","output":"out/changan_unik.glb",
+ "axes":[[0,0,1],[0,1,0],[-1,0,0]],
+ "wheelCenters":[[0.815,0,0],[-0.815,0,0],[0.815,0,-2.885],[-0.815,0,-2.885]],
+ "wheelRadius":0.39,"wheelHalfWidth":0.14,"center":true,
+ "dropMatch":"^(B[1-4]_m__tinted|safe_m|black_m_0|CP_m|trans_logo_m)$",
+ "paint":["P5__tinted"],"paintDefault":[0.9,0.9,0.9],
+ "lightsSplit":["A4_light_back_white_m"],
+ "lightsBrake":["A4_light_back_red_m__tinted","A4_light_back_red_up_m__tinted","trans_red_m"],
+ "glass":["window_m","window_dark_m"],"glassAlpha":0.85,
+ "chrome":["chrome_m","A4_chrome_m","A5_siver_m"],
+ "cullHidden":{"res":600,"eps":0.006},
+ "keep":["window_m","window_dark_m","trans_white_F_m","trans_red_m"],
+ "targetTris":160000,"wheelTris":6000,"tex":1024}
