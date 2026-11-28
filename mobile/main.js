@@ -279,6 +279,7 @@
     view.body.add(sc); view.custom = true;
     applyPaint(view);
     attachStrobes(view);
+    attachExhaust(view);
     return true;
   }
 
@@ -337,6 +338,8 @@
     activeScene().add(currentView.root);
     applyPaint(currentView);
     attachStrobes(currentView);
+    attachExhaust(currentView);
+    audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
     const view = currentView;
@@ -357,6 +360,15 @@
     const s = buildStrobes(spots, quality !== 'low');
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
+  }
+  // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
+  function attachExhaust(view) {
+    if (view.exhaust) { view.exhaust.group.parent && view.exhaust.group.parent.remove(view.exhaust.group); view.exhaust = null; }
+    const cfg = CARS[view.id];
+    if (!cfg.engine || !cfg.engine.pops) return;
+    const spots = cfg.exhaust && (view.custom || !cfg.model) ? cfg.exhaust : defaultExhaust(cfg);
+    const ex = buildExhaust(spots, quality !== 'low');
+    view.body.add(ex.group); view.exhaust = ex;
   }
   function updateStrobes(dt) {
     const v = currentView; if (!v || !v.strobes) return;
@@ -678,7 +690,8 @@
 
   // ---------- переходы гараж ↔ поездка ----------
   let gYaw = 0.6, gDrag = null, gIdle = 0;
-  let kbdQuack = false, kbdMan = false;
+  let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
+  audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
@@ -837,7 +850,11 @@
     if (take('KeyC')) camMode = (camMode + 1) % 3;
     if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
-    if (take('KeyF') || take('act:hop')) veh.hop(-inp.steer * 0.6);
+    if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
+    if (inp.handbrake && !prevHb) audio.click();
+    prevHb = !!inp.handbrake;
+    if (veh.grounded && !prevGround) audio.thump(0.6);
+    prevGround = veh.grounded;
     const dRide = (inp.rideUp ? 1 : 0) - (inp.rideDown ? 1 : 0);
     if (dRide) {
       tune.rideHeight = clamp(tune.rideHeight + dRide * dt * 1.1, -1, 1);
@@ -853,7 +870,12 @@
     updateCamera(dt);
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
-    audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1));
+    // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)
+    const drv = tune.drive || CARS[carId].drive;
+    let vW = veh.speed;
+    veh.wheels.forEach((w, i) => { const front = i < 2; if (drv === 'AWD' || (drv === 'FWD') === front) vW = Math.max(vW, Math.abs(w.omega) * CARS[carId].wheelR); });
+    audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1), { dt, vWheel: vW });
+    if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;
     if (hudT > 0.08) {
@@ -889,7 +911,8 @@
       for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
       for (const m of v.tailMats) m.emissiveIntensity = 0.7;
     }
-    audio.update(0, 0, 0);
+    audio.update(0, 0, 0, { dt, garage: true });
+    if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     // камера: машина в кадре над панелью
     const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
     const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0);

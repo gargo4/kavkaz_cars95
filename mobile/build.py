@@ -24,8 +24,9 @@ parts = [
     f"const PAID_BUILD = {'true' if PAID else 'false'};\n",
     module("vehicle.js", ["Vehicle"]),
     module("config.js", ["CARS", "CAR_ORDER", "DEFAULT_TUNE", "PRESETS", "PAINTS"]),
-    module("audio.js", ["AudioFX"]),
+    module("audio.js", ["AudioFX", "ENGINE_DEFAULT", "engineHarmonics", "Gearbox"]),
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "fx.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]
 script = "\n".join(parts).replace("</script>", "<\\/script>")

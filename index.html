@@ -691,22 +691,27 @@ const car = (o) => ({
 
 const CARS = {
   camry: car({
+    engine: { type: 'i4', idle: 750, red: 6200, rough: 0.2, res: 160, lp: 1250, vol: 0.9 },
     name: 'Камри', drive: 'FWD', mass: 1550, a: 1.40, b: 1.45, power: 135000,
     vmax: 58, color: 0x15181f, length: 4.9, width: 1.84, height: 1.45,
   }),
   gelik: car({
+    engine: { type: 'v8', idle: 650, red: 6200, rough: 0.55, res: 105, lp: 950, vol: 1.25, pops: true, turbo: true },
+    exhaust: [[0.995, 0.38, -0.8, 1, 0, -0.3], [-0.995, 0.38, -0.8, -1, 0, -0.3]],   // боковой выхлоп перед задними колёсами, как у G63
     name: 'Гелик', drive: 'AWD', mass: 2500, a: 1.5, b: 1.5, track: 1.75, hcg: 0.85,
     wheelR: 0.40, power: 210000, peakForce: 12000, vmax: 55, brake: 22000, mu: 1.0,
     kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
     length: 4.7, width: 1.95, height: 1.95, color: 0x0d0d0f, hopSpeed: 2.0,
   }),
   priora: car({
+    engine: { type: 'i4', idle: 820, red: 6600, rough: 0.35, res: 190, lp: 1500, vol: 0.9 },
     name: 'Приора', drive: 'FWD', mass: 1200, a: 1.25, b: 1.35, track: 1.45, hcg: 0.52,
     wheelR: 0.31, power: 78000, peakForce: 6200, vmax: 48, brake: 11000, mu: 1.0,
     kF: 20000, kR: 18000, cF: 2100, cR: 1900, arbF: 12000, arbR: 9000,
     length: 4.35, width: 1.68, height: 1.42, color: 0xb9bdc4, hopSpeed: 2.5,
   }),
   vaz2107: car({
+    engine: { type: 'i4', idle: 850, red: 5800, rough: 0.6, res: 150, lp: 1100, vol: 1 },
     // размеры сняты с 3D-модели (колёсная база 2.42 м — как у настоящей 2107)
     name: 'Семёрка', drive: 'RWD', mass: 1050, a: 1.21, b: 1.21, track: 1.44, hcg: 0.5,
     wheelR: 0.31, power: 55000, peakForce: 5200, vmax: 40, brake: 9500, mu: 0.95,
@@ -718,6 +723,7 @@ const CARS = {
     credit: '«Old Car - VAZ 2107» — Arkady Gribachev, CC BY 4.0',
   }),
   volga: car({
+    engine: { type: 'i4', idle: 780, red: 5600, rough: 0.4, res: 135, lp: 1000, vol: 1 },
     name: 'Волга 3110', drive: 'RWD', mass: 1400, a: 1.504, b: 1.252, track: 1.539, hcg: 0.55,
     wheelR: 0.327, power: 75000, peakForce: 6000, vmax: 46, brake: 12000, mu: 0.95,
     kF: 21000, kR: 20000, cF: 2000, cR: 1900, arbF: 11000, arbR: 8000,
@@ -727,6 +733,8 @@ const CARS = {
     credit: '«Volga Gaz 3110 LOW POLY» — Royd45, CC BY 4.0',
   }),
   s63: car({
+    engine: { type: 'v8', idle: 650, red: 6500, rough: 0.5, res: 115, lp: 1050, vol: 1.3, pops: true, turbo: true },
+    exhaust: [[0.62, 0.37, -2.44, 0, 0, -1], [0.49, 0.37, -2.47, 0, 0, -1], [-0.49, 0.37, -2.47, 0, 0, -1], [-0.62, 0.37, -2.44, 0, 0, -1]],
     name: 'S63 AMG', drive: 'RWD', mass: 2000, a: 1.496, b: 1.447, track: 1.60, hcg: 0.52,
     wheelR: 0.372, power: 300000, peakForce: 13000, vmax: 70, brake: 22000, mu: 1.12,
     kF: 34000, kR: 33000, cF: 3300, cR: 3200, arbF: 30000, arbR: 24000,
@@ -736,6 +744,7 @@ const CARS = {
     credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
   }),
   camry70: car({
+    engine: { type: 'v6', idle: 650, red: 6600, rough: 0.15, res: 165, lp: 1400, vol: 0.9 },
     name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
     wheelR: 0.331, power: 180000, peakForce: 9500, vmax: 62, brake: 16000, mu: 1.05,
     length: 4.88, width: 1.84, height: 1.44, color: 0x08090b,
@@ -745,6 +754,7 @@ const CARS = {
     nonCommercial: true,   // в платной сборке машина скрывается
   }),
   niva: car({
+    engine: { type: 'i4', idle: 850, red: 5400, rough: 0.55, res: 145, lp: 1000, vol: 1 },
     name: 'Нива', drive: 'AWD', mass: 1210, a: 1.151, b: 1.151, track: 1.425, hcg: 0.65,
     wheelR: 0.347, power: 59000, peakForce: 5600, vmax: 38, brake: 10500, mu: 0.95,
     kF: 22000, kR: 21000, cF: 2200, cR: 2100, arbF: 12000, arbR: 9000,
@@ -754,6 +764,7 @@ const CARS = {
     credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   prado: car({
+    engine: { type: 'v6', idle: 650, red: 5800, rough: 0.25, res: 125, lp: 1000, vol: 1.05 },
     name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
     wheelR: 0.389, power: 200000, peakForce: 12000, vmax: 52, brake: 22000, mu: 1.0,
     kF: 40000, kR: 40000, cF: 4300, cR: 4300, arbF: 40000, arbR: 32000,
@@ -763,6 +774,7 @@ const CARS = {
     credit: '«Toyota Land Cruiser» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   bumer: car({
+    engine: { type: 'v8', idle: 700, red: 6800, rough: 0.45, res: 125, lp: 1200, vol: 1.2, pops: true },
     name: 'Бумер', drive: 'RWD', mass: 1500, a: 1.45, b: 1.40, power: 190000,
     peakForce: 10500, vmax: 65, brake: 16500, mu: 1.12,
     kF: 28000, kR: 28000, arbF: 21000, arbR: 17000,
@@ -803,55 +815,289 @@ const PRESETS = {
 return {CARS, CAR_ORDER, DEFAULT_TUNE, PRESETS, PAINTS};
 })();
 
-const {AudioFX} = (() => {
-// Процедурный звук без файлов: двигатель (осцилляторы), визг шин (шум), щелчок аварийки.
+const {AudioFX, ENGINE_DEFAULT, engineHarmonics, Gearbox} = (() => {
+// Процедурный звук без файлов: двигатель, коробка, отсечка, турбина, отстрелы (хлопки в выхлопе),
+// визг шин, стук подвески, ручник, щелчок аварийки.
+//
+// Двигатель: один осциллятор с формой волны, собранной из гармоник рабочего цикла (2 оборота коленвала).
+// Частота цикла = обороты/120. Каждый мотор «звучит» своими гармониками:
+//   рядная 4 — сильная 4-я гармоника цикла (2-й порядок); V6 — 6-я + 3-я (неравномерность);
+//   V8 с крестовым валом — 8-я + заметная 4-я и 2-я → «бу-бу-бу»; V12 — гладкая 12-я.
+// Дальше перегруз (под нагрузкой злее), фильтр-«глушитель», резонанс выхлопной трубы.
 
-const GEARS = [0, 38, 66, 98, 135, 180, 270]; // верхние границы передач, км/ч
+const ENGINE_DEFAULT = {
+  type: 'i4', idle: 850, red: 6200, rough: 0.35, res: 170, lp: 1300, vol: 1, pops: false, turbo: false,
+};
+
+// гармоники рабочего цикла для формы волны (детерминированно: один и тот же мотор звучит одинаково)
+function engineHarmonics(eng, H = 120) {
+  let seed = 0; for (const ch of eng.type + eng.res + eng.idle) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const N = { i4: 4, i6: 6, v6: 6, v8: 8, v12: 12 }[eng.type] || 4;
+  const re = new Float32Array(H + 1), im = new Float32Array(H + 1);
+  for (let k = 1; k <= H; k++) {
+    let w;
+    if (k % N === 0) w = 1;
+    else if (eng.type === 'v8' && k % 4 === 0) w = 0.62;          // крестовый вал: неравномерные вспышки по рядам
+    else if (eng.type === 'v8' && k % 2 === 0) w = 0.3;
+    else if (eng.type === 'v6' && k % 3 === 0) w = 0.42;
+    else if (k % 2 === 0) w = 0.16;
+    else w = 0.05;
+    if (k % N !== 0) w *= 0.5 + eng.rough * 1.6 * rnd();             // разброс цилиндров — «живость»
+    const a = w * Math.pow(k, -0.55) * (0.85 + 0.3 * rnd());
+    const ph = rnd() * Math.PI * 2;
+    re[k] = a * Math.cos(ph); im[k] = a * Math.sin(ph);
+  }
+  return { re, im };
+}
+
+// Коробка-автомат. Возвращает обороты по скорости колёс; переключается по оборотам и газу.
+class Gearbox {
+  constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; }
+  update(dt, vWheel, vmax, throttle, eng) {
+    const tops = [0.3, 0.48, 0.64, 0.78, 0.9, 1.0].map((k) => k * vmax);
+    this.shiftT += dt;
+    const rpmIn = (g) => (eng.red * 1.0 * Math.abs(vWheel)) / tops[g - 1];
+    let shifted = 0;
+    if (this.shiftT > 0.35) {
+      const up = eng.red * (0.6 + 0.35 * throttle);
+      if (this.gear < 6 && rpmIn(this.gear) > up) { this.gear++; this.shiftT = 0; shifted = 1; }
+      else if (this.gear > 1 && rpmIn(this.gear - 1) < up * 0.82 && rpmIn(this.gear) < eng.red * 0.32) { this.gear--; this.shiftT = 0; shifted = -1; }
+    }
+    let rpm = rpmIn(this.gear);
+    // сцепление/гидротрансформатор: на малой скорости мотор не падает ниже холостых и раскручивается газом
+    const slip = eng.idle + throttle * (eng.red * 0.5 - eng.idle);
+    if (this.gear === 1) rpm = Math.max(rpm, slip);   // как гидротрансформатор: держит обороты «сваливания», потом растут со скоростью
+    rpm = Math.max(eng.idle, rpm);
+    return { rpm, shifted };
+  }
+}
 
 class AudioFX {
-  constructor() { this.ctx = null; this.gear = 1; this.rpm = 0.2; }
+  constructor() {
+    this.ctx = null; this.gear = 1; this.rpm = 0.2; this.eng = { ...ENGINE_DEFAULT };
+    this.box = new Gearbox(); this.rpmS = 850; this.thrS = 0; this.load = 0; this.boost = 0;
+    this.prevThr = 0; this.popCool = 0; this.popQueue = []; this.limPhase = 0; this.onPop = null;
+    this.idleLevel = 1;
+  }
 
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
-    this.master = ctx.createGain();
-    this.master.gain.value = 0.3;
-    this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = 0.3; this.master.connect(ctx.destination);
 
-    this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth';
-    this.o2 = ctx.createOscillator(); this.o2.type = 'square';
-    this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 500;
-    this.eg = ctx.createGain(); this.eg.gain.value = 0;
-    this.o1.connect(this.lp); this.o2.connect(this.lp);
-    this.lp.connect(this.eg); this.eg.connect(this.master);
-    this.o1.start(); this.o2.start();
-
-    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const d = buf.getChannelData(0);
+    // белый шум (общий буфер)
+    const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = nb.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 5;
+    this.noiseBuf = nb;
+    const noise = () => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.start(); return s; };
+
+    // ---- двигатель ----
+    this.osc = ctx.createOscillator();
+    this.pre = ctx.createGain(); this.pre.gain.value = 1;
+    this.shaper = ctx.createWaveShaper(); const cv = new Float32Array(2048);
+    for (let i = 0; i < 2048; i++) { const x = (i / 2047) * 2 - 1; cv[i] = Math.tanh(x * 2.5) / Math.tanh(2.5); }
+    this.shaper.curve = cv;
+    this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.Q.value = 0.9;
+    this.res1 = ctx.createBiquadFilter(); this.res1.type = 'peaking'; this.res1.Q.value = 1.1; this.res1.gain.value = 7;
+    this.res2 = ctx.createBiquadFilter(); this.res2.type = 'peaking'; this.res2.Q.value = 1.6; this.res2.gain.value = 4;
+    this.eg = ctx.createGain(); this.eg.gain.value = 0;
+    this.osc.connect(this.pre); this.pre.connect(this.shaper); this.shaper.connect(this.lp);
+    this.lp.connect(this.res1); this.res1.connect(this.res2); this.res2.connect(this.eg); this.eg.connect(this.master);
+    // «живость»: медленный случайный дрейф частоты (неровная работа цилиндров)
+    const jit = noise(); const jlp = ctx.createBiquadFilter(); jlp.type = 'lowpass'; jlp.frequency.value = 18;
+    this.jitG = ctx.createGain(); this.jitG.gain.value = 25;     // центы
+    jit.connect(jlp); jlp.connect(this.jitG); this.jitG.connect(this.osc.detune);
+    this.osc.start();
+    // «рашпиль» сгорания: шум, рубленный импульсами вспышек (частота вспышек = цикл × число цилиндров)
+    this.fire = ctx.createOscillator();
+    const pr = new Float32Array(33), pi = new Float32Array(33);
+    for (let k = 1; k <= 32; k++) pr[k] = Math.pow(0.9, k);        // узкий импульс
+    this.fire.setPeriodicWave(ctx.createPeriodicWave(pr, pi));
+    const rN = noise(); this.raspG = ctx.createGain(); this.raspG.gain.value = 0;
+    this.raspAM = ctx.createGain(); this.raspAM.gain.value = 0.35;
+    this.fire.connect(this.raspAM.gain);
+    this.raspLp = ctx.createBiquadFilter(); this.raspLp.type = 'lowpass'; this.raspLp.frequency.value = 1500;
+    rN.connect(this.raspAM); this.raspAM.connect(this.raspLp); this.raspLp.connect(this.raspG); this.raspG.connect(this.res1);
+    this.fire.start();
+
+    // впуск/механика: шум полосой, растёт с оборотами
+    const inN = noise(); this.inBp = ctx.createBiquadFilter(); this.inBp.type = 'bandpass'; this.inBp.Q.value = 1.1;
+    this.inG = ctx.createGain(); this.inG.gain.value = 0;
+    inN.connect(this.inBp); this.inBp.connect(this.inG); this.inG.connect(this.master);
+
+    // турбина: свист
+    this.tOsc = ctx.createOscillator(); this.tOsc.type = 'sine'; this.tG = ctx.createGain(); this.tG.gain.value = 0;
+    this.tOsc.connect(this.tG); this.tG.connect(this.master); this.tOsc.start();
+
+    // ---- шины: два полосовых шума + лёгкое «гуляние» ----
+    const sN = noise();
+    this.sq1 = ctx.createBiquadFilter(); this.sq1.type = 'bandpass'; this.sq1.frequency.value = 1000; this.sq1.Q.value = 7;
+    this.sq2 = ctx.createBiquadFilter(); this.sq2.type = 'bandpass'; this.sq2.frequency.value = 2300; this.sq2.Q.value = 9;
     this.sg = ctx.createGain(); this.sg.gain.value = 0;
-    src.connect(bp); bp.connect(this.sg); this.sg.connect(this.master);
-    src.start();
+    const wob = ctx.createOscillator(); wob.frequency.value = 6.5; const wobG = ctx.createGain(); wobG.gain.value = 60;
+    wob.connect(wobG); wobG.connect(this.sq1.frequency); wob.start();
+    sN.connect(this.sq1); sN.connect(this.sq2); this.sq1.connect(this.sg); this.sq2.connect(this.sg); this.sg.connect(this.master);
+
+    this.setCar(this._cfg || null);
   }
 
-  update(kmh, throttle, slide) {
-    let g = 1;
-    while (g < 6 && kmh > GEARS[g]) g++;
-    const frac = Math.min(1, Math.max(0, (kmh - GEARS[g - 1]) / (GEARS[g] - GEARS[g - 1])));
-    this.gear = g;
-    this.rpm = (g === 1 ? 0.2 : 0.42) + (g === 1 ? 0.8 : 0.58) * frac;
+  // звук мотора выбранной машины
+  setCar(cfg) {
+    this._cfg = cfg;
+    this.eng = { ...ENGINE_DEFAULT, ...((cfg && cfg.engine) || {}) };
+    this.vmax = (cfg && cfg.vmax) || 50;
+    this.box = new Gearbox(); this.rpmS = this.eng.idle; this.boost = 0;
     if (!this.ctx) return;
+    const h = engineHarmonics(this.eng);
+    this.osc.setPeriodicWave(this.ctx.createPeriodicWave(h.re, h.im));
+    this.res1.frequency.value = this.eng.res; this.res2.frequency.value = this.eng.res * 2.3;
+  }
+
+  // garage: true — холостые потише (машина на подиуме)
+  update(kmh, throttle, slide, o = {}) {
+    const dt = Math.min(0.05, o.dt || 1 / 60);
+    const eng = this.eng;
+    const vWheel = o.vWheel != null ? o.vWheel : kmh / 3.6;
+    const thr = Math.max(0, Math.min(1, throttle));
+    const st = this.box.update(dt, vWheel, this.vmax, thr, eng);
+    this.gear = this.box.gear;
+    // при переключении — короткий сброс газа, обороты быстро догоняют новую передачу
+    const shifting = this.box.shiftT < 0.13;
+    const thrEff = shifting ? 0.08 : thr;
+    this.thrS += (thrEff - this.thrS) * Math.min(1, dt * (thrEff > this.thrS ? 10 : 6));
+    let target = st.rpm;
+    // отсечка
+    const lim = target >= eng.red * 0.985 && thr > 0.5;
+    if (lim) { this.limPhase += dt * 15; target = eng.red - 260 * (Math.floor(this.limPhase) % 2); }
+    target = Math.min(target, eng.red);
+    this.rpmS += (target - this.rpmS) * Math.min(1, dt * (shifting ? 18 : 9));
+    const rpmN = (this.rpmS - eng.idle) / (eng.red - eng.idle);
+    this.rpm = this.rpmS / eng.red;
+    this.load += ((thrEff > 0.05 ? 0.35 + 0.65 * thrEff : 0) - this.load) * Math.min(1, dt * 8);
+    if (eng.turbo) this.boost += ((thr * Math.min(1, rpmN * 1.6)) - this.boost) * Math.min(1, dt * (thr > this.boost ? 1.6 : 4));
+
+    // ---- отстрелы: редко и случайно, только у машин с pops ----
+    this.popCool -= dt;
+    if (eng.pops) {
+      const r = Math.random;
+      const ready = this.popCool <= 0;
+      // резкий сброс газа на высоких оборотах — самый частый случай
+      if (ready && this.prevThr > 0.6 && thr < 0.15 && rpmN > 0.5 && r() < 0.4) this._schedulePops(1 + Math.floor(r() * 3), 0.04);
+      // переключение вверх «в пол»
+      else if (ready && st.shifted > 0 && thr > 0.8 && rpmN > 0.6 && r() < 0.3) this._schedulePops(1, 0.02);
+      // накат на высоких оборотах — изредка «потрескивает»
+      else if (ready && thr < 0.1 && rpmN > 0.45 && vWheel > 8 && r() < 0.12 * dt) this._schedulePops(1 + Math.floor(r() * 2), 0);
+      // на отсечке иногда бахает
+      else if (ready && lim && r() < 0.5 * dt) this._schedulePops(1, 0);
+    }
+    if (eng.turbo && this.prevThr > 0.6 && thr < 0.15 && this.boost > 0.45) this._blowoff();
+    this.prevThr = thr;
+
+    if (!this.ctx) { this.popQueue.length = 0; return; }
     const t = this.ctx.currentTime;
-    const f = 26 + this.rpm * 95;
-    this.o1.frequency.setTargetAtTime(f, t, 0.05);
-    this.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
-    this.lp.frequency.setTargetAtTime(260 + this.rpm * 900 + throttle * 500, t, 0.08);
-    this.eg.gain.setTargetAtTime(0.07 + 0.1 * throttle + 0.05 * this.rpm, t, 0.08);
-    this.sg.gain.setTargetAtTime(slide * 0.22, t, 0.04);
+    // сработавшие хлопки: звук + событие для огня
+    for (let i = this.popQueue.length - 1; i >= 0; i--) {
+      if (this.popQueue[i].at <= t) { const p = this.popQueue.splice(i, 1)[0]; this._popSound(p.s); if (this.onPop) this.onPop(p.s); }
+    }
+
+    const fc = this.rpmS / 120;                                         // частота рабочего цикла
+    this.osc.frequency.setTargetAtTime(fc, t, 0.02);
+    this.fire.frequency.setTargetAtTime(fc * ({ i4: 4, i6: 6, v6: 6, v8: 8, v12: 12 }[eng.type] || 4), t, 0.02);
+    this.raspLp.frequency.setTargetAtTime(eng.lp * (0.8 + 1.2 * this.load), t, 0.05);
+    this.jitG.gain.setTargetAtTime(18 + 30 * (1 - Math.min(1, rpmN * 2)) * (0.6 + eng.rough), t, 0.1);
+    const limCut = lim && Math.floor(this.limPhase) % 2 === 1;
+    this.pre.gain.setTargetAtTime(0.7 + 2.2 * this.load, t, 0.03);
+    this.lp.frequency.setTargetAtTime(eng.lp * (0.45 + 0.9 * this.load) * (0.7 + 0.7 * rpmN) * (limCut ? 0.5 : 1), t, 0.03);
+    const decel = thr < 0.08 && rpmN > 0.15;
+    let g = (0.45 + 0.55 * this.load) * (0.6 + 0.4 * Math.min(1, rpmN * 1.3)) * eng.vol * 0.55;
+    if (decel) g *= 0.7;
+    if (limCut) g *= 0.3;
+    if (o.garage) g *= 0.6;
+    this.eg.gain.setTargetAtTime(g, t, 0.025);
+    this.raspG.gain.setTargetAtTime((0.08 + 0.22 * this.load) * (0.6 + eng.rough), t, 0.03);   // идёт в тот же тракт, громкость задаёт eg
+    this.inBp.frequency.setTargetAtTime(500 + 2600 * rpmN, t, 0.05);
+    this.inG.gain.setTargetAtTime((0.006 + 0.03 * this.load * rpmN) * eng.vol, t, 0.05);
+    if (eng.turbo) {
+      this.tOsc.frequency.setTargetAtTime(2200 + 5200 * this.boost, t, 0.08);
+      this.tG.gain.setTargetAtTime(0.012 * this.boost * this.boost, t, 0.08);
+    } else this.tG.gain.setTargetAtTime(0, t, 0.05);
+    const sl = Math.max(0, Math.min(1, slide));
+    this.sq1.frequency.setTargetAtTime(850 + 450 * sl, t, 0.1);
+    this.sg.gain.setTargetAtTime(sl * sl * 0.3, t, 0.04);
+  }
+
+  _schedulePops(n, delay) {
+    const base = (this.ctx ? this.ctx.currentTime : 0) + delay;
+    let at = base;
+    for (let i = 0; i < n; i++) { this.popQueue.push({ at, s: 0.55 + Math.random() * 0.45 }); at += 0.06 + Math.random() * 0.14; }
+    this.popCool = 1.8 + Math.random() * 2.5;
+  }
+
+  // хлопок в выхлопе: удар (короткий шум низом) + «бум» + треск
+  _popSound(s) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400 + 1600 * s; lp.Q.value = 0.7;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.9 * s, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07 + 0.05 * s);
+    src.connect(lp); lp.connect(g); g.connect(this.master);
+    src.start(t, Math.random() * 1.5); src.stop(t + 0.2);
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.12);
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.9 * s, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.18);
+    // треск после хлопка
+    const nC = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < nC; i++) {
+      const tc = t + 0.03 + Math.random() * 0.09;
+      const c = ctx.createBufferSource(); c.buffer = this.noiseBuf;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+      const cg = ctx.createGain(); cg.gain.setValueAtTime(0.35 * s, tc); cg.gain.exponentialRampToValueAtTime(0.001, tc + 0.012);
+      c.connect(hp); hp.connect(cg); cg.connect(this.master); c.start(tc, Math.random() * 1.5); c.stop(tc + 0.03);
+    }
+  }
+
+  // «пшш» перепускного клапана турбины при сбросе газа
+  _blowoff() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(4200, t); bp.frequency.exponentialRampToValueAtTime(1500, t + 0.35);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.13 * this.boost, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t, Math.random()); src.stop(t + 0.45);
+    this.boost *= 0.3;
+  }
+
+  // глухой удар подвески (прыжок/приземление)
+  thump(s = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.15);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.7 * s, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.22);
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.3 * s, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    n.connect(lp); lp.connect(ng); ng.connect(this.master); n.start(t, Math.random()); n.stop(t + 0.1);
+  }
+
+  // щелчок ручника (храповик)
+  click() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const t = t0 + i * 0.035;
+      const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 3;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.012);
+      n.connect(bp); bp.connect(g); g.connect(this.master); n.start(t, Math.random()); n.stop(t + 0.02);
+    }
   }
 
   tick() {
@@ -865,7 +1111,7 @@ class AudioFX {
   }
 }
 
-return {AudioFX};
+return {AudioFX, ENGINE_DEFAULT, engineHarmonics, Gearbox};
 })();
 
 // ===================================================== СГУ в стиле «Хазард 7007» + стробоскопы в решётке
@@ -1041,6 +1287,94 @@ function defaultStrobeSpots(cfg) {
   const L = cfg.length, R = cfg.wheelR, clr = R * 0.75, lowH = cfg.height * 0.4;
   const z = L / 2 + 0.006, y1 = clr + lowH * 0.55, y2 = clr + lowH * 0.25;
   return [[0.22, y1, z, 0, 0, 1], [-0.22, y1, z, 0, 0, 1], [0.32, y2, z + 0.08, 0, 0, 1], [-0.32, y2, z + 0.08, 0, 0, 1]];
+}
+
+// ===================================================== Отстрелы: огонь из выхлопа
+// Без моделей: два скрещенных светящихся «языка» на каждый патрубок (видно с любой стороны),
+// вспышка-ореол у среза трубы и оранжевый свет, который на долю секунды подсвечивает бампер и асфальт.
+
+let _flameTex = null;
+function flameTex() {
+  if (_flameTex) return _flameTex;
+  const W = 64, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1);                                   // 0 — срез трубы, 1 — кончик языка
+    const half = 0.16 + 0.34 * Math.sin(Math.min(1, v * 1.25) * Math.PI * 0.62);   // язык расширяется
+    for (let x = 0; x < W; x++) {
+      const u = Math.abs(x / (W - 1) - 0.5) / half;          // 0 — ось, 1 — край
+      if (u >= 1) continue;
+      const edge = Math.pow(1 - u * u, 1.6);
+      const fade = Math.pow(1 - v, 1.3) * Math.min(1, v * 14 + 0.25);
+      const a = edge * fade;
+      const core = Math.max(0, 1 - v * 3.2) * Math.max(0, 1 - u * 1.8);   // голубовато-белое ядро у трубы
+      // цвет: ядро белое с голубым → жёлто-оранжевый → красно-оранжевый к кончику
+      let r = 255, gg = 200 - 150 * v, b = 60 - 50 * v;
+      r = r * (1 - core) + 225 * core; gg = gg * (1 - core) + 235 * core; b = b * (1 - core) + 255 * core;
+      const i = (y * W + x) * 4;
+      img.data[i] = r; img.data[i + 1] = Math.max(0, gg); img.data[i + 2] = Math.max(0, b); img.data[i + 3] = Math.min(255, a * 255);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  _flameTex = new THREE.CanvasTexture(cv); return _flameTex;
+}
+
+// точки выхлопа для машин без заданных в конфиге: два патрубка под задним бампером
+function defaultExhaust(cfg) {
+  const z = -cfg.length / 2 - 0.02, y = cfg.wheelR * 0.75;
+  return [[0.42, y, z, 0, 0, -1], [-0.42, y, z, 0, 0, -1]];
+}
+
+function buildExhaust(spots, withLight) {
+  const g = new THREE.Group(); const tips = [];
+  const geo = new THREE.PlaneGeometry(0.2, 1, 1, 1); geo.translate(0, 0.5, 0); geo.rotateX(Math.PI / 2);   // язык вдоль +Z, основание в 0
+  for (const s of spots) {
+    const unit = new THREE.Group();
+    unit.position.set(s[0], s[1], s[2]);
+    unit.lookAt(s[0] + s[3], s[1] + s[4], s[2] + s[5]);
+    const mat = new THREE.MeshBasicMaterial({ map: flameTex(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const flame = new THREE.Group();
+    const p1 = new THREE.Mesh(geo, mat), p2 = new THREE.Mesh(geo, mat); p2.rotation.z = Math.PI / 2;
+    flame.add(p1, p2); flame.visible = false; unit.add(flame);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: strobeGlowTex(), color: 0xff8a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    glow.scale.set(0.5, 0.5, 1); glow.position.z = 0.05; unit.add(glow);
+    g.add(unit);
+    tips.push({ flame, mat, glow, t: 9, life: 0, len: 0.4, s: 0 });
+  }
+  let light = null;
+  if (withLight && spots.length) {
+    const c = spots.reduce((a, s) => [a[0] + s[0] + s[3] * 0.35, a[1] + s[1] + 0.1, a[2] + s[2] + s[5] * 0.35], [0, 0, 0]).map((v) => v / spots.length);
+    light = new THREE.PointLight(0xff7a1e, 0, 7, 2); light.position.set(c[0], c[1], c[2]); g.add(light);
+  }
+  return { group: g, tips, light };
+}
+
+// хлопок: все патрубки сразу, у каждого своя длина и мерцание
+function fireExhaust(ex, s) {
+  for (const tp of ex.tips) {
+    tp.t = 0; tp.s = s * (0.75 + Math.random() * 0.4);
+    tp.life = 0.07 + 0.07 * s + Math.random() * 0.03;
+    tp.len = (0.28 + 0.4 * s) * (0.8 + Math.random() * 0.45);
+  }
+}
+
+function updateExhaust(ex, dt) {
+  let lightLv = 0;
+  for (const tp of ex.tips) {
+    tp.t += dt;
+    const k = tp.t / tp.life;
+    if (k >= 1) { tp.flame.visible = false; tp.glow.material.opacity = 0; continue; }
+    const fl = 0.7 + 0.3 * Math.random();                  // мерцание пламени
+    const a = Math.pow(1 - k, 1.4) * fl * tp.s;
+    tp.flame.visible = true;
+    tp.flame.scale.set(0.7 + 0.8 * k, 0.7 + 0.8 * k, tp.len * (0.55 + 0.7 * Math.min(1, k * 3)));
+    tp.flame.rotation.z = Math.random() * Math.PI;          // язык «крутится», не выглядит плоской картинкой
+    tp.mat.opacity = Math.min(1, a * 1.4);
+    tp.glow.material.opacity = Math.min(1, a * 1.2);
+    tp.glow.scale.setScalar(0.35 + 0.45 * tp.s * (1 - k * 0.5));
+    lightLv = Math.max(lightLv, a);
+  }
+  if (ex.light) ex.light.intensity = lightLv * 9;
 }
 
 // Мобильная/артефактная версия: классический скрипт, THREE r128 из глобала.
@@ -1324,6 +1658,7 @@ function defaultStrobeSpots(cfg) {
     view.body.add(sc); view.custom = true;
     applyPaint(view);
     attachStrobes(view);
+    attachExhaust(view);
     return true;
   }
 
@@ -1382,6 +1717,8 @@ function defaultStrobeSpots(cfg) {
     activeScene().add(currentView.root);
     applyPaint(currentView);
     attachStrobes(currentView);
+    attachExhaust(currentView);
+    audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
     const view = currentView;
@@ -1402,6 +1739,15 @@ function defaultStrobeSpots(cfg) {
     const s = buildStrobes(spots, quality !== 'low');
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
+  }
+  // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
+  function attachExhaust(view) {
+    if (view.exhaust) { view.exhaust.group.parent && view.exhaust.group.parent.remove(view.exhaust.group); view.exhaust = null; }
+    const cfg = CARS[view.id];
+    if (!cfg.engine || !cfg.engine.pops) return;
+    const spots = cfg.exhaust && (view.custom || !cfg.model) ? cfg.exhaust : defaultExhaust(cfg);
+    const ex = buildExhaust(spots, quality !== 'low');
+    view.body.add(ex.group); view.exhaust = ex;
   }
   function updateStrobes(dt) {
     const v = currentView; if (!v || !v.strobes) return;
@@ -1723,7 +2069,8 @@ function defaultStrobeSpots(cfg) {
 
   // ---------- переходы гараж ↔ поездка ----------
   let gYaw = 0.6, gDrag = null, gIdle = 0;
-  let kbdQuack = false, kbdMan = false;
+  let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
+  audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
@@ -1882,7 +2229,11 @@ function defaultStrobeSpots(cfg) {
     if (take('KeyC')) camMode = (camMode + 1) % 3;
     if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
-    if (take('KeyF') || take('act:hop')) veh.hop(-inp.steer * 0.6);
+    if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
+    if (inp.handbrake && !prevHb) audio.click();
+    prevHb = !!inp.handbrake;
+    if (veh.grounded && !prevGround) audio.thump(0.6);
+    prevGround = veh.grounded;
     const dRide = (inp.rideUp ? 1 : 0) - (inp.rideDown ? 1 : 0);
     if (dRide) {
       tune.rideHeight = clamp(tune.rideHeight + dRide * dt * 1.1, -1, 1);
@@ -1898,7 +2249,12 @@ function defaultStrobeSpots(cfg) {
     updateCamera(dt);
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
-    audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1));
+    // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)
+    const drv = tune.drive || CARS[carId].drive;
+    let vW = veh.speed;
+    veh.wheels.forEach((w, i) => { const front = i < 2; if (drv === 'AWD' || (drv === 'FWD') === front) vW = Math.max(vW, Math.abs(w.omega) * CARS[carId].wheelR); });
+    audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1), { dt, vWheel: vW });
+    if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;
     if (hudT > 0.08) {
@@ -1934,7 +2290,8 @@ function defaultStrobeSpots(cfg) {
       for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
       for (const m of v.tailMats) m.emissiveIntensity = 0.7;
     }
-    audio.update(0, 0, 0);
+    audio.update(0, 0, 0, { dt, garage: true });
+    if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     // камера: машина в кадре над панелью
     const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
     const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0);
