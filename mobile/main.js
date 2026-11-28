@@ -343,35 +343,35 @@
 
   // ===================================================== ТАНЕЦ НА ПОДВЕСКЕ (Гелик, Changan)
   // Подвеска сама «качает» кузов: волна перед/зад, качели борт/борт, прыжки (кузов подбрасывает).
-  const DANCE_NAMES = ['выкл', 'волна', 'качели', 'прыжки', 'всё сразу'];
-  let danceMode = 0, danceT = 0, danceHop = 0;
+  // Один режим: кузов плавно поднимается и опускается целиком (вверх-вниз-вверх-вниз), без подбрасывания.
+  const DANCE_NAMES = ['выкл', 'вкл'];
+  let danceMode = 0, danceT = 0;
   const danceOff = [0, 0, 0, 0];
   // заводская у Гелика и Changan; на остальные ставится в гараже (Тюнинг → Пневмоподвеска)
   function airInstalled(id) { try { return localStorage.getItem('air_' + id) === '1'; } catch (_) { return false; } }
   function canDance(id) { return !!CARS[id].dance || airInstalled(id); }
   function nextDance() {
     if (!canDance(carId)) return;
-    danceMode = (danceMode + 1) % DANCE_NAMES.length; danceT = 0; danceHop = 0.2;
+    danceMode = danceMode ? 0 : 1; danceT = 0;
     toast('Танец: ' + DANCE_NAMES[danceMode]);
     if (typeof refreshTuneTab === 'function') refreshTuneTab();
   }
   function updateDance(dt) {
     const on = danceMode > 0 && canDance(carId);
-    let tgt = [0, 0, 0, 0];
+    let tgt = 0;
     if (on) {
-      danceT += dt; const A = 0.13, ph = danceT * Math.PI * 2 * 1.35;
-      const mode = danceMode === 4 ? 1 + (Math.floor(danceT / 4) % 3) : danceMode;   // «всё сразу» — по очереди
-      const s1 = Math.sin(ph);
-      if (mode === 1) tgt = [A * s1, A * s1, -A * s1, -A * s1];                   // волна: перед вверх — зад вниз
-      else if (mode === 2) tgt = [A * s1, -A * s1, A * s1, -A * s1];              // качели: левый борт — правый
-      else if (mode === 3) {                                                      // прыжки: присел и подбросило
-        const c = Math.sin(danceT * Math.PI * 2 * 0.9); tgt = [-0.08 * Math.max(0, c), -0.08 * Math.max(0, c), -0.08 * Math.max(0, c), -0.08 * Math.max(0, c)];
-        danceHop -= dt;
-        if (danceHop <= 0 && veh.grounded) { veh.hop((Math.random() - 0.5) * 0.6); audio.thump(0.7); danceHop = 1 / 0.9; }
-      }
+      danceT += dt;
+      // плавная синусоида ~0.8 раза в секунду, ход ±9 см; первый подъём — мягко
+      tgt = 0.09 * Math.sin(danceT * Math.PI * 2 * 0.8) * Math.min(1, danceT / 0.8);
     }
-    for (let i = 0; i < 4; i++) danceOff[i] += (tgt[i] - danceOff[i]) * Math.min(1, dt * (on ? 10 : 4));
+    for (let i = 0; i < 4; i++) danceOff[i] += (tgt - danceOff[i]) * Math.min(1, dt * (on ? 8 : 3));
     veh.danceOff = danceOff;
+    // звук пневмы: по скорости изменения заданной высоты кузова
+    const cfg = CARS[carId];
+    const H = (tune.rideHeight + 0.5 * ((tune.rideF || 0) + (tune.rideR || 0))) * cfg.rideRange + 0.25 * (danceOff[0] + danceOff[1] + danceOff[2] + danceOff[3]);
+    const rate = updateDance.prevH == null ? 0 : (H - updateDance.prevH) / Math.max(dt, 1e-3);
+    updateDance.prevH = H;
+    audio.air(dt, rate, cfg.mass);
   }
 
   // ===================================================== СОСТОЯНИЕ

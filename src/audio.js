@@ -131,6 +131,33 @@ export class AudioFX {
     wob.connect(wobG); wobG.connect(this.sq1.frequency); wob.start();
     sN.connect(this.sq1); sN.connect(this.sq2); this.sq1.connect(this.sg); this.sq2.connect(this.sg); this.sg.connect(this.master);
 
+    // ---- пневмоподвеска ----
+    // сброс воздуха: шипящая струя (две полосы шума: высокая «тсс» и низкая «фш»), турбулентность — случайная модуляция
+    const airN = noise();
+    this.arHi = ctx.createBiquadFilter(); this.arHi.type = 'bandpass'; this.arHi.Q.value = 0.7;
+    this.arLo = ctx.createBiquadFilter(); this.arLo.type = 'bandpass'; this.arLo.Q.value = 1.3;
+    this.arLoG = ctx.createGain(); this.arLoG.gain.value = 0.55;
+    this.arG = ctx.createGain(); this.arG.gain.value = 0;
+    this.arTurb = ctx.createGain(); this.arTurb.gain.value = 0.75;
+    const tN = noise(); const tLp = ctx.createBiquadFilter(); tLp.type = 'lowpass'; tLp.frequency.value = 22;
+    const tDepth = ctx.createGain(); tDepth.gain.value = 1.6; tN.connect(tLp); tLp.connect(tDepth); tDepth.connect(this.arTurb.gain);
+    airN.connect(this.arHi); airN.connect(this.arLo); this.arLo.connect(this.arLoG);
+    this.arHi.connect(this.arG); this.arLoG.connect(this.arG); this.arG.connect(this.arTurb); this.arTurb.connect(this.master);
+    // подкачка: компрессор (мотор с гармониками + дребезг) и тихий поток воздуха
+    this.cmp = ctx.createOscillator();
+    { const H = 24, re = new Float32Array(H + 1), im = new Float32Array(H + 1);
+      for (let k = 1; k <= H; k++) im[k] = (k % 2 ? 1 : 0.45) / Math.pow(k, 0.9);   // «жужжание» электромотора
+      this.cmp.setPeriodicWave(ctx.createPeriodicWave(re, im)); }
+    this.cmpLp = ctx.createBiquadFilter(); this.cmpLp.type = 'lowpass'; this.cmpLp.frequency.value = 900; this.cmpLp.Q.value = 0.8;
+    this.cmpG = ctx.createGain(); this.cmpG.gain.value = 0;
+    const rat2 = ctx.createOscillator(); rat2.type = 'triangle'; this.cmpRat = rat2; const ratG2 = ctx.createGain(); ratG2.gain.value = 0;
+    this.cmpAM = ctx.createGain(); this.cmpAM.gain.value = 1; rat2.connect(ratG2); ratG2.connect(this.cmpAM.gain); this.cmpRatG = ratG2;
+    this.cmp.connect(this.cmpLp); this.cmpLp.connect(this.cmpAM); this.cmpAM.connect(this.cmpG); this.cmpG.connect(this.master);
+    this.cmp.start(); rat2.start();
+    const fN = noise(); this.afBp = ctx.createBiquadFilter(); this.afBp.type = 'bandpass'; this.afBp.frequency.value = 5200; this.afBp.Q.value = 0.9;
+    this.afG = ctx.createGain(); this.afG.gain.value = 0; fN.connect(this.afBp); this.afBp.connect(this.afG); this.afG.connect(this.master);
+    this.air_ = { rel: 0, fill: 0, boost: 0, cmp: 0, lastRel: 0, lastFill: 0 };
+
     this.setCar(this._cfg || null);
 
     // физическая модель мотора (AudioWorklet). Пока не загрузилась или не поддерживается — работает простой синтез.
@@ -286,6 +313,47 @@ export class AudioFX {
     g.gain.exponentialRampToValueAtTime(0.13 * this.boost, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
     src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t, Math.random()); src.stop(t + 0.45);
     this.boost *= 0.3;
+  }
+
+  // Пневма: rate — скорость изменения высоты кузова (м/с; + подъём, − опускание), mass — масса машины, кг.
+  // Тяжёлая машина: ниже тон, дольше и громче шипит, компрессор гудит ниже; лёгкая — коротко и выше.
+  air(dt, rate, mass) {
+    if (!this.ctx || !this.arG) return;
+    const t = this.ctx.currentTime, A = this.air_;
+    const m = Math.max(0, Math.min(1, ((mass || 1400) - 1000) / 1500));
+    const rel = Math.min(1, Math.pow(Math.max(0, -rate) / 0.45, 0.7));
+    const fill = Math.min(1, Math.pow(Math.max(0, rate) / 0.45, 0.7));
+    // щелчок клапана и «удар» струи в начале сброса / подкачки
+    if (rel > 0.06 && A.lastRel < 0.03) { this._valve(0.6 + 0.4 * rel, m); A.boost = 1; }
+    if (fill > 0.06 && A.lastFill < 0.03) this._valve(0.35, m);
+    A.lastRel = rel; A.lastFill = fill;
+    A.boost *= Math.exp(-dt / (0.14 + 0.12 * m));
+    const relTc = rel > A.rel ? 0.015 : 0.1 + 0.35 * m;            // тяжёлая — дольше «выдыхает»
+    A.rel += (rel - A.rel) * Math.min(1, dt / relTc);
+    const cmpTc = fill > A.cmp ? 0.12 : 0.22 + 0.2 * m;
+    A.cmp += (fill - A.cmp) * Math.min(1, dt / cmpTc);
+    // сброс: «тсс» выше у лёгкой, «пшш» ниже у тяжёлой
+    this.arHi.frequency.setTargetAtTime(3600 - 1500 * m + 600 * A.boost, t, 0.03);
+    this.arLo.frequency.setTargetAtTime(950 - 350 * m, t, 0.05);
+    this.arG.gain.setTargetAtTime(A.rel * (0.55 + 0.45 * A.boost) * (0.22 + 0.16 * m), t, 0.012);
+    // компрессор: раскручивается, тяжёлой машине — ниже и натужнее
+    const fc = (125 - 45 * m) * (0.7 + 0.3 * Math.min(1, A.cmp * 1.5));
+    this.cmp.frequency.setTargetAtTime(fc, t, 0.06);
+    this.cmpRat.frequency.setTargetAtTime(fc / 2, t, 0.06);
+    this.cmpRatG.gain.setTargetAtTime(0.25 * A.cmp, t, 0.06);
+    this.cmpLp.frequency.setTargetAtTime(500 + 500 * A.cmp, t, 0.06);
+    this.cmpG.gain.setTargetAtTime(A.cmp * (0.05 + 0.03 * m), t, 0.04);
+    this.afG.gain.setTargetAtTime(A.cmp * 0.018, t, 0.05);
+  }
+  _valve(s, m) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900 - 600 * m; bp.Q.value = 2.5;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 * s, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    n.connect(bp); bp.connect(g); g.connect(this.master); n.start(t, Math.random()); n.stop(t + 0.05);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 2400 - 700 * m;
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.06 * s, t); og.gain.exponentialRampToValueAtTime(0.0008, t + 0.04);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.05);
   }
 
   // глухой удар подвески (прыжок/приземление)
