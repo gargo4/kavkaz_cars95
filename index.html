@@ -2113,6 +2113,42 @@ function windowCell(g, cx, cy, v, glass, opts, rnd) {
     g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx + 8, cy + 60, 48, 1.5);
   }
 }
+// ---------- кровля: светлая «серая» текстура, цвет даёт сама крыша (умножение) ----------
+// metal — профнастил (рёбра вдоль ската), tile — черепица (ряды «чешуи»), flat — плоская кровля (рубероид, швы)
+function roofTex(kind) {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d'), rnd = mapRand(hashStr('roof' + kind));
+  if (kind === 'tile') {
+    g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, S, S);
+    const RH = S / 8, RW = S / 8;
+    for (let row = 0; row < 8; row++) {
+      const off = (row % 2) * RW / 2;
+      for (let k = -1; k < 9; k++) {
+        const x = k * RW + off, y = row * RH, l = 215 + Math.floor((rnd() - 0.5) * 28);
+        const gr = g.createLinearGradient(0, y, 0, y + RH);                     // каждая черепица: светлая середина, тень снизу
+        gr.addColorStop(0, `rgb(${l - 30},${l - 30},${l - 30})`); gr.addColorStop(0.3, `rgb(${l},${l},${l})`); gr.addColorStop(0.85, `rgb(${l - 18},${l - 18},${l - 18})`); gr.addColorStop(1, `rgb(${l - 70},${l - 70},${l - 70})`);
+        g.fillStyle = gr; g.fillRect(x + 0.5, y, RW - 1, RH);
+        g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + RW - 0.5, y, 1, RH);    // зазор между черепицами
+      }
+    }
+    noise(g, 0, 0, S, S, 14, rnd);
+  } else if (kind === 'metal') {
+    g.fillStyle = '#e0e0e0'; g.fillRect(0, 0, S, S);
+    for (let x = 0; x < S; x += 16) {                                            // рёбра профнастила
+      const gr = g.createLinearGradient(x, 0, x + 16, 0);
+      gr.addColorStop(0, '#c4c4c4'); gr.addColorStop(0.2, '#f2f2f2'); gr.addColorStop(0.35, '#a8a8a8'); gr.addColorStop(0.5, '#dcdcdc'); gr.addColorStop(1, '#d0d0d0');
+      g.fillStyle = gr; g.fillRect(x, 0, 16, S);
+    }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, S / 2, S, 1); g.fillRect(0, 0, S, 1);   // стыки листов
+    noise(g, 0, 0, S, S, 8, rnd);
+  } else {
+    g.fillStyle = '#6a6c6e'; g.fillRect(0, 0, S, S);
+    noise(g, 0, 0, S, S, 26, rnd);
+    for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '30,30,32' : '150,150,150'},${0.1 + rnd() * 0.15})`; g.fillRect(rnd() * S, rnd() * S, 10 + rnd() * 40, 6 + rnd() * 30); }   // заплатки
+    g.fillStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < S; k += 32) g.fillRect(k, 0, 1, S);              // швы рулонов
+  }
+  return finishTex(cv);
+}
 function finishTex(cv) { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
 function facadeTex(wall, glass, opts = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = FS;
@@ -2735,7 +2771,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   const lowS = new AtlasStore(atlas), tallS = new AtlasStore(atlas), glassS = new AtlasStore(atlas), farS = new AtlasStore(atlas);
   let cur = lowS;
   const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-  const roofT = atlas.tile('roof', '#5c5e60'), techT = atlas.tile('tech', '#8d9093');
+  const roofT = atlas.tile('roof', roofTex('flat')), techT = atlas.tile('tech', '#8d9093');
   const view = (tw, tr = roofT, store = null) => ({ add: (...a) => (store || cur).add(tw, tr, ...a) });
   const solid = (c, store) => { const t = atlas.tile('c' + c, hex(c)); return view(t, t, store); };
   const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map((c) => solid(c));
@@ -2864,7 +2900,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   }
   // невысокое здание с вальмовой крышей (школы, магазины, администрации, частные дома)
   // крыши: зелёный и серый металл — чаще всего, дальше красная/бордовая/коричневая/синяя
-  const ROOFC = [0x2f7a4a, 0x2f7a4a, 0x3a8a55, 0x2f6b55, 0x9aa0a6, 0x8e959b, 0xb8433a, 0xc0503f, 0x3d5f9e, 0x8a3a35, 0x5a6f8c, 0x7a4a3a, 0xa0522d, 0x6e2f2a];
+  const ROOFC = [0x2f7a4a, 0x2f7a4a, 0x3a8a55, 0x2f6b55, 0x9aa0a6, 0x8e959b, 0xb8433a, 0xc0503f, 0x3d5f9e, 0x8a3a35, 0x5a6f8c, 0x7a4a3a, 0xa0522d, 0x6e2f2a,
+    0xb3392a, 0xc4562f, 0x9c2f26, 0xb5502e, 0x7d2a24, 0x5b3326, 0xc06a3a];   // + красная/терракотовая/вишнёвая черепица
   // частный дом: разные формы — с пристройкой буквой Г, верандой с колоннами, балконом, гаражом, трубой;
   // разные стены (кирпич, штукатурка разных цветов, камень) и крыши (вальмовая/двускатная/плоская, металл/черепица)
   // fw — куда смотрит фасад (по w: +1 / -1)
@@ -3257,21 +3294,30 @@ function buildGudermes(asphaltMap, lowSpec) {
     instancedChunks(group, dG, shiny, di, true, true);
     instancedChunks(group, drumG, new THREE.MeshStandardMaterial({ color: 0xe9e6de, roughness: 0.7 }), di, true);
     // вальмовые крыши невысоких домов
+    // черепица — красные/коричневые/терракотовые, остальное — профнастил (зелёный, серый, синий)
+    const isTile = (c) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return r > gg * 1.35 && r > b * 1.35; };
+    const roofMat = { tile: new THREE.MeshStandardMaterial({ map: roofTex('tile'), roughness: 0.8 }), metal: new THREE.MeshStandardMaterial({ map: roofTex('metal'), roughness: 0.45, metalness: 0.35 }) };
     const hG = new THREE.ConeGeometry(0.71, 1, 4, 1); hG.rotateY(Math.PI / 4); hG.translate(0, 0.5, 0);
-    const hit = hroofs.map((r) => ({ x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.identity(), new THREE.Vector3(r.w, Math.min(r.w, r.d) * r.p, r.d)), c: new THREE.Color(r.c) }));
-    instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), hit, true, true, 330);
+    { const uv = hG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 16, uv.getY(i) * 5); }   // ~4 повтора на скат
+    const hit = hroofs.map((r) => ({ x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.identity(), new THREE.Vector3(r.w, Math.min(r.w, r.d) * r.p, r.d)), c: new THREE.Color(r.c), t: isTile(r.c) }));
+    for (const k of ['tile', 'metal']) instancedChunks(group, hG, roofMat[k], hit.filter((r) => r.t === (k === 'tile')), true, true, 330);
     // двускатные крыши: призма, конёк вдоль длинной стороны
     const pg = new THREE.BufferGeometry();
     const pv = [-0.5, 0, -0.5, 0.5, 0, -0.5, 0, 1, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, 0, 1, 0.5,
       -0.5, 0, -0.5, 0, 1, -0.5, 0, 1, 0.5, -0.5, 0, -0.5, 0, 1, 0.5, -0.5, 0, 0.5,
       0.5, 0, -0.5, 0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, -0.5, 0, 1, 0.5, 0, 1, -0.5];
     pg.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); pg.computeVertexNormals();
+    // UV: на скатах — вдоль конька и вверх по скату; торцы — одним цветом
+    { const uvs = []; for (let i = 0; i < pv.length / 3; i++) { const x = pv[i * 3], y = pv[i * 3 + 1], z = pv[i * 3 + 2]; uvs.push(i < 6 ? 0.02 : (z + 0.5) * 6, i < 6 ? 0.02 : (1 - y) * 4 + Math.abs(x) * 0); } pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); }
     const UPg = new THREE.Vector3(0, 1, 0);
     const git = groofs.map((r) => {
       const along = r.d >= r.w;       // конёк вдоль z
-      return { x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.setFromAxisAngle(UPg, along ? 0 : Math.PI / 2), along ? new THREE.Vector3(r.w, r.h, r.d) : new THREE.Vector3(r.d, r.h, r.w)), c: new THREE.Color(r.c) };
+      return { x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.setFromAxisAngle(UPg, along ? 0 : Math.PI / 2), along ? new THREE.Vector3(r.w, r.h, r.d) : new THREE.Vector3(r.d, r.h, r.w)), c: new THREE.Color(r.c), c0: r.c };
     });
-    instancedChunks(group, pg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, side: THREE.DoubleSide }), git, true, true, 330);
+    for (const k of ['tile', 'metal']) {
+      const m = roofMat[k].clone(); m.side = THREE.DoubleSide;
+      instancedChunks(group, pg, m, git.filter((r) => isTile(r.c0) === (k === 'tile')), true, true, 330);
+    }
     // белые арки на фасаде бизнес-центра
     const archG = new THREE.TorusGeometry(1, 0.05, 6, 24, Math.PI);
     instancedChunks(group, archG, new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.5 }),
