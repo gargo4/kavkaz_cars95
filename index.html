@@ -3275,7 +3275,9 @@ function cloudNoiseTex() {
 class Sky {
   constructor(scene, renderer, sun, hemi) {
     this.scene = scene; this.renderer = renderer; this.sun = sun; this.hemi = hemi;
-    this.mode = 'day'; this.k = 1; this.from = null; this.to = SKY_PRESETS.day; this.time = 0;
+    this.mode = 'day'; this.k = 1; this.from = null; this.time = 0;
+    // ВАЖНО: и цель, и текущее — уже в виде THREE.Color (строки цветов здесь давали NaN → всё чёрное)
+    this.to = this._resolve(SKY_PRESETS.day);
     this.cur = this._resolve(SKY_PRESETS.day);
     // купол
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
@@ -3339,8 +3341,11 @@ class Sky {
   }
   apply(k) {
     const f = this.from || this.to, t = this.to, c = this.cur, L = (a, b) => a + (b - a) * k;
-    for (const key of ['top', 'hor', 'bot', 'fog', 'sunCol', 'hemiSky', 'hemiGnd', 'cloud', 'cloudShade', 'disc']) c[key].copy(f[key]).lerp(t[key], k);
-    for (const key of ['sunEl', 'sunAz', 'sunI', 'hemiI', 'exp', 'cloudA', 'stars', 'night', 'env']) c[key] = L(f[key], t[key]);
+    for (const key of ['top', 'hor', 'bot', 'fog', 'sunCol', 'hemiSky', 'hemiGnd', 'cloud', 'cloudShade', 'disc']) {
+      c[key].copy(f[key]).lerp(t[key], k);
+      if (!isFinite(c[key].r + c[key].g + c[key].b)) c[key].copy(t[key]);       // страховка от «чёрного экрана»
+    }
+    for (const key of ['sunEl', 'sunAz', 'sunI', 'hemiI', 'exp', 'cloudA', 'stars', 'night', 'env']) { c[key] = L(f[key], t[key]); if (!isFinite(c[key])) c[key] = t[key]; }
     const u = this.dome.material.uniforms;
     u.top.value.copy(c.top); u.hor.value.copy(c.hor); u.bot.value.copy(c.bot); u.disc.value.copy(c.disc); u.stars.value = c.stars; u.night.value = c.night;
     const el = (c.sunEl * Math.PI) / 180, az = (c.sunAz * Math.PI) / 180;
