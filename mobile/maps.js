@@ -53,6 +53,11 @@ function wallBase(g, kind, wall, rnd) {
   for (const cy of [0, FC]) { g.fillStyle = wall; g.fillRect(0, cy + 3, FS, 16); noise(g, 0, cy + 3, FS, 16, 6, rnd); }
   g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, FC - 3, FS, 3); g.fillRect(0, FS - 3, FS, 3);   // тень от перекрытия
 }
+// стекло помечаем альфой 150: ночью шейдер атласа зажигает часть окон тёплым светом (какие — случайно по окну)
+function markGlass(g, x, y, w, h) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  const img = g.getImageData(x, y, w, h), d = img.data; for (let i = 3; i < d.length; i += 4) d[i] = 150; g.putImageData(img, x, y);
+}
 const CURTAINS = ['#e9dcc4', '#d8c7a8', '#c9d6dd', '#e6c9c9', '#d9e2cf', '#f2efe6'];
 function glassFill(g, x, y, w, h, glass, rnd, tone = 0) {
   const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
@@ -75,6 +80,8 @@ function windowCell(g, cx, cy, v, glass, opts, rnd) {
     g.fillStyle = 'rgba(235,235,230,.55)'; for (let k = y0 + 3; k < y0 + H - 6; k += 3) g.fillRect(x0 + 2, k, W - 4, 1.5);
   }
   g.fillStyle = fr; g.fillRect(x0 + W / 2 - 1, y0, 2, H); g.fillRect(x0, y0 + 10, W / 2, 2);   // импост и фрамуга
+  markGlass(g, x0 + 2, y0 + 2, W - 4, H - 4);
+  g.fillStyle = fr; g.fillRect(x0 + W / 2 - 1, y0, 2, H); g.fillRect(x0, y0 + 10, W / 2, 2);
   g.fillStyle = '#d9d9d4'; g.fillRect(x0 - 2, y0 + H, W + 4, 3);                // подоконник
   g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 - 2, y0 + H + 3, W + 4, 1.5);
   if (v === 3) {                                                                 // кондиционер справа
@@ -132,6 +139,7 @@ function facadeTex(wall, glass, opts = {}) {
     for (let i = 0; i < 4; i++) {
       const cx = (i % 2) * FC, cy = Math.floor(i / 2) * FC;
       glassFill(g, cx, cy, FC, FC, glass, rnd, (rnd() - 0.5) * 0.2);
+      markGlass(g, cx + 3, cy + 1, FC - 4, FC - 12);
       g.fillStyle = wall; g.fillRect(cx, cy + FC - 10, FC, 10);                  // межэтажная полоса
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx, cy + FC - 10, FC, 1);
       g.fillStyle = shade(wall, 0.25); g.fillRect(cx, cy, 2, FC); g.fillRect(cx + FC / 2, cy, 1, FC - 10);
@@ -153,7 +161,7 @@ function frameTex() {
   for (let i = 0; i < 4; i++) {
     const cx = (i % 2) * FC, cy = Math.floor(i / 2) * FC;
     g.fillStyle = '#5a4a3a'; g.fillRect(cx + 5, cy + 20, 54, 22);
-    for (let k = 0; k < 4; k++) glassFill(g, cx + 6 + k * 13.2, cy + 21, 12, 20, '#3a4a58', rnd, (rnd() - 0.5) * 0.15);
+    for (let k = 0; k < 4; k++) { glassFill(g, cx + 6 + k * 13.2, cy + 21, 12, 20, '#3a4a58', rnd, (rnd() - 0.5) * 0.15); markGlass(g, cx + 6 + k * 13.2, cy + 21, 12, 20); }
     g.fillStyle = '#f2efe8'; g.fillRect(cx + 5, cy + 42, 54, 18);                 // белый парапет лоджии
     noise(g, cx + 5, cy + 42, 54, 18, 8, rnd);
     g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(cx + 5, cy + 59, 54, 1.5);
@@ -286,8 +294,14 @@ class Atlas {
   }
   material(opts) {
     const m = new THREE.MeshStandardMaterial(Object.assign({ map: this.tex }, opts));
-    const ts = this.ts;
+    const ts = this.ts, uNight = this.uNight || (this.uNight = { value: 0 });
     m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNight = uNight;
+      sh.fragmentShader = 'uniform float uNight;\nfloat litMask = 0.0;\n' + sh.fragmentShader;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          // ночные окна: тёплый свет в ~40% окон (выбор — по номеру окна и клетке атласа)
+          float wh = fract(sin(dot(floor(vUv * 2.0) + vTile * 917.0, vec2(12.9898, 78.233))) * 43758.5453);
+          totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * litMask * step(wh, 0.42) * uNight * (0.9 + wh * 1.2);`);
       sh.vertexShader = sh.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec2 tileOff;\nvarying vec2 vTile;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTile = tileOff;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vTile;')
@@ -299,6 +313,7 @@ class Atlas {
           #else
             vec4 texelColor = texture2D(map, auv);
           #endif
+          litMask = clamp((1.0 - texelColor.a) * 2.4, 0.0, 1.0); texelColor.a = 1.0;
           texelColor = mapTexelToLinear(texelColor);
           diffuseColor *= texelColor;`);
     };
@@ -739,6 +754,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   // как на улицах с фото: много ярко-красного кирпича и кремовой штукатурки
   const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white', 'brickY', 'brickW', 'brickD', 'blue', 'green'];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const ledBoxes = [];
   const crowns = [], domes = [], hroofs = [], groofs = [], dishes = [], flowers = [], archs = [], pergolas = [], rotundas = [];
   // все коробки — в атлас: низкие (дома, заборы, мелочи) отдельно от высоких (видны издалека), стекло отдельно
   CULL = []; const cull = CULL;
@@ -792,6 +808,15 @@ function buildGudermes(asphaltMap, lowSpec) {
     B.add(cx, h + ph / 2, cz + sz / 2 - pt / 2, sx, ph, pt, FLAT, WALLV);
     B.add(cx - sx / 2 + pt / 2, h + ph / 2, cz, pt, ph, sz - 2 * pt, FLAT, WALLV);
     B.add(cx + sx / 2 - pt / 2, h + ph / 2, cz, pt, ph, sz - 2 * pt, FLAT, WALLV);
+    if (floors >= 9) {   // ночная подсветка высоток: тёплые белые линии по углам, поясам и по крыше (как в Гудермесе)
+      const o = 0.12, t = 0.16;
+      for (const [sx2, sz2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ledBoxes.push([cx + sx2 * (sx / 2 + o), h / 2 + 1, cz + sz2 * (sz / 2 + o), t, h - 2, t]);
+      const bands = [h - 0.25]; for (let f = 4; f < floors - 1; f += 4) bands.push(f * FL + 1.2);
+      for (const y of bands) {
+        ledBoxes.push([cx, y, cz - sz / 2 - o, sx + 2 * o, t, t], [cx, y, cz + sz / 2 + o, sx + 2 * o, t, t]);
+        ledBoxes.push([cx - sx / 2 - o, y, cz, t, t, sz + 2 * o], [cx + sx / 2 + o, y, cz, t, t, sz + 2 * o]);
+      }
+    }
     if (floors >= 9 && !crown && !dome) tech.add(cx + (rnd() - 0.5) * sx * 0.3, h + 1.6, cz + (rnd() - 0.5) * sz * 0.3, Math.min(6, sx * 0.3), 3.2, Math.min(5, sz * 0.3), [4, 4]);
     boxes.push([cx - sx / 2 - 0.6, cz - sz / 2 - 0.6, cx + sx / 2 + 0.6, cz + sz / 2 + 0.6]);
     if (crown) crowns.push({ x: cx, z: cz, y: h + 0.9, s: Math.min(sx, sz), c: crown });
@@ -1467,9 +1492,24 @@ function buildGudermes(asphaltMap, lowSpec) {
     const px = cam.position.x, pz = cam.position.z, far = cam.far;
     for (const e of cullList) { const d = Math.hypot(e.x - px, e.z - pz) - e.r; e.o.visible = d < (e.d < far ? e.d : far); }
   };
+  // светодиодные линии высоток: один меш на всю карту, ночью светятся тёплым белым
+  let ledMesh = null;
+  if (ledBoxes.length) {
+    const P3 = [], I3 = []; let nv = 0;
+    for (const [x, y, z, w, hh, d] of ledBoxes) {
+      for (const sx2 of [-1, 1]) for (const sy of [-1, 1]) for (const sz2 of [-1, 1]) P3.push(x + sx2 * w / 2, y + sy * hh / 2, z + sz2 * d / 2);
+      for (const f of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) I3.push(nv + f[0], nv + f[1], nv + f[2], nv + f[0], nv + f[2], nv + f[3]);
+      nv += 8;
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); lg.setIndex(I3); lg.computeBoundingSphere();
+    ledMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffe0b0, toneMapped: false, side: THREE.DoubleSide }));
+    ledMesh.visible = false; group.add(ledMesh);
+  }
   let lastNight = -1;
   const setNight = (n) => {
     if (Math.abs(n - lastNight) < 0.01) return; lastNight = n;
+    if (atlas.uNight) atlas.uNight.value = Math.max(0, (n - 0.15) / 0.85);
+    if (ledMesh) { ledMesh.visible = n > 0.3; ledMesh.material.color.setRGB(1, 0.88, 0.69).multiplyScalar(0.6 + n * 1.4); }
     head.emissiveIntensity = 0.6 + n * 3.5;
     poolMat.opacity = Math.max(0, n - 0.2) * 0.9; poolMeshes.forEach((m) => { m.userData.night = n > 0.25; });
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));

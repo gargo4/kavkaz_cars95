@@ -97,9 +97,16 @@ class TrafficLights {
 // ---------------- Пешеходы ----------------
 // Ходят по тротуарам вдоль дорог; на углу — идут дальше через улицу по переходу, сворачивают или разворачиваются.
 // На светофоре ждут своего зелёного, без светофора — пока машины не проедут. От машины игрока отскакивают.
-const PED_SHIRT = [0x2d3e55, 0x6b2020, 0xe6e6e0, 0x2f4f2f, 0x111111, 0x7a6a4f, 0x3b5f8a, 0x8a3b6b, 0xc9a227, 0x4a4a4a];
-const PED_PANTS = [0x1b1d22, 0x2c3440, 0x3b3226, 0x111111, 0x4d4d52];
-const PED_SKIN = [0xd8b090, 0xc69a74, 0xb5835d, 0xe2c0a0];
+// одежда: мужчины — рубашки/куртки/спортивки, брюки, тёмные волосы, иногда кепка или тюбетейка;
+// женщины — длинная юбка/платье и платок; дети — поменьше. Кожа и цвета — разные.
+const PED_SHIRT = [0x2d3e55, 0x6b2020, 0xe6e6e0, 0x2f4f2f, 0x141414, 0x7a6a4f, 0x3b5f8a, 0x8a3b6b, 0xc9a227, 0x4a4a4a, 0x1f2b44, 0x5e4632, 0xd9d4c5, 0x8b1e2e, 0x2a6b6b];
+const PED_JACKET = [0x161616, 0x23272e, 0x3a3027, 0x2b3a2a, 0x4a3b2c, 0x1d2638];
+const PED_PANTS = [0x1b1d22, 0x2c3440, 0x3b3226, 0x111111, 0x4d4d52, 0x2a3a55];
+const PED_DRESS = [0x1a1a1f, 0x23304a, 0x4a2a3a, 0x3b3f2a, 0x5a3b2a, 0x2c2c38, 0x6b4f6b, 0x30455a];
+const PED_SCARF = [0x111111, 0xf2efe8, 0xd8c8a8, 0x6d7f9a, 0xa07a8c, 0x3a4a3a, 0xc9b28a, 0x2b2b3d, 0x8a5a4a];
+const PED_SKIN = [0xe6c3a2, 0xd8b090, 0xc69a74, 0xb5835d, 0xe2c0a0, 0xa8754f];
+const PED_HAIR = [0x161210, 0x241a14, 0x3a2a1c, 0x101010, 0x5a4a3a];
+const PED_HAT = [0x111111, 0x2a2a2a, 0x3a3a46, 0xe8e4da, 0x1e3a2e];
 
 class Pedestrians {
   constructor(scene) {
@@ -109,10 +116,18 @@ class Pedestrians {
     const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
     const leg = new THREE.BoxGeometry(0.15, 0.82, 0.17); leg.translate(0, -0.41, 0);
     const armG = new THREE.BoxGeometry(0.11, 0.66, 0.12); armG.translate(0, -0.33, 0);
+    const hair = new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const hat = new THREE.CylinderGeometry(0.135, 0.14, 0.1, 10); hat.translate(0, 0.08, 0);
+    const scarf = new THREE.SphereGeometry(0.16, 12, 9); scarf.scale(1, 1.08, 1.02); scarf.translate(0, -0.01, -0.035);
+    const skirt = new THREE.CylinderGeometry(0.2, 0.32, 0.92, 12); skirt.translate(0, -0.46, 0);
     this.parts = {
       body: mk(new THREE.BoxGeometry(0.44, 0.62, 0.25)), head: mk(new THREE.SphereGeometry(0.13, 10, 8)),
       legL: mk(leg), legR: mk(leg), armL: mk(armG), armR: mk(armG),
+      hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt),
     };
+    // цвета у инстансов — сразу, до первой отрисовки (иначе шейдер соберётся без них и все будут белыми)
+    const white = new THREE.Color(1, 1, 1);
+    Object.values(this.parts).forEach((m) => { for (let i = 0; i < N; i++) m.setColorAt(i, white); m.instanceColor.needsUpdate = true; });
     this.group = new THREE.Group(); Object.values(this.parts).forEach((m) => this.group.add(m)); scene.add(this.group);
     this._tmp = new THREE.Vector3(); this._yAxis = new THREE.Vector3(0, 1, 0); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._e = new THREE.Euler();
   }
@@ -129,8 +144,12 @@ class Pedestrians {
       const [x, z] = this._pt(li, s, t), d = Math.hypot(x - px, z - pz);
       if (d < 35 || d > 150) continue;
       const pick = (a) => new THREE.Color(a[Math.floor(Math.random() * a.length)]);
-      this.peds.push({ li, s, t, dir: Math.random() < 0.5 ? 1 : -1, x, z, h: 0, v: 1.1 + Math.random() * 0.5, mode: 'walk', wait: 0, ph: Math.random() * 6,
-        shirt: pick(PED_SHIRT), pants: pick(PED_PANTS), skin: pick(PED_SKIN), scale: 0.92 + Math.random() * 0.16, dx: 0, dz: 0, done: -1 });
+      const r = Math.random(), woman = r < 0.38, kid = Math.random() < 0.14;
+      const top = !woman && Math.random() < 0.35 ? pick(PED_JACKET) : pick(PED_SHIRT);
+      this.peds.push({ li, s, t, dir: Math.random() < 0.5 ? 1 : -1, x, z, h: 0, v: (kid ? 1.25 : 1.05) + Math.random() * 0.5, mode: 'walk', wait: 0, ph: Math.random() * 6,
+        woman, shirt: top, pants: pick(PED_PANTS), skin: pick(PED_SKIN), hair: pick(PED_HAIR),
+        dress: pick(PED_DRESS), scarf: pick(PED_SCARF), hat: !woman && Math.random() < 0.3 ? pick(PED_HAT) : null, wide: woman ? 0.9 : 1 + Math.random() * 0.15,
+        scale: kid ? 0.6 + Math.random() * 0.12 : (woman ? 0.9 : 0.95) + Math.random() * 0.12, dx: 0, dz: 0 });
       return;
     }
   }
@@ -212,21 +231,26 @@ class Pedestrians {
   // машины трафика считают пешеходов на проезжей части препятствием
   inRoad() { return this.peds.filter((p) => p.mode === 'cross'); }
   _draw(n) {
-    const P = this.parts, M = this._m, q = this._q, q2 = this._q2, v = this._v, s = this._s, e = this._e;
+    const P = this.parts, M = this._m, q = this._q, q2 = this._q2, v = this._v, s = this._s, e = this._e, Z = new THREE.Vector3(0, 0, 0);
     for (const k in P) P[k].count = n;
     for (let i = 0; i < n; i++) {
       const p = this.peds[i], sc = p.scale, sw = Math.min(1, p.spd / 1.2) * Math.sin(p.ph) * 0.55, hop = p.jump > 0 ? Math.sin((0.35 - p.jump) / 0.35 * Math.PI) * 0.25 : 0;
       q.setFromAxisAngle(this._yAxis, p.h);
       const base = hop + Math.abs(Math.cos(p.ph)) * 0.03 * Math.min(1, p.spd);
-      s.set(sc, sc, sc);
-      const put = (mesh, lx, ly, lz, swing, col) => {
+      const put = (mesh, lx, ly, lz, swing, col, show = true, sx = 1) => {
         v.set(lx * sc, ly * sc + base, lz * sc).applyQuaternion(q).add(this._tmp.set(p.x, 0, p.z));
         e.set(swing, 0, 0); q2.setFromEuler(e).premultiply(q);
+        if (show) s.set(sc * sx, sc, sc); else s.copy(Z);
         M.compose(v, q2, s); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col);
       };
-      put(P.legL, 0.11, 0.84, 0, sw, p.pants); put(P.legR, -0.11, 0.84, 0, -sw, p.pants);
-      put(P.body, 0, 1.15, 0, 0, p.shirt); put(P.head, 0, 1.6, 0, 0, p.skin);
-      put(P.armL, 0.29, 1.43, 0, -sw * 0.8, p.shirt); put(P.armR, -0.29, 1.43, 0, sw * 0.8, p.shirt);
+      const w = p.woman;
+      put(P.legL, 0.11, 0.84, 0, sw, p.pants, !w); put(P.legR, -0.11, 0.84, 0, -sw, p.pants, !w);
+      put(P.skirt, 0, 0.94, 0, 0, p.dress, w);
+      put(P.body, 0, 1.15, 0, 0, w ? p.dress : p.shirt, true, p.wide); put(P.head, 0, 1.6, 0, 0, p.skin);
+      put(P.armL, 0.29 * p.wide, 1.43, 0, -sw * 0.8, w ? p.dress : p.shirt); put(P.armR, -0.29 * p.wide, 1.43, 0, sw * 0.8, w ? p.dress : p.shirt);
+      put(P.hair, 0, 1.61, -0.005, 0, p.hair, !w && !p.hat);
+      put(P.hat, 0, 1.63, 0, 0, p.hat || p.hair, !w && !!p.hat);
+      put(P.scarf, 0, 1.6, 0, 0, p.scarf, w);
     }
     for (const k in P) { P[k].instanceMatrix.needsUpdate = true; if (P[k].instanceColor) P[k].instanceColor.needsUpdate = true; }
   }

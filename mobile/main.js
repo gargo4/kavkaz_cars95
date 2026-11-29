@@ -1608,6 +1608,7 @@
     { // ночь: фонари, фары, свет фар на дороге
       const n = sky.night;
       if (curMap && curMap.setNight) curMap.setNight(n);
+      traffic.setNight(n);
       const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
       headSpot.intensity = n * 3.2;
       headSpot.position.set(veh.x + sh * 2.2, 0.9, veh.z + ch * 2.2); headSpot.target.position.set(veh.x + sh * 22, 0, veh.z + ch * 22);

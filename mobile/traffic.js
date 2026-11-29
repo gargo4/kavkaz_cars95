@@ -102,15 +102,51 @@ class Traffic {
         this.templates.forEach((t) => this._prep(t.obj));
         const dps = res[list.length], siren = res[list.length + 1];
         if (dps) {
-          this._prep(dps);
           dps.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(0xf6f6f4); } });
-          dpsLivery(dps, siren); this.dpsTpl = dps;
+          dpsLivery(dps, siren); this._prep(dps); this.dpsTpl = dps;   // ливрея — до фар (иначе луч фар попал бы в габариты)
         }
       });
     return this.loading;
   }
   _prep(obj) {
     obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
+    this._addLamps(obj);
+  }
+  // фары и фонари: светящиеся пятна на машине + пятно света на асфальте впереди (ночью). Копии машин делят геометрию.
+  _lampMats() {
+    if (this.lampMat) return;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(cv);
+    const base = { map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
+    this.lampMat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, base));
+    this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, base));
+    this.lampMat.visible = this.beamMat.visible = false;
+  }
+  _addLamps(obj) {
+    this._lampMats();
+    obj.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(obj), W = b.max.x - b.min.x, H = b.max.y - b.min.y;
+    const P = [], C = [], UV = [];
+    const quad = (x, y, z, w, h, dir, col) => {   // смотрит вдоль ±z
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+      for (const [a, bb] of c) { P.push(x + a * w / 2 * dir, y + bb * h / 2, z); C.push(...col); UV.push((a + 1) / 2, (bb + 1) / 2); }
+    };
+    const yF = b.min.y + H * 0.42, yR = b.min.y + H * 0.5, xs = W / 2 - 0.32;
+    for (const sx of [-1, 1]) {
+      quad(sx * xs, yF, b.max.z + 0.04, 0.7, 0.45, 1, [1, 0.95, 0.82]);       // фары
+      quad(sx * xs, yR, b.min.z - 0.04, 0.5, 0.32, -1, [1, 0.12, 0.06]);    // задние фонари
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    const lamps = new THREE.Mesh(lg, this.lampMat); lamps.castShadow = false; lamps.renderOrder = 2; obj.add(lamps);
+    const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
+    const beam = new THREE.Mesh(bg, this.beamMat); beam.castShadow = false; obj.add(beam);
+  }
+  // ночь: включить фары у всего трафика
+  setNight(n) {
+    if (!this.lampMat) return;
+    const on = n > 0.25; this.lampMat.visible = this.beamMat.visible = on;
+    this.lampMat.opacity = Math.min(1, n * 1.3); this.beamMat.opacity = 0.5 * n;
   }
   // ---------------- геометрия полос ----------------
   _pt(li, dir, lane, t) {

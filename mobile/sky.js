@@ -13,9 +13,9 @@ const SKY_PRESETS = {
     top: '#2d3f73', hor: '#f0915a', bot: '#7b5a52', fog: '#c98d6e', sunEl: 6, sunAz: 250, sunCol: '#ff9a52', sunI: 1.1,
     hemiSky: '#ffb488', hemiGnd: '#3a2a2a', hemiI: 0.5, exp: 0.95, cloud: '#ffb08a', cloudShade: '#6c4a5e', cloudA: 0.9, stars: 0.15, disc: '#ffb070', night: 0.45, env: 0.6,
   },
-  night: {
+  night: {   // ночью город не в кромешной тьме: небесная подсветка ярче
     top: '#050a1a', hor: '#1b2540', bot: '#0c0f16', fog: '#141b2c', sunEl: 40, sunAz: 120, sunCol: '#9fb4ff', sunI: 0.25,
-    hemiSky: '#3a4a7a', hemiGnd: '#0a0a10', hemiI: 0.35, exp: 0.9, cloud: '#3a4258', cloudShade: '#141824', cloudA: 0.7, stars: 1, disc: '#e8eeff', night: 1, env: 0.18,
+    hemiSky: '#56679a', hemiGnd: '#1a1712', hemiI: 0.55, exp: 1.0, cloud: '#3a4258', cloudShade: '#141824', cloudA: 0.7, stars: 1, disc: '#e8eeff', night: 1, env: 0.18,
   },
 };
 
