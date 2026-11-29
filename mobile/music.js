@@ -7,6 +7,8 @@ const IS_ARTIFACT = false;   // в копии на claude.ai — true (там ч
 const LOBBY_MUSIC = (PAID_BUILD && !MUSIC_LICENSED) ? null : 'assets/music/lobby.mp4';
 // трек кортежа по умолчанию (Макка Межиева — без лицензии: только в бесплатной сборке, «для своих»)
 const CORTEGE_DEFAULT = (PAID_BUILD && !MUSIC_LICENSED) ? null : 'assets/music/cortege.mp3';
+// гудки кортежа — запись «множество сигналов» (Bruni AFX, bruniafx.ru), там же: только бесплатная сборка
+const CORTEGE_HORNS = (PAID_BUILD && !MUSIC_LICENSED) ? null : 'assets/music/cortege_horns.mp3';
 
 class Music {
   constructor(url) { this.url = url; this.vol = 0.5; this.on = false; this.el = null; this.g = null; this.want = 0; }
