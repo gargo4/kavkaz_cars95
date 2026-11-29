@@ -3,7 +3,10 @@
 // (у обычного <audio> на iOS громкость из кода не меняется). В заезде плавно уходит, в гараже возвращается.
 // Трек сторонний (без лицензии на продажу) — в платной сборке (--paid) не подключается.
 const MUSIC_LICENSED = false;
+const IS_ARTIFACT = false;   // в копии на claude.ai — true (там чужую музыку не выкладываем)
 const LOBBY_MUSIC = (PAID_BUILD && !MUSIC_LICENSED) ? null : 'assets/music/lobby.mp4';
+// трек кортежа по умолчанию (Макка Межиева — без лицензии: только в бесплатной сборке, «для своих»)
+const CORTEGE_DEFAULT = (PAID_BUILD && !MUSIC_LICENSED) ? null : 'assets/music/cortege.mp3';
 
 class Music {
   constructor(url) { this.url = url; this.vol = 0.5; this.on = false; this.el = null; this.g = null; this.want = 0; }

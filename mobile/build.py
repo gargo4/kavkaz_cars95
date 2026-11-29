@@ -67,7 +67,7 @@ print(f"play.html: {len(local)/1e6:.1f} МБ " + ("(модели внутри)" 
 # artifact.html — для артефакта (модели лежат в ассетах артефакта)
 import json
 amap = json.loads((root / "mobile" / "artifact_assets.json").read_text(encoding="utf-8"))
-art = out
+art = out.replace('const IS_ARTIFACT = false;', 'const IS_ARTIFACT = true;', 1)
 for k, v in amap.items():
     assert k in art, k
     art = art.replace(k, v)

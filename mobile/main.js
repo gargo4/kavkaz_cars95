@@ -884,7 +884,7 @@
   let cortegeBlob = null;
   const idb = (fn) => new Promise((res) => { try { const rq = indexedDB.open('kavkaz_cars', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('files'); rq.onsuccess = () => fn(rq.result.transaction('files', 'readwrite').objectStore('files'), res); rq.onerror = () => res(null); } catch (_) { res(null); } });
   idb((st, res) => { const g = st.get('cortege'); g.onsuccess = () => { cortegeBlob = g.result || null; res(); refreshCortegeUi(); }; g.onerror = () => res(); });
-  function refreshCortegeUi() { const el = $('cortegeName'); if (el) el.textContent = cortegeBlob ? '🎵 ' + (cortegeBlob.name || 'свой трек') : 'не выбран — в кортеже играет «Кавказ FM»'; }   // сирена погони ДПС (громкость по расстоянию)
+  function refreshCortegeUi() { const el = $('cortegeName'); if (el) el.textContent = cortegeBlob ? '🎵 ' + (cortegeBlob.name || 'свой трек') : (CORTEGE_DEFAULT && !IS_ARTIFACT ? 'по умолчанию — Макка Межиева' : 'не выбран — в кортеже играет «Кавказ FM»'); }   // сирена погони ДПС (громкость по расстоянию)
   const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
   let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
   if (hornType !== 'std' && hornType !== 'train') hornType = 'std';   // остались только обычный и паровоз
@@ -1849,9 +1849,10 @@
       // трек кортежа
       if (wedOn && !wedMusic) {
         if (cortegeBlob) { try { wedMusic = new Audio(URL.createObjectURL(cortegeBlob)); wedMusic.loop = true; wedMusic.play().catch(() => {}); radio.set('off'); } catch (_) { wedMusic = null; } }
-        else { wedMusic = { synth: true, pause() {} }; radio.set('kavkaz'); }   // своего трека нет — «Кавказ FM»
+        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { try { wedMusic = new Audio(CORTEGE_DEFAULT); wedMusic.loop = true; wedMusic.play().catch(() => {}); radio.set('off'); } catch (_) { wedMusic = null; } }   // трек по умолчанию
+        else { wedMusic = { synth: true, pause() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
       }
-      if (wedMusic) { if (!wedOn) { wedMusic.pause(); if (wedMusic.src) URL.revokeObjectURL(wedMusic.src); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else if (!wedMusic.synth) wedMusic.volume = Math.min(1, 0.6 * radioVol * vol); }
+      if (wedMusic) { if (!wedOn) { wedMusic.pause(); if (wedMusic.src && wedMusic.src.startsWith('blob:')) URL.revokeObjectURL(wedMusic.src); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else if (!wedMusic.synth) wedMusic.volume = Math.min(1, 0.6 * radioVol * vol); }
     }
     {   // дождь и магнитола
       sky.rainT = rainOn ? 1 : 0;
