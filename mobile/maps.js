@@ -1175,12 +1175,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     tallS.addTo(group, mainMat, cull, Infinity);    // высотки видно далеко
     glassS.addTo(group, atlas.material({ roughness: 0.15, metalness: 0.5, envMapIntensity: 1.4 }), cull, Infinity);
     farS.addTo(group, mainMat, null, 0, false);
-    // хребет на горизонте (как на фото — гора за городом)
-    const hillM = new THREE.MeshStandardMaterial({ color: 0x6f7f68, roughness: 1, flatShading: true, fog: false });
-    for (let i = 0; i < 7; i++) {
-      const g = new THREE.ConeGeometry(220 + rnd() * 160, 70 + rnd() * 60, 7); const m = new THREE.Mesh(g, hillM);
-      m.position.set(cxM - 300 + i * 110 + rnd() * 40, 25, czM + 470 + rnd() * 60); m.scale.z = 0.5; group.add(m);
-    }
+    // гора и хребет — только на дальней панораме (раньше 3D-гора стояла внутри большой карты)
   }
 
   // ---------------- фонари и деревья вдоль улиц ----------------
