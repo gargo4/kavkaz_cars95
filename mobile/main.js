@@ -427,7 +427,7 @@
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
       caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
-    if (e === 'honk') { if (w < 120) playHornSeq(audio, Math.random() < 0.5 ? 'double' : 'cucaracha', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
+    if (e === 'honk') { if (w < 120) playHornSeq(audio, 'double', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
   };
@@ -880,6 +880,7 @@
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;   // сирена погони ДПС (громкость по расстоянию)
   const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
   let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
+  if (hornType !== 'std' && hornType !== 'train') hornType = 'std';   // остались только обычный и паровоз
   HORN_SEQ.double = [[418, 0.16], [0, 0.07], [418, 0.2]]; HORN_SEQ.train = [[185, 0.45], [0, 0.08], [185, 1.1]];
   const radio = new Radio(audio); let radioSt = 'off', radioVol = 0.6;
   try { radioSt = localStorage.getItem('radio') || 'off'; radioVol = parseFloat(localStorage.getItem('radioVol') || '0.6'); } catch (_) { /* ок */ }
@@ -1408,7 +1409,7 @@
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
       if (wed) { hazard = true; }
-      traffic._load().then(() => {
+      traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
         if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
         const route = traffic.leaderRoute(veh.x, veh.z, wed ? 3 : 4);

@@ -4221,7 +4221,7 @@ class Radio {
 
 // ---------------- Мелодичные клаксоны ----------------
 // своя мелодия на «дудке»; «Кукарача» — народная (общественное достояние)
-const HORN_TYPES = [['std', 'Обычный'], ['double', 'Двойной'], ['cucaracha', 'Кукарача'], ['kavkaz', 'Кавказский'], ['train', 'Паровоз']];
+const HORN_TYPES = [['std', 'Обычный'], ['train', 'Паровоз']];
 const HORN_SEQ = {
   cucaracha: [[392, 0.12], [392, 0.12], [392, 0.12], [523.3, 0.36], [659.3, 0.3], [0, 0.08], [392, 0.12], [392, 0.12], [392, 0.12], [523.3, 0.36], [659.3, 0.45]],
   kavkaz: [[587.3, 0.14], [622.3, 0.14], [740, 0.14], [784, 0.3], [740, 0.14], [622.3, 0.14], [587.3, 0.4]],
@@ -4521,6 +4521,18 @@ class Traffic {
       });
     return this.loading;
   }
+  // качественные модели для свадебной колонны (грузятся только для кортежа)
+  loadHQ() {
+    if (this.hqLoading) return this.hqLoading;
+    const ids = ['changan', 'gelik', 's63', 'camry'].filter((id) => !(this.paid && id === 'camry'));
+    const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };
+    this.hqLoading = Promise.all(ids.map((id) => this.loadGlb(URL_HQ[id]))).then((res) => {
+      this.hq = ids.map((id, i) => ({ m: { id }, obj: res[i] })).filter((t) => t.obj);
+      this.hq.forEach((t) => this._prep(t.obj));
+    });
+    return this.hqLoading;
+  }
+  _tpl(id) { return (this.hq && this.hq.find((t) => t.m.id === id)) || (this.templates && this.templates.find((t) => t.m.id === id)) || this.templates[0]; }
   _prep(obj) {
     obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     this._addLamps(obj);
@@ -4535,6 +4547,8 @@ class Traffic {
     this.lampMat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, base));
     this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, base));
     this.lampMat.visible = this.beamMat.visible = false;
+    this.hazMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffa21a }, base));      // аварийка (видна и днём)
+    this.strbMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xdfefff }, base));     // стробоскопы
   }
   _addLamps(obj) {
     this._lampMats();
@@ -4552,6 +4566,16 @@ class Traffic {
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
     const lamps = new THREE.Mesh(lg, this.lampMat); lamps.userData.fx = true; lamps.castShadow = false; lamps.renderOrder = 2; obj.add(lamps);
+    // аварийка: 4 угла; стробы: 2 точки в решётке — по умолчанию скрыты, машина включает сама
+    const mkQ = (list, mat, name) => {
+      const P2 = [], U2 = [];
+      for (const [x, y, z, w, h, dir] of list) { for (const [aa, bb] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { P2.push(x + aa * w / 2 * dir, y + bb * h / 2, z); U2.push((aa + 1) / 2, (bb + 1) / 2); } }
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2));
+      const m2 = new THREE.Mesh(g2, mat); m2.name = name; m2.visible = false; m2.userData.fx = true; m2.renderOrder = 3; obj.add(m2);
+    };
+    const xc = W / 2 - 0.1;
+    mkQ([[xc, yF, b.max.z + 0.05, 0.5, 0.4, 1], [-xc, yF, b.max.z + 0.05, 0.5, 0.4, 1], [xc, yR, b.min.z - 0.05, 0.5, 0.4, -1], [-xc, yR, b.min.z - 0.05, 0.5, 0.4, -1]], this.hazMat, 'haz');
+    mkQ([[0.38, yF - 0.06, b.max.z + 0.06, 0.55, 0.45, 1], [-0.38, yF - 0.06, b.max.z + 0.06, 0.55, 0.45, 1]], this.strbMat, 'strb');
     const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
     const beam = new THREE.Mesh(bg, this.beamMat); beam.userData.fx = true; beam.castShadow = false; obj.add(beam);
   }
@@ -4718,6 +4742,11 @@ class Traffic {
       if (seg.length < 2 || seg[0] !== s0) { k--; if (++this._rtFail > 40) break; continue; }   // недостижимо (другой берег железки) — другая цель
       if (pts.length) seg.shift(); pts = pts.concat(seg); [cx, cz] = tgt;
     }
+    // без «шпилек» (туда-обратно к одному перекрёстку) — иначе колонна разворачивается посреди дороги
+    for (let again = true; again;) {
+      again = false;
+      for (let i = 1; i + 1 < pts.length; i++) if (Math.hypot(pts[i - 1][0] - pts[i + 1][0], pts[i - 1][1] - pts[i + 1][1]) < 1) { pts.splice(i, 2); again = true; break; }
+    }
     const laneOff = (A, B) => {
       for (const L of this.lanes) {
         const on = L.ns ? Math.abs(A[0] - L.c) < 0.6 && Math.abs(B[0] - L.c) < 0.6 : Math.abs(A[1] - L.c) < 0.6 && Math.abs(B[1] - L.c) < 0.6;
@@ -4725,24 +4754,43 @@ class Traffic {
       }
       return 2.3;
     };
-    const out = [];
+    // отрезки: направление, «вправо», смещение полосы
+    const seg = [];
     for (let i = 0; i + 1 < pts.length; i++) {
       const A = pts[i], B = pts[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 1) continue;
-      const dx = (B[0] - A[0]) / L, dz = (B[1] - A[1]) / L, rx = -dz, rz = dx, off = laneOff(A, B), cut = Math.min(9, L * 0.3);
-      for (let t = cut; t <= L - cut + 0.01; t += Math.max(6, (L - 2 * cut) / 6)) out.push([A[0] + dx * t + rx * off, A[1] + dz * t + rz * off]);
+      const dx = (B[0] - A[0]) / L, dz = (B[1] - A[1]) / L; seg.push({ A, B, L, dx, dz, rx: -dz, rz: dx, o: laneOff(A, B) });
+    }
+    if (!seg.length) return [];
+    // повороты на перекрёстках — дугой по своим полосам (кривая Безье через точку пересечения полос), а не по газону
+    const turns = [];
+    for (let i = 1; i < seg.length; i++) {
+      const s1 = seg[i - 1], s2 = seg[i], N = s1.B, dot = s1.dx * s2.dx + s1.dz * s2.dz;
+      if (dot > 0.95) { turns.push({ E: [N[0] + s1.rx * s1.o, N[1] + s1.rz * s1.o], X: [N[0] + s2.rx * s2.o, N[1] + s2.rz * s2.o], arc: [] }); continue; }
+      const cut = Math.min(9, s1.L * 0.45, s2.L * 0.45);
+      const E = [N[0] - s1.dx * cut + s1.rx * s1.o, N[1] - s1.dz * cut + s1.rz * s1.o], X = [N[0] + s2.dx * cut + s2.rx * s2.o, N[1] + s2.dz * cut + s2.rz * s2.o];
+      const Q = [N[0] + s1.rx * s1.o + s2.rx * s2.o, N[1] + s1.rz * s1.o + s2.rz * s2.o];
+      turns.push({ E, X, arc: this._bez(E, Q, X, 8) });
+    }
+    const out = [];
+    const fill = (P0, P1) => { const L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), n = Math.max(1, Math.round(L / 7)); for (let k = 1; k <= n; k++) out.push([P0[0] + (P1[0] - P0[0]) * k / n, P0[1] + (P1[1] - P0[1]) * k / n]); };
+    let cur = [seg[0].A[0] + seg[0].rx * seg[0].o, seg[0].A[1] + seg[0].rz * seg[0].o]; out.push(cur);
+    for (let i = 0; i < seg.length; i++) {
+      const t = turns[i];
+      if (t) { fill(cur, t.E); out.push(...t.arc); cur = t.arc.length ? t.X : t.E; }
+      else { const S = seg[i]; fill(cur, [S.B[0] + S.rx * S.o, S.B[1] + S.rz * S.o]); }
     }
     return out;
   }
   // поставить лидера: id модели трафика, цвет, украшение
   spawnLeader(route, modelId, color, wedding) {
-    const tp = this.templates && (this.templates.find((t) => t.m.id === modelId) || this.templates[0]); if (!tp || route.length < 3) return null;
+    const tp = this.templates && this._tpl(modelId); if (!tp || route.length < 3) return null;
     const obj = tp.obj.clone(true);
     obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(color); } });
     if (wedding) decorateWedding(obj);
     const [x, z] = route[0], h = Math.atan2(route[1][0] - x, route[1][1] - z);
     const c = { obj, lead: true, keep: true, li: -1, t: 0, dir: 1, lane: 0, x, z, h, v: 0, vmax: wedding ? 9 : 12, mode: 'lead', wps: route.slice(1), wait: 0, done: new Set(), total: route.length };
     obj.position.set(x, 0, z); obj.rotation.y = h; this.scene.add(obj); this.cars.push(c);
-    c.trail = [[x, z]]; c.convoy = [c];
+    c.trail = [[x, z]]; c.convoy = [c]; c.wed = !!wedding;
     if (wedding) this._weddingConvoy(c, route);
     // марка над лидером, чтобы не потерять
     const mk = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshBasicMaterial({ color: wedding ? 0xff7ab8 : 0x1fe08a, toneMapped: false }));
@@ -4762,7 +4810,7 @@ class Traffic {
     // след лидера сразу «продлён» назад, чтобы машины колонны знали, куда ехать
     lead.trail = back.slice().reverse(); lead.trailLen = [];
     for (let k = 1; k <= n; k++) {
-      const id = ids[Math.floor(Math.random() * ids.length)] || 'changan', tp = this.templates.find((t) => t.m.id === id) || this.templates[0];
+      const id = ids[Math.floor(Math.random() * ids.length)] || 'changan', tp = this._tpl(id);
       const obj = tp.obj.clone(true), col = cols[Math.floor(Math.random() * cols.length)];
       obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
       const [x, z] = back[k];
@@ -4772,6 +4820,18 @@ class Traffic {
     lead.tail = lead.convoy[lead.convoy.length - 1];
     const pal = [[0xff9ac8, 0xffffff, 0xffd1e6], [0xffffff, 0xd4a63a, 0xffffff], [0xff4f8b, 0xffffff, 0xff9ac8], [0x8fd3ff, 0xffffff, 0xffd1e6]];
     lead.convoy.forEach((c, i) => this.balloons.attach(c, i === 0 ? 4 : 2 + Math.floor(Math.random() * 3), pal[Math.floor(Math.random() * pal.length)]));
+  }
+  // на каком расстоянии (по следу) позади лидера ближайшая к (x, z) точка следа
+  _trailDist(lead, x, z) {
+    const T = lead.trail; let acc = 0, px = lead.x, pz = lead.z, best = 1e9, bd = 0;
+    for (let i = T.length - 1; i >= 0; i--) {
+      const [qx, qz] = T[i], sx = qx - px, sz = qz - pz, sl = Math.hypot(sx, sz) || 1e-6;
+      let u = ((x - px) * sx + (z - pz) * sz) / (sl * sl); u = Math.max(0, Math.min(1, u));
+      const d = Math.hypot(px + sx * u - x, pz + sz * u - z);
+      if (d < best) { best = d; bd = acc + sl * u; }
+      acc += sl; px = qx; pz = qz; if (acc > 200 && best < 3) break;
+    }
+    return bd;
   }
   // точка на следе лидера в D метрах позади него
   _trailPoint(lead, D) {
@@ -4841,6 +4901,14 @@ class Traffic {
         const dW = c.tail ? Math.hypot(px - c.tail.x, pz - c.tail.z) : dP;   // ждём игрока по последней машине колонны
         vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
         if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 1.5);   // колонна отстала — ждём своих
+        // аварийка у всей колонны; стробы и «виляние» — то у одной, то у другой машины
+        if (c.convoy && c.wed) {
+          for (const f of c.convoy) {
+            f.hazard = true;
+            if (!(f.strobeT > 0) && Math.random() < dt / 14) f.strobeT = 3 + Math.random() * 4;
+            if (f !== c && !(f.weaveT > 0) && !f.latT && Math.random() < dt / 16) f.weaveT = 2.5 + Math.random() * 3;
+          }
+        }
         // свадьба «играет»: машины колонны по очереди обгоняют друг друга
         if (c.convoy && c.convoy.length > 2) {
           c.ovT = (c.ovT == null ? 5 : c.ovT) - dt;
@@ -4858,15 +4926,27 @@ class Traffic {
       } else if (c.mode === 'follow') {
         // машина колонны: держит место на следе лидера (по 11 м), руль — на точку чуть впереди своего места
         const L = c.follow, D = c.slot * 11;
-        [tx, tz] = this._trailPoint(L, Math.max(2, D - 6));
+        // руль — на точку следа впереди БЛИЖАЙШЕЙ к машине точки (а не своего места): так не срезает углы, даже если отстала
+        const Dc = this._trailDist(L, c.x, c.z);
+        [tx, tz] = this._trailPoint(L, Math.max(1, Dc - (3.5 + c.v * 0.25)));
         const [sx, sz] = this._trailPoint(L, D), err = (sx - c.x) * fx + (sz - c.z) * fz; c.lag = Math.hypot(sx - c.x, sz - c.z);
         // обгон: смещаемся влево от следа, пока не займём новое место
-        c.lat = (c.lat || 0) + ((c.latT || 0) - (c.lat || 0)) * Math.min(1, dt * 1.6);
+        if (c.weaveT > 0) c.weaveT -= dt;
+        const wv = c.weaveT > 0 && !c.latT ? Math.sin(this.t * 3.2 + c.slot) * 1.3 * Math.min(1, c.weaveT) : 0;   // виляет по полосе
+        c.lat = (c.lat || 0) + ((c.latT || 0) + wv - (c.lat || 0)) * Math.min(1, dt * 2.2);
         if (c.latT && c.lag < 4 && this.t > (c.ovT0 || 0) + 2) c.latT = 0;
-        if (Math.abs(c.lat) > 0.05) { const ddx = tx - sx, ddz = tz - sz, dl = Math.hypot(ddx, ddz) || 1; tx += (ddz / dl) * c.lat; tz += (-ddx / dl) * c.lat; }
+        {   // на повороте следа — без обгонов и виляний (иначе срежет угол на тротуар)
+          const [ax, az] = this._trailPoint(L, D + 8), [bx, bz] = this._trailPoint(L, Math.max(0, D - 14));
+          const h1 = Math.atan2(sx - ax, sz - az), h2 = Math.atan2(bx - sx, bz - sz); let dh = h2 - h1; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          if (Math.abs(dh) > 0.25) c.lat *= Math.max(0, 1 - dt * 3);
+        }
+        if (Math.abs(c.lat) > 0.05) {   // влево от направления следа в этом месте
+          const [p0x, p0z] = this._trailPoint(L, Dc + 3), [p1x, p1z] = this._trailPoint(L, Math.max(0, Dc - 3));
+          const ddx = p1x - p0x, ddz = p1z - p0z, dl = Math.hypot(ddx, ddz) || 1; tx += (ddz / dl) * c.lat; tz += (-ddx / dl) * c.lat;
+        }
         vwant = Math.max(0, Math.min(c.vmax + (c.latT ? 5 : 0), L.v + err * 0.9));
+        kmax = 1 / 4;
         if (L.v > 3 && Math.random() < dt * 0.04 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
-        kmax = 1 / 4.5;
       } else if (c.mode === 'cool') {
         vwant = 0; tx = c.x + fx * 5; tz = c.z + fz * 5; c.coolT -= dt;
         if (c.coolT <= 0 && !this._snap(c)) c.coolT = 1;
@@ -4890,7 +4970,7 @@ class Traffic {
           if (c.mode === 'lane') {
             const left = c.dir > 0 ? r.b - c.t : c.t - r.a;
             const nearX = r.cross.some((cr) => Math.abs(cr.t - c.t) < 20);
-            if (left < 14 || (!c.dps && !nearX && left > 40 && Math.random() < dt * 0.006)) this._planUturn(c);
+            if (left < 14 || (!c.dps && !nearX && left > 40 && Math.random() < dt * 0.002)) this._planUturn(c);
           }
         }
         if (c.mode === 'lane') { const look = 5 + c.v * 0.45; [tx, tz] = this._pt(c.li, c.dir, c.lane, c.t + c.dir * look); }
@@ -4959,7 +5039,7 @@ class Traffic {
     if (!c.anim) {
       c.anim = { wheels: [], acc: 0, lat: 0, vPrev: c.v, ph: Math.random() * 6 };
       o.rotation.order = 'YXZ';
-      o.traverse((n) => { if (/^wheel_\d/.test(n.name)) { n.rotation.order = 'YXZ'; c.anim.wheels.push(n); } });
+      o.traverse((n) => { if (/^wheel_\d/.test(n.name)) { n.rotation.order = 'YXZ'; c.anim.wheels.push(n); } else if (n.name === 'haz') c.anim.haz = n; else if (n.name === 'strb') c.anim.strb = n; });
     }
     const A = c.anim, a = (c.v - A.vPrev) / Math.max(dt, 1e-3); A.vPrev = c.v;
     A.acc += (Math.max(-8, Math.min(5, a)) - A.acc) * Math.min(1, dt * 4);
@@ -4970,6 +5050,8 @@ class Traffic {
     o.position.set(c.x, bob, c.z); o.rotation.set(pitch, c.h, roll);
     const steer = Math.max(-0.5, Math.min(0.5, Math.atan(k * 2.7)));
     for (const w of A.wheels) { w.rotation.x += (c.v / 0.34) * dt; if (w.position.z > 0) w.rotation.y = steer; }
+    if (A.haz) A.haz.visible = !!c.hazard && Math.floor(this.t * 2.9 + (A.ph % 1)) % 2 === 0;
+    if (A.strb) { if (c.strobeT > 0) c.strobeT -= dt; const ph = Math.floor(this.t * 16) % 6; A.strb.visible = c.strobeT > 0 && (ph === 0 || ph === 2); }
   }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
   collide(veh, cfg) {
@@ -5466,7 +5548,7 @@ class Music {
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
       caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
-    if (e === 'honk') { if (w < 120) playHornSeq(audio, Math.random() < 0.5 ? 'double' : 'cucaracha', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
+    if (e === 'honk') { if (w < 120) playHornSeq(audio, 'double', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
   };
@@ -5919,6 +6001,7 @@ class Music {
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;   // сирена погони ДПС (громкость по расстоянию)
   const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
   let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
+  if (hornType !== 'std' && hornType !== 'train') hornType = 'std';   // остались только обычный и паровоз
   HORN_SEQ.double = [[418, 0.16], [0, 0.07], [418, 0.2]]; HORN_SEQ.train = [[185, 0.45], [0, 0.08], [185, 1.1]];
   const radio = new Radio(audio); let radioSt = 'off', radioVol = 0.6;
   try { radioSt = localStorage.getItem('radio') || 'off'; radioVol = parseFloat(localStorage.getItem('radioVol') || '0.6'); } catch (_) { /* ок */ }
@@ -6447,7 +6530,7 @@ class Music {
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
       if (wed) { hazard = true; }
-      traffic._load().then(() => {
+      traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
         if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
         const route = traffic.leaderRoute(veh.x, veh.z, wed ? 3 : 4);
