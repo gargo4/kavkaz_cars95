@@ -28,6 +28,18 @@ function facadeTex(wall, glass, opts = {}) {
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
   return t;
 }
+// бордовые пилоны и ригели, белые лоджии с окнами (длинные пятиэтажки центра)
+function frameTex() {
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#7a2e28'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#f2efe8'; g.fillRect(6, 38, 52, 18);
+  const gr = g.createLinearGradient(0, 8, 0, 38); gr.addColorStop(0, '#c9a678'); gr.addColorStop(1, '#5a4a3a');
+  g.fillStyle = gr; g.fillRect(6, 8, 52, 30);
+  g.fillStyle = 'rgba(255,255,255,.55)'; for (const xx of [19, 32, 45]) g.fillRect(xx, 8, 2, 30);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return t;
+}
 // фасад с окнами и белым поясом на каждом этаже (средне-этажки с фото)
 function bandTex(wall, band) {
   const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
@@ -189,18 +201,19 @@ function buildMosque(x, z, circles, boxes) {
   const mg = new THREE.Group(); mg.position.set(x, 0, z);
   const arch = (() => {   // текстура стены с арочным окном
     const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
-    g.fillStyle = '#f3f1eb'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#d9c58f'; g.beginPath(); g.moveTo(30, 118); g.lineTo(30, 52); g.arc(64, 52, 34, Math.PI, 0); g.lineTo(98, 118); g.closePath(); g.fill();
-    const gr = g.createLinearGradient(0, 20, 0, 118); gr.addColorStop(0, '#5b8db3'); gr.addColorStop(1, '#2c4f6e');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(36, 114); g.lineTo(36, 54); g.arc(64, 54, 28, Math.PI, 0); g.lineTo(92, 114); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 3; g.beginPath(); g.moveTo(64, 26); g.lineTo(64, 114); g.moveTo(36, 76); g.lineTo(92, 76); g.stroke();
-    g.fillStyle = '#e2ddd0'; g.fillRect(0, 0, S, 6);
+    // кремовая стена; высокая арка с красно-оранжевой обводкой, внутри — решётка маленьких окон, внизу — прямоугольное окно
+    g.fillStyle = '#eee2c8'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = '#c8553a'; g.lineWidth = 5; g.beginPath(); g.moveTo(22, 128); g.lineTo(22, 46); g.arc(64, 46, 42, Math.PI, 0); g.lineTo(106, 128); g.stroke();
+    g.fillStyle = '#e6d6b6'; g.beginPath(); g.moveTo(26, 128); g.lineTo(26, 48); g.arc(64, 48, 38, Math.PI, 0); g.lineTo(102, 128); g.closePath(); g.fill();
+    g.fillStyle = '#41505c';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { if (r === 0 && c !== 1) continue; g.fillRect(44 + c * 14, 22 + r * 14, 8, 10); }
+    g.fillStyle = '#6b2a22'; g.fillRect(48, 90, 32, 30); g.fillStyle = '#2f3a44'; g.fillRect(51, 93, 26, 24);
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
   })();
   const wallM = (rx, ry) => { const t = arch.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }); };
-  const white = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.6 });
-  const trim = new THREE.MeshStandardMaterial({ color: 0xd8c79a, roughness: 0.5 });
-  const domeM = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.22, metalness: 0.45, envMapIntensity: 1.5 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xeee2c8, roughness: 0.6 });                 // кремовый камень
+  const trim = new THREE.MeshStandardMaterial({ color: 0xc8553a, roughness: 0.5 });                  // красно-оранжевые пояса
+  const domeM = new THREE.MeshStandardMaterial({ color: 0x7f8a91, roughness: 0.45, metalness: 0.35, envMapIntensity: 1.2 });   // серые свинцовые купола
   const gold = new THREE.MeshStandardMaterial({ color: 0xe2bf5e, roughness: 0.25, metalness: 0.95, envMapIntensity: 1.5 });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x35607f, roughness: 0.1, metalness: 0.4 });
   const add = (geo, mat, px, py, pz, ry) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); if (ry) m.rotation.y = ry; m.castShadow = m.receiveShadow = true; mg.add(m); return m; };
@@ -249,23 +262,30 @@ function buildMosque(x, z, circles, boxes) {
     add(new THREE.BoxGeometry(4.6, 0.6, 44), white, sd * (W / 2 + 2.2), 7.9, 0);
     add(new THREE.BoxGeometry(0.5, 0.9, 44), trim, sd * (W / 2 + 4.4), 8.2, 0);
   }
-  // минареты: цоколь, ствол с поясами, два балкона с ограждением, верхний фонарь, конус, полумесяц
+  // минареты — очень высокие и тонкие (как у мечети на фото): ствол, три балкона с красными поясами, серый «карандаш» сверху
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => {
-    const mx = a * 19.5, mz = b * 25.5;
-    add(new THREE.CylinderGeometry(2.2, 2.4, 6, 8), white, mx, 3, mz);
-    add(new THREE.CylinderGeometry(1.25, 1.55, 36, 16), white, mx, 24, mz);
-    for (const ry of [12, 18, 34]) add(new THREE.CylinderGeometry(1.5, 1.5, 0.35, 16), trim, mx, ry, mz);
-    for (const by of [26, 37]) {
-      add(new THREE.CylinderGeometry(2.3, 1.4, 1.4, 16), white, mx, by, mz);
-      add(new THREE.CylinderGeometry(2.35, 2.35, 0.9, 16, 1, true), trim, mx, by + 1.1, mz);
+    const mx = a * 19.5, mz = b * 25.5, HM = 56;
+    add(new THREE.CylinderGeometry(2.0, 2.2, 8, 8), white, mx, 4, mz);
+    add(new THREE.CylinderGeometry(0.95, 1.25, HM - 8, 16), white, mx, 8 + (HM - 8) / 2, mz);
+    for (const by of [30, 42, 52]) {
+      add(new THREE.CylinderGeometry(1.9, 1.1, 1.3, 16), white, mx, by, mz);
+      add(new THREE.CylinderGeometry(1.95, 1.95, 0.8, 16, 1, true), white, mx, by + 1.0, mz);
+      add(new THREE.CylinderGeometry(1.12, 1.12, 0.35, 16), trim, mx, by - 1.2, mz);
     }
-    add(new THREE.CylinderGeometry(1.0, 1.1, 3.2, 12), white, mx, 39.6, mz);
-    for (let i = 0; i < 6; i++) { const ang = (i / 6) * Math.PI * 2; add(new THREE.BoxGeometry(0.4, 1.6, 0.1), glassM, mx + Math.sin(ang) * 1.04, 39.8, mz + Math.cos(ang) * 1.04, ang); }
-    add(new THREE.ConeGeometry(1.15, 6, 16), domeM, mx, 44.2, mz);
-    add(new THREE.SphereGeometry(0.35, 10, 8), gold, mx, 47.4, mz);
-    crescent(mx, 48.9, mz, 0.9);
-    circles.push([x + mx, z + mz, 2.4]);
+    add(new THREE.CylinderGeometry(0.85, 0.95, 3, 12), white, mx, HM + 0.5, mz);
+    add(new THREE.ConeGeometry(0.95, 8, 16), domeM, mx, HM + 6, mz);
+    add(new THREE.SphereGeometry(0.28, 10, 8), gold, mx, HM + 10.2, mz);
+    crescent(mx, HM + 11.6, mz, 0.8);
+    circles.push([x + mx, z + mz, 2.2]);
   });
+  // каскад: полукупола у главного купола и башенки-пинакли по углам
+  for (const [dx, dzz, ry] of [[0, -14.5, 0], [0, 6.5, Math.PI], [-10.5, -4, Math.PI / 2], [10.5, -4, -Math.PI / 2]]) {
+    const hd = add(new THREE.SphereGeometry(5.2, 20, 10, 0, Math.PI, 0, Math.PI / 2), domeM, dx, H + 0.6, dzz, ry); void hd;
+  }
+  for (const [a2, b2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    add(new THREE.CylinderGeometry(0.7, 0.8, 3.5, 10), white, a2 * 13.2, H + 1.8, b2 * 20.8);
+    add(new THREE.ConeGeometry(0.85, 2.4, 10), domeM, a2 * 13.2, H + 4.7, b2 * 20.8);
+  }
   boxes.push([x - W / 2 - 4.5, z - L / 2 - 0.8, x + W / 2 + 4.5, z + L / 2 + 6.5]);
   return mg;
 }
@@ -486,8 +506,12 @@ function buildGudermes(asphaltMap, lowSpec) {
     stone: facadeTex('#c4b59a', '#323c46', { balcony: 'rgba(120,100,80,.35)' }),
     brickL: facadeTex('#c28a68', '#38404a'),
     peach: facadeTex('#f0cfa0', '#3a4450'),
+    brickR: facadeTex('#b84a30', '#38404a'),                                // ярко-красный кирпич частных домов
+    redShop: facadeTex('#c9302c', '#2c4a63', { balcony: 'rgba(255,255,255,.25)' }),
+    maroonFrame: frameTex(),                                                 // бордовый каркас, белые лоджии (пятиэтажки на фото)
   };
-  const HOUSE_ST = ['house', 'house2', 'brick', 'pink', 'mint', 'cream', 'stone', 'brickL', 'peach', 'yellow', 'white'];
+  // как на улицах с фото: много ярко-красного кирпича и кремовой штукатурки
+  const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white'];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const crowns = [], domes = [], hroofs = [], groofs = [], dishes = [], flowers = [], archs = [], pergolas = [], rotundas = [];
   const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map(() => new BoxBatch());
@@ -589,7 +613,8 @@ function buildGudermes(asphaltMap, lowSpec) {
     }
   }
   // невысокое здание с вальмовой крышей (школы, магазины, администрации, частные дома)
-  const ROOFC = [0xb8433a, 0xc0503f, 0x3d5f9e, 0x3f7f5a, 0x8a3a35, 0x5a6f8c, 0x7a4a3a, 0x9aa0a6, 0x2f6b55, 0xa0522d, 0x4a5d7a, 0x6e2f2a];
+  // крыши: зелёный и серый металл — чаще всего, дальше красная/бордовая/коричневая/синяя
+  const ROOFC = [0x2f7a4a, 0x2f7a4a, 0x3a8a55, 0x2f6b55, 0x9aa0a6, 0x8e959b, 0xb8433a, 0xc0503f, 0x3d5f9e, 0x8a3a35, 0x5a6f8c, 0x7a4a3a, 0xa0522d, 0x6e2f2a];
   // частный дом: разные формы — с пристройкой буквой Г, верандой с колоннами, балконом, гаражом, трубой;
   // разные стены (кирпич, штукатурка разных цветов, камень) и крыши (вальмовая/двускатная/плоская, металл/черепица)
   // fw — куда смотрит фасад (по w: +1 / -1)
@@ -634,18 +659,23 @@ function buildGudermes(asphaltMap, lowSpec) {
     } else hroofs.push({ x: cx, z: cz, y: h, w: sx + 0.9, d: sz + 0.9, p: pitch, c: rc });
     boxes.push([cx - sx / 2, cz - sz / 2, cx + sx / 2, cz + sz / 2]);
     // вывески и козырьки у магазинов
-    if ((style === 'shop' || style === 'brick' || style === 'yellow' || style === 'white') && floors <= 3) {
-      const long = sx >= sz;
+    if ((style === 'shop' || style === 'brick' || style === 'yellow' || style === 'white' || style === 'redShop' || style === 'brickL') && floors <= 3) {
+      // торговые ряды как на улице 40 лет Победы: крупные цветные вывески по фасаду, несколько на одном здании, козырёк над входами
+      const long = sx >= sz, Lf = long ? sx : sz;
       for (const sd of [-1, 1]) {
-        if (rnd() < 0.35) continue;
-        const k = Math.floor(rnd() * signs.length), L = (long ? sx : sz) * (0.4 + rnd() * 0.4);
-        if (long) { signs[k].add(cx, 3.6, cz + sd * (sz / 2 + 0.12), L, 0.9, 0.2, [4, 4]); tech.add(cx, 2.9, cz + sd * (sz / 2 + 0.9), L, 0.12, 1.8, [4, 4]); }
-        else { signs[k].add(cx + sd * (sx / 2 + 0.12), 3.6, cz, 0.2, 0.9, L, [4, 4]); tech.add(cx + sd * (sx / 2 + 0.9), 2.9, cz, 1.8, 0.12, L, [4, 4]); }
+        if (rnd() < 0.25) continue;
+        const n = 1 + Math.floor(rnd() * 3), seg = Lf / n;
+        for (let i = 0; i < n; i++) {
+          const k = Math.floor(rnd() * signs.length), L = seg * (0.7 + rnd() * 0.25), off = -Lf / 2 + seg * (i + 0.5), hh = 1.0 + rnd() * 1.4, yy = 3.4 + hh / 2;
+          if (long) signs[k].add(cx + off, yy, cz + sd * (sz / 2 + 0.12), L, hh, 0.2, [4, 4]);
+          else signs[k].add(cx + sd * (sx / 2 + 0.12), yy, cz + off, 0.2, hh, L, [4, 4]);
+        }
+        if (long) tech.add(cx, 3.0, cz + sd * (sz / 2 + 0.9), Lf * 0.9, 0.12, 1.8, [4, 4]); else tech.add(cx + sd * (sx / 2 + 0.9), 3.0, cz, 1.8, 0.12, Lf * 0.9, [4, 4]);
       }
     }
   }
   // забор вдоль линии (в плане), ворота — разрывы
-  const FENCEC = ['brick', 'beige', 'grey', 'terra'];
+  const FENCEC = ['brickR', 'brickR', 'cream', 'beige', 'brick', 'grey'];
   function fence(u0, w0, u1, w1) {
     const [x0, z0] = P(u0, w0), [x1, z1] = P(u1, w1);
     const st = FENCEC[Math.floor(rnd() * FENCEC.length)];
@@ -693,7 +723,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   }
   // плотная застройка по краям квартала: магазины, конторы, дома 1–3 эт. фасадом к улице (где свободно)
   function fillEdges(u0, u1, w0, w1, opts = {}) {
-    const sts = opts.st || ['shop', 'brick', 'cream', 'peach', 'stone', 'white', 'pink', 'brickL', 'house2'];
+    const sts = opts.st || ['shop', 'redShop', 'brickL', 'brickR', 'cream', 'shop', 'brick', 'white', 'peach'];
     const edges = [[w1, -1, true], [w0, 1, true], [u0, 1, false], [u1, -1, false]];
     for (const [e, s, alongU] of edges) {
       const lo = alongU ? u0 : w0, hi = alongU ? u1 : w1;
@@ -762,7 +792,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   // --- юг, западнее проспекта: пятиэтажки с синими крышами и девятиэтажка ---
   addUW(yard, -170 + I, -IA, -170 + I, -97 - I);
   low(-40, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2); low(-75, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2);
-  building(-125, -120, 44, 13, 9, 'panel');
+  building(-125, -120, 44, 13, 9, 'maroonFrame');
   low(-125, -150, 30, 12, 2, 'shop', 0x8a3a35);
   addUW(yard, -170 + I, -IA, WC0, -170 - I);
   low(-45, -200, 13, 30, 5, 'creamBand', 0x2f6b4f, 0.18); low(-100, -195, 40, 13, 5, 'peachBand', 0x7a3e32, 0.18);
@@ -794,7 +824,8 @@ function buildGudermes(asphaltMap, lowSpec) {
 
   // --- восток, C…B: торговые 2–3 эт., жёлтое здание, пятиэтажка у проспекта ---
   addUW(yard, IA, 240 - I, -97 + I, -I);
-  low(30, -50, 13, 56, 5, 'creamBand', 0x2f6b4f, 0.2);       // светлая пятиэтажка с зелёной крышей
+  low(30, -50, 13, 56, 5, 'maroonFrame', 0x2f6b4f, 0.16);    // длинная пятиэтажка: бордовый каркас, белые лоджии, зелёная крыша
+  for (let i = 0; i < 26; i++) dishes.push([-30 + (rnd() < 0.5 ? -6.9 : 6.9) * 0, 1.2 + (1 + Math.floor(rnd() * 4)) * 3.1, -50 + (rnd() - 0.5) * 50].map((v, j) => (j === 0 ? -(30 + (rnd() < 0.5 ? -6.8 : 6.8)) : v)));
   low(75, -40, 7, 34, 2, 'yellow', 0xd9c46a, 0.15);
   [[60, -78, 22, 12], [95, -75, 16, 14], [125, -20, 14, 12], [150, -25, 18, 14], [180, -20, 16, 12], [205, -30, 18, 20], [130, -70, 26, 14], [170, -72, 20, 14], [205, -72, 18, 12], [100, -30, 12, 14]]
     .forEach(([u, w, a, b]) => low(u, w, a, b, 2 + (rnd() < 0.5 ? 1 : 0), ['brick', 'house', 'shop', 'house2'][Math.floor(rnd() * 4)]));
@@ -1066,6 +1097,34 @@ function buildGudermes(asphaltMap, lowSpec) {
     for (let w = a + 4; w < b - 2; w += 9) { const [x] = P(s * (AVH + SW - 1.2), 0); trees.push([x, w, (w / 9 | 0) % 3 === 0 ? 1 : 0]); }
     for (let w = a + 8; w < b - 2; w += 18) { const [x] = P(s * (AVH + SW + 2.5), 0); if (freeAt(x, w, 1)) trees.push([x, w, 2]); }
   }));
+  // столбы с проводами вдоль улиц (на противоположной от фонарей стороне), как на снимках улиц
+  const poles = [], wires = [];
+  roads.forEach((r) => {
+    if (r.id === 'AV' || r.hw) return;
+    const lo = r.ns ? Math.max(r.a, W0) : Math.max(r.a, U0), hi = r.ns ? Math.min(r.b, W1) : Math.min(r.b, U1);
+    freeSegs(r, lo, hi, r.c - r.h - r.walk, r.c - r.h, 6).forEach(([a, b]) => {
+      let prev = null;
+      for (let t = a + 4; t < b - 2; t += 32) {
+        const [x, z] = r.ns ? P(r.c - r.h - 0.5, t) : P(t, r.c - r.h - 0.5);
+        poles.push({ x, z, ns: r.ns }); circles.push([x, z, 0.25]);
+        if (prev) for (const [dy, o] of [[8.6, -0.5], [8.6, 0.5], [7.9, 0]]) {
+          const ox = r.ns ? o : 0, oz = r.ns ? 0 : o;
+          wires.push(prev.x + ox, dy, prev.z + oz, (prev.x + x) / 2 + ox, dy - 0.6, (prev.z + z) / 2 + oz, (prev.x + x) / 2 + ox, dy - 0.6, (prev.z + z) / 2 + oz, x + ox, dy, z + oz);
+        }
+        prev = { x, z };
+      }
+    });
+  });
+  {
+    const pG = new THREE.CylinderGeometry(0.1, 0.16, 9, 6); pG.translate(0, 4.5, 0);
+    const xG = new THREE.BoxGeometry(1.4, 0.1, 0.1); xG.translate(0, 8.6, 0);
+    const Qp = new THREE.Quaternion(), Vp = new THREE.Vector3(), UPp = new THREE.Vector3(0, 1, 0), Sp = new THREE.Vector3(1, 1, 1);
+    const it = poles.map((q) => ({ x: q.x, z: q.z, m: new THREE.Matrix4().compose(Vp.set(q.x, 0, q.z), Qp.setFromAxisAngle(UPp, q.ns ? 0 : Math.PI / 2), Sp) }));
+    const pm = new THREE.MeshStandardMaterial({ color: 0x8b8f92, roughness: 0.8 });
+    instancedChunks(group, pG, pm, it, true); instancedChunks(group, xG, pm, it, false);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+    const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2a2a2a })); wl.frustumCulled = false; group.add(wl);
+  }
   roads.forEach((r) => {
     if (r.id === 'AV') return;
     const lo = r.ns ? Math.max(r.a, W0) : Math.max(r.a, U0), hi = r.ns ? Math.min(r.b, W1) : Math.min(r.b, U1);
