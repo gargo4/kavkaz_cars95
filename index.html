@@ -4455,12 +4455,16 @@ class Balloons {
   }
   // привязать к машине: n шаров, точки крепления — у зеркал и на багажнике
   attach(car, n, colors) {
-    car.obj.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(car.obj), W = b.max.x - b.min.x, L = b.max.z - b.min.z, H = b.max.y - b.min.y;
+    // габариты в системе машины: временно ставим её в начало координат
+    const o = car.obj, sp0 = o.position.clone(), sr0 = o.rotation.clone();
+    o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true);
+    const b = new THREE.Box3(); o.traverse((m) => { if (m.isMesh && !m.userData.fx) b.expandByObject(m); });
+    const W = b.max.x - b.min.x, L = b.max.z - b.min.z, H = b.max.y - b.min.y;
+    o.position.copy(sp0); o.rotation.copy(sr0); o.updateMatrixWorld(true);
     const spots = [[W / 2 - 0.05, b.min.y + H * 0.66, b.min.z + L * 0.66], [-(W / 2 - 0.05), b.min.y + H * 0.66, b.min.z + L * 0.66], [W / 2 - 0.2, b.min.y + H * 0.6, b.min.z + 0.25], [-(W / 2 - 0.2), b.min.y + H * 0.6, b.min.z + 0.25]];
     for (let i = 0; i < n && this.list.length < this.N; i++) {
-      const sp = spots[i % spots.length], loc = new THREE.Vector3(sp[0], sp[1], sp[2]).applyMatrix4(new THREE.Matrix4().copy(car.obj.matrixWorld).invert());
-      const w = new THREE.Vector3(sp[0], sp[1], sp[2]), len = 1.1 + Math.random() * 0.7;
+      const sp = spots[i % spots.length], loc = new THREE.Vector3(sp[0], sp[1], sp[2]);
+      const w = loc.clone().applyMatrix4(o.matrixWorld), len = 1.1 + Math.random() * 0.7;
       const p = w.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, len, (Math.random() - 0.5) * 0.4));
       const k = this.list.length; this.mesh.setColorAt(k, new THREE.Color(colors[i % colors.length]));
       this.list.push({ car, loc, p, pp: p.clone(), len, ph: Math.random() * 6 });
@@ -4547,9 +4551,9 @@ class Traffic {
       quad(sx * xs, yR, b.min.z - 0.04, 0.5, 0.32, -1, [1, 0.12, 0.06]);    // задние фонари
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
-    const lamps = new THREE.Mesh(lg, this.lampMat); lamps.castShadow = false; lamps.renderOrder = 2; obj.add(lamps);
+    const lamps = new THREE.Mesh(lg, this.lampMat); lamps.userData.fx = true; lamps.castShadow = false; lamps.renderOrder = 2; obj.add(lamps);
     const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
-    const beam = new THREE.Mesh(bg, this.beamMat); beam.castShadow = false; obj.add(beam);
+    const beam = new THREE.Mesh(bg, this.beamMat); beam.userData.fx = true; beam.castShadow = false; obj.add(beam);
   }
   // ночь: включить фары у всего трафика
   setNight(n) {
@@ -4837,6 +4841,16 @@ class Traffic {
         const dW = c.tail ? Math.hypot(px - c.tail.x, pz - c.tail.z) : dP;   // ждём игрока по последней машине колонны
         vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
         if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 1.5);   // колонна отстала — ждём своих
+        // свадьба «играет»: машины колонны по очереди обгоняют друг друга
+        if (c.convoy && c.convoy.length > 2) {
+          c.ovT = (c.ovT == null ? 5 : c.ovT) - dt;
+          if (c.ovT <= 0 && c.v > 5 && !c.convoy.some((f) => f.latT)) {
+            const fs = c.convoy.filter((f) => f.slot >= 2), f = fs[Math.floor(Math.random() * fs.length)];
+            const ah = f && c.convoy.find((g) => g.slot === f.slot - 1);
+            if (f && ah) { f.slot--; ah.slot++; f.latT = 3.2; f.ovT0 = this.t; c.tail = c.convoy.reduce((m, g) => (g.slot > (m.slot || 0) ? g : m), c.convoy[0]); }
+            c.ovT = 6 + Math.random() * 8;
+          }
+        }
         const lt = c.trail[c.trail.length - 1]; if (Math.hypot(lt[0] - c.x, lt[1] - c.z) > 0.8) { c.trail.push([c.x, c.z]); if (c.trail.length > 600) c.trail.shift(); }
         if (c.wps.length === 1 && Math.hypot(tx - c.x, tz - c.z) < 6) { c.finished = true; vwant = 0; }
         kmax = 1 / 5;
@@ -4846,7 +4860,11 @@ class Traffic {
         const L = c.follow, D = c.slot * 11;
         [tx, tz] = this._trailPoint(L, Math.max(2, D - 6));
         const [sx, sz] = this._trailPoint(L, D), err = (sx - c.x) * fx + (sz - c.z) * fz; c.lag = Math.hypot(sx - c.x, sz - c.z);
-        vwant = Math.max(0, Math.min(c.vmax, L.v + err * 0.9));
+        // обгон: смещаемся влево от следа, пока не займём новое место
+        c.lat = (c.lat || 0) + ((c.latT || 0) - (c.lat || 0)) * Math.min(1, dt * 1.6);
+        if (c.latT && c.lag < 4 && this.t > (c.ovT0 || 0) + 2) c.latT = 0;
+        if (Math.abs(c.lat) > 0.05) { const ddx = tx - sx, ddz = tz - sz, dl = Math.hypot(ddx, ddz) || 1; tx += (ddz / dl) * c.lat; tz += (-ddx / dl) * c.lat; }
+        vwant = Math.max(0, Math.min(c.vmax + (c.latT ? 5 : 0), L.v + err * 0.9));
         if (L.v > 3 && Math.random() < dt * 0.04 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
         kmax = 1 / 4.5;
       } else if (c.mode === 'cool') {
@@ -4920,7 +4938,7 @@ class Traffic {
         const pr = { x: c.x, z: c.z, heading: c.h, u: c.v, v: 0, r: 0 };
         if (collideMap(pr, this.map, { width: 1.8, length: 4.6 }) > 0) { c.x = pr.x; c.z = pr.z; c.v = Math.max(0, pr.u * 0.9); }
       }
-      c.obj.position.set(c.x, 0, c.z); c.obj.rotation.y = c.h;
+      this._animate(c, dt, k);
       if (c.lights) dpsFlash(c.lights, c.mode === 'chase' || c.mode === 'cool', this.t);
     }
   }
@@ -4935,6 +4953,24 @@ class Traffic {
     const d = this.cars.find((c) => c.dps && c.mode !== 'cool' && Math.hypot(c.x - veh.x, c.z - veh.z) < 90);
     if (d && !this.playerDps) this.violation('red', 1, veh); else if (this.onEvent) this.onEvent('red');
   }
+  // «живая» машина: крутятся колёса, передние поворачивают, кузов клюёт при разгоне/торможении и кренится в повороте
+  _animate(c, dt, k) {
+    const o = c.obj;
+    if (!c.anim) {
+      c.anim = { wheels: [], acc: 0, lat: 0, vPrev: c.v, ph: Math.random() * 6 };
+      o.rotation.order = 'YXZ';
+      o.traverse((n) => { if (/^wheel_\d/.test(n.name)) { n.rotation.order = 'YXZ'; c.anim.wheels.push(n); } });
+    }
+    const A = c.anim, a = (c.v - A.vPrev) / Math.max(dt, 1e-3); A.vPrev = c.v;
+    A.acc += (Math.max(-8, Math.min(5, a)) - A.acc) * Math.min(1, dt * 4);
+    A.lat += (c.v * c.v * k - A.lat) * Math.min(1, dt * 5);
+    A.ph += dt * c.v * 0.9;
+    const pitch = Math.max(-0.035, Math.min(0.05, -A.acc * 0.0065)), roll = Math.max(-0.06, Math.min(0.06, A.lat * 0.011));
+    const bob = Math.sin(A.ph) * 0.006 * Math.min(1, c.v / 8);
+    o.position.set(c.x, bob, c.z); o.rotation.set(pitch, c.h, roll);
+    const steer = Math.max(-0.5, Math.min(0.5, Math.atan(k * 2.7)));
+    for (const w of A.wheels) { w.rotation.x += (c.v / 0.34) * dt; if (w.position.z > 0) w.rotation.y = steer; }
+  }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
   collide(veh, cfg) {
     let hit = 0;
@@ -4944,11 +4980,13 @@ class Traffic {
       for (const off of [1.3, -1.3]) {
         const cx = c.x + fx * off, cz = c.z + fz * off, dx = veh.x - cx, dz = veh.z - cz, d = Math.hypot(dx, dz), rr = r0 + 1.0;
         if (d < rr && d > 1e-4) {
-          const nx = dx / d, nz = dz / d, p = rr - d; veh.x += nx * p; veh.z += nz * p;
+          const nx = dx / d, nz = dz / d, p = rr - d; veh.x += nx * p * 0.6; veh.z += nz * p * 0.6;
+          c.x -= nx * p * 0.4; c.z -= nz * p * 0.4;   // машину трафика тоже отталкивает
           const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
           let vx = veh.u * sh + veh.v * ch, vz = veh.u * ch - veh.v * sh; const vn = vx * nx + vz * nz;
           if (vn < 0) { vx -= nx * vn * 1.3; vz -= nz * vn * 1.3; veh.u = vx * sh + vz * ch; veh.v = vx * ch - vz * sh; hit = Math.max(hit, -vn); }
           if (c.mode === 'chase') c.v *= 0.5; else c.v = 0;
+          if (vn < -3) { c.h += (Math.random() - 0.5) * Math.min(0.45, -vn * 0.035); if (c.anim) c.anim.lat += (Math.random() - 0.5) * -vn * 2; }   // сильный удар — машину разворачивает и качает
           if (c.dps && -vn > 2) this.violation('ram', 2, veh);   // врезался в ДПС — +2 звезды
         }
       }
