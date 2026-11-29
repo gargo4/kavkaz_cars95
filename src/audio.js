@@ -39,6 +39,7 @@ export class Gearbox {
   constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; this.manual = false; this.blockT = 0; this.req = 0; this.grind = 0; }
   // механика: запрос переключения (+1 / -1); газ в момент переключения → скрежет и передача «не сразу»
   request(dir) { this.req = dir; }
+  requestTo(g) { if (g >= 1 && g <= 6 && g !== this.gear) this.req = g - this.gear; }
   tops(vmax) { return GEAR_TOPS.map((k) => k * vmax); }
   update(dt, vWheel, vmax, throttle, eng) {
     const tops = GEAR_TOPS.map((k) => k * vmax);

@@ -1082,6 +1082,40 @@
     document.querySelectorAll('.transModes [data-trans]').forEach((b) => b.classList.toggle('sel', b.dataset.trans === t));
   }
   let lastVW = 0;
+  // кулиса: позиции передач в SVG (как на H-схеме: 1-3-5 сверху, 2-4-6 снизу)
+  const GPOS = { 1: [30, 30], 2: [30, 110], 3: [60, 30], 4: [60, 110], 5: [90, 30], 6: [90, 110] };
+  let shownGear = 0;
+  function drawShifter(g, drag) {
+    const [x, y] = drag || GPOS[g];
+    $('shKnob').setAttribute('transform', `translate(${x} ${y})`);
+    $('shLever').setAttribute('x2', x); $('shLever').setAttribute('y2', y);
+    $('shNum').textContent = drag ? '' : g;
+    document.querySelectorAll('#shifter .gpos').forEach((e) => e.classList.toggle('sel', +e.dataset.g === g));
+  }
+  {
+    // рычаг можно тащить пальцем/мышью по кулисе или просто ткнуть в номер передачи
+    const svg = () => $('shifter').querySelector('svg');
+    let drag = null;
+    const toSvg = (e) => { const r = svg().getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 120, ((e.clientY - r.top) / r.height) * 140]; };
+    const nearest = ([x, y]) => { let best = 1, bd = 1e9; for (const g in GPOS) { const d = Math.hypot(GPOS[g][0] - x, GPOS[g][1] - y); if (d < bd) { bd = d; best = +g; } } return best; };
+    $('shifter').addEventListener('pointerdown', (e) => {
+      if (document.body.classList.contains('editctl')) return;
+      e.preventDefault(); e.stopPropagation(); drag = e.pointerId; $('shifter').setPointerCapture(e.pointerId);
+      const p = toSvg(e); drawShifter(audio.box.gear, [Math.min(95, Math.max(25, p[0])), Math.min(115, Math.max(25, p[1]))]);
+    });
+    $('shifter').addEventListener('pointermove', (e) => {
+      if (drag !== e.pointerId) return;
+      let [x, y] = toSvg(e); x = Math.min(95, Math.max(25, x)); y = Math.min(115, Math.max(25, y));
+      // по кулисе: вне нейтрали рычаг ходит только вдоль паза
+      if (Math.abs(y - 70) > 8) x = [30, 60, 90].reduce((a, c) => (Math.abs(c - x) < Math.abs(a - x) ? c : a), 30);
+      drawShifter(audio.box.gear, [x, y]);
+    });
+    const end = (e) => {
+      if (drag !== e.pointerId) return; drag = null;
+      const g = nearest(toSvg(e)); audio.box.requestTo(g); audio.click(); shownGear = 0;
+    };
+    $('shifter').addEventListener('pointerup', end); $('shifter').addEventListener('pointercancel', end);
+  }
   const GEAR_MUL = [1.7, 1.35, 1.12, 1, 1, 1];
   // мощность от оборотов (0..1 от красной зоны): внизу слабо, к верху — максимум
   const powerAt = (n) => clamp(0.3 + 1.25 * n - 0.6 * n * n, 0.3, 1);
@@ -1094,7 +1128,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['quick', 'Боковые кнопки']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -1369,11 +1403,11 @@
     }
 
     if (manual) {
-      if (take('ArrowUp') || take('KeyX') || take('act:gearUp')) audio.box.request(1);
-      if (take('ArrowDown') || take('KeyZ') || take('act:gearDown')) audio.box.request(-1);
+      if (take('ArrowUp') || take('KeyX')) audio.box.request(1);
+      if (take('ArrowDown') || take('KeyZ')) audio.box.request(-1);
       const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
       inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
-    } else { take('act:gearUp'); take('act:gearDown'); }
+    }
     acc += dt;
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
@@ -1409,6 +1443,7 @@
       toast(audio.box.grind === 2 ? 'Слишком высокие обороты для пониженной!' : 'Скрежет! Отпускай газ при переключении');
     }
     updateTacho();
+    if (manual && audio.box.gear !== shownGear) { shownGear = audio.box.gear; drawShifter(shownGear); }
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;

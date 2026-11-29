@@ -61,8 +61,12 @@
   @media (max-aspect-ratio: 6/5) { #tacho { width: 96px; height: 96px; bottom: calc(150px + var(--sab)); } }
   #shifter { grid-column: 1; grid-row: 1; display: none; flex-direction: column; gap: 6px; align-self: end; justify-self: center; }
   body.manual #shifter { display: flex; }
-  #shifter .gbtn { width: 56px; height: 44px; border-radius: 12px; font-size: 18px; font-weight: 800; color: #fff; background: rgba(8,20,14,.6); border: 1.5px solid rgba(31,224,138,.6); }
-  #shifter .gbtn:active { background: rgba(31,224,138,.35); }
+  #shifter { width: 104px; height: 121px; touch-action: none; pointer-events: auto; }
+  #shifter svg { width: 100%; height: 100%; display: block; }
+  #shifter .gpos circle { fill: rgba(255,255,255,.12); stroke: rgba(255,255,255,.35); stroke-width: 1; }
+  #shifter .gpos.sel circle { fill: #1fe08a; stroke: #1fe08a; } #shifter .gpos.sel text { fill: #03170d; }
+  #shKnob, #shLever { transition: transform .12s ease-out, x2 .12s ease-out, y2 .12s ease-out; }
+  @media (max-aspect-ratio: 6/5) { #shifter { width: 86px; height: 100px; } }
   #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: grid; grid-template-columns: auto auto; align-items: end; gap: 8px; }
   #b-brake { grid-column: 1; grid-row: 2; } #b-gas { grid-column: 2; grid-row: 2; }
   #b-hb { grid-column: 2; grid-row: 1; justify-self: center; }      /* ручник прямо над газом: можно жать вместе */
@@ -393,7 +397,25 @@
 </div>
 
 <div id="pedals">
-  <div id="shifter"><button class="gbtn" data-act="gearUp" aria-label="Передача вверх">▲</button><button class="gbtn" data-act="gearDown" aria-label="Передача вниз">▼</button></div>
+  <div id="shifter" aria-label="Коробка передач">
+    <svg viewBox="0 0 120 140">
+      <rect x="4" y="4" width="112" height="132" rx="14" fill="rgba(8,20,14,.62)" stroke="rgba(31,224,138,.55)" stroke-width="2"/>
+      <!-- кулиса: три паза и нейтраль -->
+      <path d="M30 30 V110 M60 30 V110 M90 30 V110 M30 70 H90" stroke="#cfd8d3" stroke-width="7" stroke-linecap="round" fill="none" opacity=".9"/>
+      <path d="M30 30 V110 M60 30 V110 M90 30 V110 M30 70 H90" stroke="#26332d" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <g font-size="11" font-weight="800" text-anchor="middle" fill="#fff">
+        <g class="gpos" data-g="1"><circle cx="30" cy="18" r="9"/><text x="30" y="22">1</text></g>
+        <g class="gpos" data-g="3"><circle cx="60" cy="18" r="9"/><text x="60" y="22">3</text></g>
+        <g class="gpos" data-g="5"><circle cx="90" cy="18" r="9"/><text x="90" y="22">5</text></g>
+        <g class="gpos" data-g="2"><circle cx="30" cy="122" r="9"/><text x="30" y="126">2</text></g>
+        <g class="gpos" data-g="4"><circle cx="60" cy="122" r="9"/><text x="60" y="126">4</text></g>
+        <g class="gpos" data-g="6"><circle cx="90" cy="122" r="9"/><text x="90" y="126">6</text></g>
+      </g>
+      <!-- рычаг: шток от центра и набалдашник с номером передачи -->
+      <line id="shLever" x1="60" y1="70" x2="30" y2="30" stroke="#9aa3a0" stroke-width="5" stroke-linecap="round"/>
+      <g id="shKnob" transform="translate(30 30)"><circle r="13" fill="#1b1f1d" stroke="#1fe08a" stroke-width="2.5"/><circle r="9" fill="#2c3230"/><text id="shNum" y="4.5" text-anchor="middle" font-size="13" font-weight="900" fill="#1fe08a">1</text></g>
+    </svg>
+  </div>
   <button id="b-hb" data-act="hb" aria-label="Ручник">(P)</button>
   <button class="pedal" id="b-brake" data-act="brake"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>ТОРМ</span></button>
   <button class="pedal" id="b-gas" data-act="gas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>ГАЗ</span></button>
@@ -1074,6 +1096,7 @@ class Gearbox {
   constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; this.manual = false; this.blockT = 0; this.req = 0; this.grind = 0; }
   // механика: запрос переключения (+1 / -1); газ в момент переключения → скрежет и передача «не сразу»
   request(dir) { this.req = dir; }
+  requestTo(g) { if (g >= 1 && g <= 6 && g !== this.gear) this.req = g - this.gear; }
   tops(vmax) { return GEAR_TOPS.map((k) => k * vmax); }
   update(dt, vWheel, vmax, throttle, eng) {
     const tops = GEAR_TOPS.map((k) => k * vmax);
@@ -4564,6 +4587,40 @@ class Music {
     document.querySelectorAll('.transModes [data-trans]').forEach((b) => b.classList.toggle('sel', b.dataset.trans === t));
   }
   let lastVW = 0;
+  // кулиса: позиции передач в SVG (как на H-схеме: 1-3-5 сверху, 2-4-6 снизу)
+  const GPOS = { 1: [30, 30], 2: [30, 110], 3: [60, 30], 4: [60, 110], 5: [90, 30], 6: [90, 110] };
+  let shownGear = 0;
+  function drawShifter(g, drag) {
+    const [x, y] = drag || GPOS[g];
+    $('shKnob').setAttribute('transform', `translate(${x} ${y})`);
+    $('shLever').setAttribute('x2', x); $('shLever').setAttribute('y2', y);
+    $('shNum').textContent = drag ? '' : g;
+    document.querySelectorAll('#shifter .gpos').forEach((e) => e.classList.toggle('sel', +e.dataset.g === g));
+  }
+  {
+    // рычаг можно тащить пальцем/мышью по кулисе или просто ткнуть в номер передачи
+    const svg = () => $('shifter').querySelector('svg');
+    let drag = null;
+    const toSvg = (e) => { const r = svg().getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 120, ((e.clientY - r.top) / r.height) * 140]; };
+    const nearest = ([x, y]) => { let best = 1, bd = 1e9; for (const g in GPOS) { const d = Math.hypot(GPOS[g][0] - x, GPOS[g][1] - y); if (d < bd) { bd = d; best = +g; } } return best; };
+    $('shifter').addEventListener('pointerdown', (e) => {
+      if (document.body.classList.contains('editctl')) return;
+      e.preventDefault(); e.stopPropagation(); drag = e.pointerId; $('shifter').setPointerCapture(e.pointerId);
+      const p = toSvg(e); drawShifter(audio.box.gear, [Math.min(95, Math.max(25, p[0])), Math.min(115, Math.max(25, p[1]))]);
+    });
+    $('shifter').addEventListener('pointermove', (e) => {
+      if (drag !== e.pointerId) return;
+      let [x, y] = toSvg(e); x = Math.min(95, Math.max(25, x)); y = Math.min(115, Math.max(25, y));
+      // по кулисе: вне нейтрали рычаг ходит только вдоль паза
+      if (Math.abs(y - 70) > 8) x = [30, 60, 90].reduce((a, c) => (Math.abs(c - x) < Math.abs(a - x) ? c : a), 30);
+      drawShifter(audio.box.gear, [x, y]);
+    });
+    const end = (e) => {
+      if (drag !== e.pointerId) return; drag = null;
+      const g = nearest(toSvg(e)); audio.box.requestTo(g); audio.click(); shownGear = 0;
+    };
+    $('shifter').addEventListener('pointerup', end); $('shifter').addEventListener('pointercancel', end);
+  }
   const GEAR_MUL = [1.7, 1.35, 1.12, 1, 1, 1];
   // мощность от оборотов (0..1 от красной зоны): внизу слабо, к верху — максимум
   const powerAt = (n) => clamp(0.3 + 1.25 * n - 0.6 * n * n, 0.3, 1);
@@ -4576,7 +4633,7 @@ class Music {
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['quick', 'Боковые кнопки']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -4851,11 +4908,11 @@ class Music {
     }
 
     if (manual) {
-      if (take('ArrowUp') || take('KeyX') || take('act:gearUp')) audio.box.request(1);
-      if (take('ArrowDown') || take('KeyZ') || take('act:gearDown')) audio.box.request(-1);
+      if (take('ArrowUp') || take('KeyX')) audio.box.request(1);
+      if (take('ArrowDown') || take('KeyZ')) audio.box.request(-1);
       const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
       inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
-    } else { take('act:gearUp'); take('act:gearDown'); }
+    }
     acc += dt;
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
@@ -4891,6 +4948,7 @@ class Music {
       toast(audio.box.grind === 2 ? 'Слишком высокие обороты для пониженной!' : 'Скрежет! Отпускай газ при переключении');
     }
     updateTacho();
+    if (manual && audio.box.gear !== shownGear) { shownGear = audio.box.gear; drawShifter(shownGear); }
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;
