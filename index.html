@@ -2034,49 +2034,136 @@ const MAPS = [['yard', 'Площадка'], ['gudermes', 'Гудермес — �
 
 function mapRand(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
-// фасад: один модуль = одно окно на одном этаже (3.2 × 3.1 м)
-function facadeTex(wall, glass, opts = {}) {
-  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  g.fillStyle = wall; g.fillRect(0, 0, S, S);
-  if (opts.curtain) {                                   // сплошное остекление (бизнес-центр)
-    const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#9ec3e0'); gr.addColorStop(1, glass);
-    g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    g.fillStyle = wall; g.fillRect(0, 0, S, 3); g.fillRect(0, 0, 2, S);
-  } else {
-    const gr = g.createLinearGradient(0, 14, 0, 50); gr.addColorStop(0, '#8fa6bb'); gr.addColorStop(1, glass);
-    g.fillStyle = gr; g.fillRect(14, 12, 36, 38);
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(31, 12, 2, 38);
-    if (opts.balcony) { g.fillStyle = opts.balcony; g.fillRect(8, 44, 48, 12); }
-    g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 60, S, 4);
+// ---------- фасады: клетка 128×128 = 2 окна × 2 этажа (модуль окна 3.2 × 3.1 м) ----------
+// Стена (кирпич / штукатурка / панели / плитка) с шумом, окна с рамой, подоконником и откосами,
+// разные окна в одной клетке (шторы, жалюзи, тёмные, кондиционер), чтобы фасад не был «под копирку».
+// Полоса y 3…18 каждой клетки — гладкая (перемычка): её берут заборы и парапеты (FLAT).
+const FS = 128, FC = 64;
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 2147483646 + 1; }
+function rgbOf(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function shade(c, k) { const [r, g, b] = rgbOf(c); const f = (v) => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+function noise(g, x, y, w, h, amp, rnd) {
+  const img = g.getImageData(x, y, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * amp; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, x, y);
+}
+function wallBase(g, kind, wall, rnd) {
+  g.fillStyle = wall; g.fillRect(0, 0, FS, FS);
+  if (kind === 'brick') {
+    g.fillStyle = shade(wall, 0.35); g.fillRect(0, 0, FS, FS);                 // раствор
+    for (let row = 0; row < FS / 4; row++) {
+      const off = (row % 2) * 8;
+      for (let x = -off; x < FS; x += 16) {
+        g.fillStyle = shade(wall, (rnd() - 0.5) * 0.22);
+        g.fillRect(x + 1, row * 4 + 1, 14, 3);
+      }
+    }
+    noise(g, 0, 0, FS, FS, 14, rnd);
+  } else if (kind === 'panel') {
+    noise(g, 0, 0, FS, FS, 10, rnd);
+    g.fillStyle = 'rgba(0,0,0,.22)';
+    for (const y of [FC - 1, FS - 1]) g.fillRect(0, y, FS, 1);
+    for (const x of [0, FC]) g.fillRect(x, 0, 1, FS);
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    for (const y of [0, FC]) g.fillRect(0, y, FS, 1);
+  } else if (kind === 'tile') {
+    noise(g, 0, 0, FS, FS, 8, rnd);
+    g.fillStyle = 'rgba(255,255,255,.22)';
+    for (let k = 0; k < FS; k += 8) { g.fillRect(k, 0, 1, FS); g.fillRect(0, k, FS, 1); }
+  } else {                                                                       // штукатурка: шум и подтёки
+    noise(g, 0, 0, FS, FS, 12, rnd);
+    for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(60,50,40,${0.03 + rnd() * 0.05})`; g.fillRect(rnd() * FS, rnd() * FS, 2 + rnd() * 6, 10 + rnd() * 40); }
   }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
-  return t;
+  // гладкие перемычки над окнами (и для заборов/парапетов)
+  for (const cy of [0, FC]) { g.fillStyle = wall; g.fillRect(0, cy + 3, FS, 16); noise(g, 0, cy + 3, FS, 16, 6, rnd); }
+  g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, FC - 3, FS, 3); g.fillRect(0, FS - 3, FS, 3);   // тень от перекрытия
+}
+const CURTAINS = ['#e9dcc4', '#d8c7a8', '#c9d6dd', '#e6c9c9', '#d9e2cf', '#f2efe6'];
+function glassFill(g, x, y, w, h, glass, rnd, tone = 0) {
+  const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
+  gr.addColorStop(0, shade('#a9c2d6', tone)); gr.addColorStop(0.55, shade(glass, tone)); gr.addColorStop(1, shade(glass, tone - 0.25));
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,.16)';                                        // блик по диагонали
+  g.beginPath(); g.moveTo(x + w * 0.15, y + h); g.lineTo(x + w * 0.45, y + h); g.lineTo(x + w * 0.9, y); g.lineTo(x + w * 0.6, y); g.closePath(); g.fill();
+}
+// окно в клетке (cx, cy) — вариант v: 0 обычное, 1 шторы, 2 жалюзи/тёмное, 3 с кондиционером
+function windowCell(g, cx, cy, v, glass, opts, rnd) {
+  const fr = opts.frame || '#f1f1ee', x0 = cx + 14, y0 = cy + 21, W = 36, H = 32;
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x0 - 1, y0 - 1, W + 2, H + 2);    // откос
+  g.fillStyle = fr; g.fillRect(x0, y0, W, H);
+  glassFill(g, x0 + 2, y0 + 2, W - 4, H - 4, glass, rnd, v === 2 ? -0.35 : (rnd() - 0.5) * 0.12);
+  if (v === 1) {                                                                 // шторы по краям
+    g.fillStyle = CURTAINS[Math.floor(rnd() * CURTAINS.length)];
+    g.fillRect(x0 + 2, y0 + 2, 7, H - 4); g.fillRect(x0 + W - 9, y0 + 2, 7, H - 4);
+    g.fillStyle = 'rgba(0,0,0,.12)'; for (let k = 0; k < 3; k++) { g.fillRect(x0 + 3 + k * 2, y0 + 2, 1, H - 4); g.fillRect(x0 + W - 8 + k * 2, y0 + 2, 1, H - 4); }
+  } else if (v === 2 && rnd() < 0.6) {                                           // жалюзи
+    g.fillStyle = 'rgba(235,235,230,.55)'; for (let k = y0 + 3; k < y0 + H - 6; k += 3) g.fillRect(x0 + 2, k, W - 4, 1.5);
+  }
+  g.fillStyle = fr; g.fillRect(x0 + W / 2 - 1, y0, 2, H); g.fillRect(x0, y0 + 10, W / 2, 2);   // импост и фрамуга
+  g.fillStyle = '#d9d9d4'; g.fillRect(x0 - 2, y0 + H, W + 4, 3);                // подоконник
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 - 2, y0 + H + 3, W + 4, 1.5);
+  if (v === 3) {                                                                 // кондиционер справа
+    g.fillStyle = '#ecebe7'; g.fillRect(cx + 51, cy + 38, 11, 10);
+    g.fillStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 4; k++) g.fillRect(cx + 52, cy + 40 + k * 2, 9, 1);
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(cx + 51, cy + 48, 11, 1.5);
+  }
+  if (opts.balcony) {                                                            // балкон/лоджия: парапет и поручень
+    g.fillStyle = opts.balcony; g.fillRect(cx + 8, cy + 44, 48, 17);
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(cx + 8, cy + 44, 48, 1.5);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx + 8, cy + 60, 48, 1.5);
+  }
+}
+function finishTex(cv) { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
+function facadeTex(wall, glass, opts = {}) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = FS;
+  const g = cv.getContext('2d'), rnd = mapRand(hashStr(wall + glass + (opts.kind || '')));
+  if (opts.curtain) {                                                            // сплошное остекление: панели с разным оттенком
+    for (let i = 0; i < 4; i++) {
+      const cx = (i % 2) * FC, cy = Math.floor(i / 2) * FC;
+      glassFill(g, cx, cy, FC, FC, glass, rnd, (rnd() - 0.5) * 0.2);
+      g.fillStyle = wall; g.fillRect(cx, cy + FC - 10, FC, 10);                  // межэтажная полоса
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx, cy + FC - 10, FC, 1);
+      g.fillStyle = shade(wall, 0.25); g.fillRect(cx, cy, 2, FC); g.fillRect(cx + FC / 2, cy, 1, FC - 10);
+    }
+    g.fillStyle = wall; for (const cy of [0, FC]) g.fillRect(0, cy + 3, FS, 16);   // гладкая полоса (для парапета)
+    for (const cy of [0, FC]) { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, cy + 3, FS, 16); }
+    return finishTex(cv);
+  }
+  wallBase(g, opts.kind || 'plaster', wall, rnd);
+  const vs = [0, 1, 2, 3].sort(() => rnd() - 0.5);
+  for (let i = 0; i < 4; i++) windowCell(g, (i % 2) * FC, Math.floor(i / 2) * FC, vs[i] === 3 && opts.noAC ? 0 : vs[i], glass, opts, rnd);
+  return finishTex(cv);
 }
 // бордовые пилоны и ригели, белые лоджии с окнами (длинные пятиэтажки центра)
 function frameTex() {
-  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#7a2e28'; g.fillRect(0, 0, S, S);
-  g.fillStyle = '#f2efe8'; g.fillRect(6, 38, 52, 18);
-  const gr = g.createLinearGradient(0, 8, 0, 38); gr.addColorStop(0, '#c9a678'); gr.addColorStop(1, '#5a4a3a');
-  g.fillStyle = gr; g.fillRect(6, 8, 52, 30);
-  g.fillStyle = 'rgba(255,255,255,.55)'; for (const xx of [19, 32, 45]) g.fillRect(xx, 8, 2, 30);
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
-  return t;
+  const cv = document.createElement('canvas'); cv.width = cv.height = FS;
+  const g = cv.getContext('2d'), rnd = mapRand(77);
+  wallBase(g, 'plaster', '#7a2e28', rnd);
+  for (let i = 0; i < 4; i++) {
+    const cx = (i % 2) * FC, cy = Math.floor(i / 2) * FC;
+    g.fillStyle = '#5a4a3a'; g.fillRect(cx + 5, cy + 20, 54, 22);
+    for (let k = 0; k < 4; k++) glassFill(g, cx + 6 + k * 13.2, cy + 21, 12, 20, '#3a4a58', rnd, (rnd() - 0.5) * 0.15);
+    g.fillStyle = '#f2efe8'; g.fillRect(cx + 5, cy + 42, 54, 18);                 // белый парапет лоджии
+    noise(g, cx + 5, cy + 42, 54, 18, 8, rnd);
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(cx + 5, cy + 59, 54, 1.5);
+    if (rnd() < 0.5) { g.fillStyle = CURTAINS[Math.floor(rnd() * CURTAINS.length)]; g.fillRect(cx + 6, cy + 21, 6, 20); }
+  }
+  return finishTex(cv);
 }
 // фасад с окнами и белым поясом на каждом этаже (средне-этажки с фото)
 function bandTex(wall, band) {
-  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  g.fillStyle = wall; g.fillRect(0, 0, S, S);
-  g.fillStyle = band; g.fillRect(0, 56, S, 8);
-  g.fillStyle = '#f4f1ea'; g.fillRect(12, 10, 40, 40);
-  const gr = g.createLinearGradient(0, 14, 0, 46); gr.addColorStop(0, '#8fa6bb'); gr.addColorStop(1, '#2b3a48');
-  g.fillStyle = gr; g.fillRect(15, 13, 34, 34);
-  g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(31, 13, 2, 34);
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
-  return t;
+  const cv = document.createElement('canvas'); cv.width = cv.height = FS;
+  const g = cv.getContext('2d'), rnd = mapRand(hashStr(wall + band));
+  wallBase(g, 'plaster', wall, rnd);
+  const vs = [0, 1, 2, 1];
+  for (let i = 0; i < 4; i++) {
+    const cx = (i % 2) * FC, cy = Math.floor(i / 2) * FC;
+    g.fillStyle = band; g.fillRect(cx, cy + 57, FC, 7);                          // белый пояс
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(cx, cy + 63, FC, 1);
+    g.fillStyle = '#f4f1ea'; g.fillRect(cx + 11, cy + 19, 42, 37);               // белое обрамление окна
+    windowCell(g, cx, cy, vs[i], '#2b3a48', { frame: '#ffffff' }, rnd);
+  }
+  return finishTex(cv);
 }
 function tileTex(base, line, cell) {
   const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
@@ -2117,6 +2204,13 @@ function boxGrid() {
   };
   return list;
 }
+// UV стены: целое число окон по ширине и этажей по высоте (окна не режутся на углах и не растягиваются).
+// Клетка текстуры = 2 окна × 2 этажа. FLAT (mod[1] ≥ 10) — гладкая полоса текстуры (заборы, парапеты).
+function faceUV(a, len, y, h, mod, vOff) {
+  if (mod[1] >= 10) return [a / mod[0] * 0.5, y / mod[1] + vOff];
+  const nb = Math.max(1, Math.round(len / mod[0])), nf = Math.max(1, Math.round(h / mod[1]));
+  return [(a / len + 0.5) * nb * 0.5, (y / h) * nf * 0.5 + vOff];
+}
 const chunkKey = (x, z) => Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
 class BoxBatch {
   constructor() { this.parts = {}; }
@@ -2133,7 +2227,7 @@ class BoxBatch {
         const x = nx * hx + (t1[0] * a + t2[0] * b) * hx, y = ny * hy + (t1[1] * a + t2[1] * b) * hy, z = nz * hz + (t1[2] * a + t2[2] * b) * hz;
         dst.p.push(x + cx, y + cy, z + cz); dst.n.push(nx, ny, nz);
         if (ny > 0.5) dst.u.push((x + cx) / 4, (z + cz) / 4);
-        else dst.u.push((nx ? z : x) / mod[0], (y + hy) / mod[1] + vOff);
+        else dst.u.push(...faceUV(nx ? z : x, nx ? d : w, y + hy, h, mod, vOff));
       };
       corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
     }
@@ -2154,7 +2248,7 @@ class BoxBatch {
 
 // ---------- атлас фасадов: все текстуры зданий в одной картинке ----------
 // Благодаря этому все дома одного куска карты рисуются ОДНИМ вызовом (а не по одному на каждый цвет/стиль).
-// Каждая клетка 128×128 содержит текстуру 64×64, повторённую 2×2; шейдер берёт её центр через fract(),
+// Каждая клетка 256×256 содержит текстуру 128×128 (2 окна × 2 этажа), повторённую 2×2; шейдер берёт её центр через fract(),
 // поэтому окна повторяются по фасаду без швов, как и раньше.
 class Atlas {
   constructor() { this.list = []; this.idx = {}; }
@@ -2162,14 +2256,15 @@ class Atlas {
     if (this.idx[name] != null) return this.idx[name];
     this.list.push({ name, src }); return (this.idx[name] = this.list.length - 1);
   }
-  build() {
-    const S = 128, C = 8, R = Math.ceil(this.list.length / C), cv = document.createElement('canvas');
+  build(small) {
+    // слабый телефон — атлас вдвое меньше (клетка 128, текстура 64)
+    const S = small ? 128 : 256, T = S / 2, C = 8, R = Math.ceil(this.list.length / C), cv = document.createElement('canvas');
     cv.width = S * C; cv.height = S * Math.max(1, R);
     const g = cv.getContext('2d');
     this.list.forEach((t, i) => {
       const x = (i % C) * S, y = Math.floor(i / C) * S;
       if (typeof t.src === 'string') { g.fillStyle = t.src; g.fillRect(x, y, S, S); }
-      else { const im = t.src.image || t.src; for (const dx of [0, 64]) for (const dy of [0, 64]) g.drawImage(im, x + dx, y + dy, 64, 64); }
+      else { const im = t.src.image || t.src; for (const dx of [0, T]) for (const dy of [0, T]) g.drawImage(im, x + dx, y + dy, T, T); }
     });
     this.W = cv.width; this.H = cv.height; this.C = C;
     this.off = this.list.map((t, i) => [((i % C) * S) / this.W, 1 - (Math.floor(i / C) + 1) * S / this.H]);
@@ -2213,7 +2308,7 @@ class AtlasStore {
         const x = nx * hx + (t1[0] * a + t2[0] * b) * hx, y = ny * hy + (t1[1] * a + t2[1] * b) * hy, z = nz * hz + (t1[2] * a + t2[2] * b) * hz;
         part.p.push(x + cx, y + cy, z + cz); part.n.push(nx, ny, nz); part.t.push(tile, 0);
         if (ny > 0.5) part.u.push((x + cx) / 4, (z + cz) / 4);
-        else part.u.push((nx ? z : x) / mod[0], (y + hy) / mod[1] + vOff);
+        else part.u.push(...faceUV(nx ? z : x, nx ? d : w, y + hy, h, mod, vOff));
       };
       corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
     }
@@ -2595,36 +2690,43 @@ function buildGudermes(asphaltMap, lowSpec) {
 
   // ---------------- здания ----------------
   const styles = {
-    panel: facadeTex('#a3a6a8', '#2d3a46', { balcony: 'rgba(80,80,80,.45)' }),
-    beige: facadeTex('#d9c7a6', '#293848'),
-    white: facadeTex('#e4e3de', '#253545', { balcony: 'rgba(160,150,140,.5)' }),
-    terra: facadeTex('#b97a5e', '#2b3644'),
-    grey: facadeTex('#7f858c', '#1f2c38'),
+    panel: facadeTex('#a3a6a8', '#2d3a46', { kind: 'panel', balcony: 'rgba(80,80,80,.55)' }),
+    beige: facadeTex('#d9c7a6', '#293848', { kind: 'panel' }),
+    white: facadeTex('#e4e3de', '#253545', { kind: 'panel', balcony: 'rgba(160,150,140,.6)' }),
+    terra: facadeTex('#b97a5e', '#2b3644', { kind: 'brick' }),
+    grey: facadeTex('#7f858c', '#1f2c38', { kind: 'panel' }),
     glass: facadeTex('#5b6b78', '#2f5a80', { curtain: true }),
-    cityW: facadeTex('#ecebe6', '#1f6b62', { balcony: 'rgba(31,110,100,.55)' }),
+    cityW: facadeTex('#ecebe6', '#1f6b62', { balcony: 'rgba(31,110,100,.6)', frame: '#e8f0ee' }),
     cityDark: facadeTex('#3a4f52', '#1e4a50', { curtain: true }),           // тёмное сине-зелёное остекление (как на фото)
     pilaster: facadeTex('#e3d3b0', '#e3d3b0'),                               // бежевые пилоны-рамки
     peachBand: bandTex('#e9a560', '#f4efe6'),                                // оранжевые 5–7 эт. с белыми поясами
     creamBand: bandTex('#efe4cc', '#ffffff'),
-    cityB: facadeTex('#dccbaa', '#1d5f70', { balcony: 'rgba(30,95,112,.5)' }),
+    cityB: facadeTex('#dccbaa', '#1d5f70', { balcony: 'rgba(30,95,112,.55)' }),
     glassG: facadeTex('#4f6a66', '#1c6a5c', { curtain: true }),
     house: facadeTex('#e3d6bd', '#3a4450'),
-    house2: facadeTex('#f0eee8', '#3a4450'),
-    brick: facadeTex('#a8644a', '#38404a'),
+    house2: facadeTex('#f0eee8', '#3a4450', { frame: '#7a4f30' }),           // деревянные рамы
+    brick: facadeTex('#a8644a', '#38404a', { kind: 'brick' }),
     yellow: facadeTex('#e8d27a', '#3a4450'),
-    shop: facadeTex('#d8d4cc', '#2c4a63', { curtain: false, balcony: 'rgba(40,70,100,.35)' }),
+    shop: facadeTex('#d8d4cc', '#2c4a63', { kind: 'tile', balcony: 'rgba(40,70,100,.35)', noAC: true }),
     pink: facadeTex('#e6c3b4', '#3a4450'),
     mint: facadeTex('#cfe0cc', '#34424e'),
     cream: facadeTex('#efe2bf', '#3a4450'),
-    stone: facadeTex('#c4b59a', '#323c46', { balcony: 'rgba(120,100,80,.35)' }),
-    brickL: facadeTex('#c28a68', '#38404a'),
+    stone: facadeTex('#c4b59a', '#323c46', { kind: 'tile', balcony: 'rgba(120,100,80,.35)' }),
+    brickL: facadeTex('#c28a68', '#38404a', { kind: 'brick' }),
     peach: facadeTex('#f0cfa0', '#3a4450'),
-    brickR: facadeTex('#b84a30', '#38404a'),                                // ярко-красный кирпич частных домов
-    redShop: facadeTex('#c9302c', '#2c4a63', { balcony: 'rgba(255,255,255,.25)' }),
+    brickR: facadeTex('#b84a30', '#38404a', { kind: 'brick' }),                // красный кирпич частных домов
+    redShop: facadeTex('#c9302c', '#2c4a63', { kind: 'tile', balcony: 'rgba(255,255,255,.25)', noAC: true }),
     maroonFrame: frameTex(),                                                 // бордовый каркас, белые лоджии (пятиэтажки на фото)
+    // новые: жёлтый и белый (силикатный) кирпич, тёмный клинкер, голубая и зелёная штукатурка, бежевые панели
+    brickY: facadeTex('#d6b25e', '#36404a', { kind: 'brick' }),
+    brickW: facadeTex('#ddd8cc', '#33404c', { kind: 'brick' }),
+    brickD: facadeTex('#6e3b2a', '#3a444e', { kind: 'brick', frame: '#e9e4d8' }),
+    blue: facadeTex('#b9cddc', '#2f3e4c'),
+    green: facadeTex('#a9c7a8', '#2f3e48'),
+    panelB: facadeTex('#cbbfa6', '#2a3846', { kind: 'panel', balcony: 'rgba(120,90,70,.5)' }),
   };
   // как на улицах с фото: много ярко-красного кирпича и кремовой штукатурки
-  const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white'];
+  const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white', 'brickY', 'brickW', 'brickD', 'blue', 'green'];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const crowns = [], domes = [], hroofs = [], groofs = [], dishes = [], flowers = [], archs = [], pergolas = [], rotundas = [];
   // все коробки — в атлас: низкие (дома, заборы, мелочи) отдельно от высоких (видны издалека), стекло отдельно
@@ -2644,8 +2746,32 @@ function buildGudermes(asphaltMap, lowSpec) {
   const FLAT = [3.2, 30], WALLV = 0.88;
   const freeAt = (x, z, r) => { for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
 
+  // дома не должны залезать на дорогу и тротуар: сдвигаем коробку (план u,w; размеры sx по u, sz по w) от дороги.
+  // Если зажата между дорогами — null (не строим)
+  function clearRoads(u, w, sx, sz) {
+    for (let it = 0; it < 4; it++) {
+      let moved = false;
+      for (const r of roads) {
+        const pad = r.h + (r.walk || 3) + 0.4;
+        if (r.ns) {
+          if (w + sz / 2 <= r.a || w - sz / 2 >= r.b) continue;
+          if (Math.abs(u - r.c) >= pad + sx / 2) continue;
+          u = u >= r.c ? r.c + pad + sx / 2 : r.c - pad - sx / 2; moved = true;
+        } else {
+          if (u + sx / 2 <= r.a || u - sx / 2 >= r.b) continue;
+          if (Math.abs(w - r.c) >= pad + sz / 2) continue;
+          w = w >= r.c ? r.c + pad + sz / 2 : r.c - pad - sz / 2; moved = true;
+        }
+      }
+      if (!moved) return [u, w];
+    }
+    return null;
+  }
+  let inHouse = 0;
+
   // многоэтажка (центр в координатах плана)
   function building(u, w, sx, sz, floors, style, crown, dome) {
+    const cr = clearRoads(u, w, sx + 2, sz + 2); if (!cr) return; [u, w] = cr;
     const prevStore = cur; cur = tallS;
     const [cx, cz] = P(u, w);
     const h = floors * FL + 1.2, B = batches[style];
@@ -2674,7 +2800,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       if (r < 0.4) { const ph2 = FL * (1 + Math.floor(rnd() * 2)); B.add(cx + (rnd() - 0.5) * sx * 0.2, h + ph2 / 2 + 0.9, cz, sx * 0.55, ph2, sz * 0.6, [3.2, 3.1]); }
       else if (r < 0.75) {
         const long = sx >= sz, af = Math.max(4, Math.round(floors * (0.4 + rnd() * 0.25))), ah = af * FL + 1.2, aw = (long ? sz : sx) * 0.9, al = 9 + rnd() * 6;
-        const st2 = pick(['beige', 'white', 'terra', 'panel', 'stone', 'cream']);
+        const st2 = pick(['beige', 'white', 'terra', 'panel', 'stone', 'cream', 'panelB', 'brickW', 'brickY']);
         if (long) { batches[st2].add(cx + sx / 2 + al / 2 - 0.5, ah / 2, cz, al, ah, aw); boxes.push([cx + sx / 2 - 0.5, cz - aw / 2, cx + sx / 2 + al, cz + aw / 2]); }
         else { batches[st2].add(cx, ah / 2, cz + sz / 2 + al / 2 - 0.5, aw, ah, al); boxes.push([cx - aw / 2, cz + sz / 2 - 0.5, cx + aw / 2, cz + sz / 2 + al]); }
       }
@@ -2704,7 +2830,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       return;
     }
     const ph = floors >= 9 ? 2 * FL : FL;
-    batches[style === 'glass' ? 'grey' : style].add(cx, ph / 2, cz, w + 1.0, ph, d + 1.0, FLAT, 0.5);
+    batches[style === 'glass' ? 'grey' : style].add(cx, ph / 2, cz, w + 1.0, ph, d + 1.0, FLAT, 0.62);   // витрины первого этажа
     const step = floors >= 12 ? 4 : 5;
     for (let f = step; f < floors; f += step) B.add(cx, 1.2 + f * FL, cz, w + 0.6, 0.35, d + 0.6, FLAT, WALLV);
     B.add(cx, h - 0.2, cz, w + 0.9, 0.5, d + 0.9, FLAT, WALLV);
@@ -2744,6 +2870,10 @@ function buildGudermes(asphaltMap, lowSpec) {
   // fw — куда смотрит фасад (по w: +1 / -1)
   function house(u, w, fw) {
     const sx = 8 + rnd() * 3.5, sz = 7.5 + rnd() * 3, fl = rnd() < 0.62 ? 2 : 1, st = pick(HOUSE_ST);
+    const cr = clearRoads(u, w, sx + 8, sz + 4); if (!cr) return; [u, w] = cr;   // с запасом на пристройку и веранду
+    inHouse++; try { houseBody(u, w, fw, sx, sz, fl, st); } finally { inHouse--; }
+  }
+  function houseBody(u, w, fw, sx, sz, fl, st) {
     const rt = rnd() < 0.45 ? 'gable' : rnd() < 0.9 ? 'hip' : 'flat', rc = pick(ROOFC), pitch = 0.22 + rnd() * 0.16;
     low(u, w, sx, sz, fl, st, rc, pitch, rt);
     const [cx, cz] = P(u, w), fz = cz + fw * sz / 2, h = fl * 3.1 + 0.6;
@@ -2772,6 +2902,9 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (rnd() < 0.35) dishes.push([cx + (rnd() - 0.5) * sx * 0.6, h + 0.2, cz + (rnd() - 0.5) * sz * 0.6]);
   }
   function low(u, w, sx, sz, floors, style, roof, pitch = 0.32, rtype = 'hip') {
+    { const cr = clearRoads(u, w, sx + 1, sz + 1); if (!cr) return;
+      if (inHouse) { if (Math.abs(cr[0] - u) > 0.01 || Math.abs(cr[1] - w) > 0.01) return; }   // пристройка/гараж не влезают — без них
+      else [u, w] = cr; }
     const [cx, cz] = P(u, w);
     const h = floors * 3.1 + 0.6;
     batches[style].add(cx, h / 2, cz, sx, h, sz, [3.2, 3.1]);
@@ -2799,7 +2932,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     }
   }
   // забор вдоль линии (в плане), ворота — разрывы
-  const FENCEC = ['brickR', 'brickR', 'cream', 'beige', 'brick', 'grey'];
+  const FENCEC = ['brickR', 'brickR', 'cream', 'beige', 'brick', 'grey', 'brickY', 'brickW'];
   function fence(u0, w0, u1, w1) {
     const [x0, z0] = P(u0, w0), [x1, z1] = P(u1, w1);
     const st = FENCEC[Math.floor(rnd() * FENCEC.length)];
@@ -2847,7 +2980,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   }
   // плотная застройка по краям квартала: магазины, конторы, дома 1–3 эт. фасадом к улице (где свободно)
   function fillEdges(u0, u1, w0, w1, opts = {}) {
-    const sts = opts.st || ['shop', 'redShop', 'brickL', 'brickR', 'cream', 'shop', 'brick', 'white', 'peach'];
+    const sts = opts.st || ['shop', 'redShop', 'brickL', 'brickR', 'cream', 'shop', 'brick', 'white', 'peach', 'brickY', 'brickD', 'blue', 'green'];
     const edges = [[w1, -1, true], [w0, 1, true], [u0, 1, false], [u1, -1, false]];
     for (const [e, s, alongU] of edges) {
       const lo = alongU ? u0 : w0, hi = alongU ? u1 : w1;
@@ -3013,7 +3146,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     const edge = top ? w1 : w0, s2 = top ? -1 : 1;
     for (let u = u0 + 1; u + 10 < u1; u += 15 + rnd() * 8) {
       const len = 11 + rnd() * 9, dep = 9 + rnd() * 5, [x, z] = P(u + len / 2, edge + s2 * (dep / 2 + 4));
-      if (freeAt(x, z, Math.max(len, dep) / 2)) low(u + len / 2, edge + s2 * (dep / 2 + 4), len, dep, 1 + (rnd() < 0.4 ? 1 : 0), pick(['shop', 'white', 'cream', 'stone', 'brickL']), pick(ROOFC), 0.15, rnd() < 0.6 ? 'flat' : 'gable');
+      if (freeAt(x, z, Math.max(len, dep) / 2)) low(u + len / 2, edge + s2 * (dep / 2 + 4), len, dep, 1 + (rnd() < 0.4 ? 1 : 0), pick(['shop', 'white', 'cream', 'stone', 'brickL', 'brickW', 'blue']), pick(ROOFC), 0.15, rnd() < 0.6 ? 'flat' : 'gable');
     }
     addUW(yard, u0, u1, top ? edge - 22 : edge, top ? edge : edge + 22);
     return top ? [w0, w1 - 24] : [w0 + 24, w1];
@@ -3194,7 +3327,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     }
     skyline = skylineMesh(rnd); group.add(skyline);
     // все коробки собраны — строим атлас и меши кусками
-    atlas.build();
+    atlas.build(lowSpec);
     const mainMat = atlas.material({ roughness: 0.85, envMapIntensity: 0.6 });
     lowS.addTo(group, mainMat, cull, 330);           // невысокие дома дальше ~330 м всё равно закрыты другими домами и дымкой
     tallS.addTo(group, mainMat, cull, Infinity);    // высотки видно далеко
