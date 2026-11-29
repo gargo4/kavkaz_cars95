@@ -254,3 +254,46 @@ function paintRims(wheelRoots, kind) {
     });
   });
 }
+
+// ---------------- Звук машин трафика ----------------
+// 3 «голоса» на ближайшие машины: гул мотора (пила + меандр через фильтр) и шорох шин; громкость — по расстоянию
+class TrafficAudio {
+  constructor(audio) { this.audio = audio; this.v = null; this.t = 0; }
+  _init() {
+    if (this.v || !this.audio.ctx) return this.v;
+    const ctx = this.audio.ctx, len = ctx.sampleRate, nb = ctx.createBuffer(1, len, ctx.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.v = [0, 1, 2].map(() => {
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+      const n = ctx.createBufferSource(); n.buffer = nb; n.loop = true; const nbp = ctx.createBiquadFilter(); nbp.type = 'bandpass'; nbp.frequency.value = 700; nbp.Q.value = 0.6;
+      const g = ctx.createGain(), gn = ctx.createGain(), g2 = ctx.createGain(); g.gain.value = 0; gn.gain.value = 0; g2.gain.value = 0.5;
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(ctx.destination);
+      n.connect(nbp); nbp.connect(gn); gn.connect(ctx.destination);
+      o1.start(); o2.start(); n.start(Math.random());
+      return { o1, o2, lp, g, gn, car: null, ph: Math.random() * 6 };
+    });
+    return this.v;
+  }
+  update(dt, cars, px, pz, vol, on) {
+    let V; try { V = this._init(); } catch (_) { return; } if (!V) return;
+    const ctx = this.audio.ctx, now = ctx.currentTime;
+    this.t -= dt;
+    if (this.t <= 0) {   // 4 раза в секунду — кто ближе
+      this.t = 0.25;
+      const near = on ? cars.filter((c) => !c.dps || c.mode !== 'chase').map((c) => [c, Math.hypot(c.x - px, c.z - pz)]).filter((q) => q[1] < 45).sort((a, b) => a[1] - b[1]).slice(0, 3).map((q) => q[0]) : [];
+      V.forEach((v, i) => { v.car = near[i] || null; });
+    }
+    for (const v of V) {
+      const c = v.car;
+      if (!c) { v.g.gain.setTargetAtTime(0, now, 0.2); v.gn.gain.setTargetAtTime(0, now, 0.2); continue; }
+      const d = Math.hypot(c.x - px, c.z - pz), k = Math.pow(Math.max(0, 1 - d / 45), 2), sp = c.v;
+      const big = c.obj && c.obj.userData.big;   // грузовые/«Спринтер» — басовитее
+      const f = (big ? 30 : 38) + sp * (big ? 3 : 4.2) + Math.sin(v.ph += dt * 1.3) * 1.5;   // обороты: холостые → разгон
+      v.o1.frequency.setTargetAtTime(f, now, 0.08); v.o2.frequency.setTargetAtTime(f * 0.5, now, 0.08);
+      v.lp.frequency.setTargetAtTime(220 + sp * 45, now, 0.1);
+      v.g.gain.setTargetAtTime(0.05 * k * vol * (0.55 + Math.min(1, sp / 12) * 0.45), now, 0.1);
+      v.gn.gain.setTargetAtTime(0.03 * k * vol * Math.min(1, sp / 10), now, 0.1);
+    }
+  }
+}

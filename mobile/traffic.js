@@ -295,7 +295,7 @@ class Traffic {
     } else {
       let tot = 0; this.templates.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot, tp = this.templates[0];
       for (const t of this.templates) { r -= t.m.w; if (r <= 0) { tp = t; break; } }
-      obj = tp.obj.clone(true);
+      obj = tp.obj.clone(true); obj.userData.big = tp.m.id === 'sprinter';
       const col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
       obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
     }
@@ -585,6 +585,7 @@ class Traffic {
         while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < 4 + c.v * 0.35) c.wps.shift();
         [tx, tz] = c.wps[0];
         let dW = dP; if (c.convoy) for (const q of c.convoy) dW = Math.min(dW, Math.hypot(px - q.x, pz - q.z));   // ждём игрока, если он далеко от всей колонны
+        if (c.ambient) dW = 0;   // свадьба в городе — едет сама, игрока не ждёт
         vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
         if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 4);   // колонна отстала — притормаживаем, но не встаём
         if (c.dpsJoinT != null) { c.dpsJoinT -= dt; if (c.dpsJoinT <= 0) { c.dpsJoinT = null; this._dpsJoin(c); } }

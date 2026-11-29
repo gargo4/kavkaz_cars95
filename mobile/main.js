@@ -880,6 +880,8 @@
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;
   const wedSiren = new Siren(audio); wedSiren.vol = 0; let wedSgu = { t: 0, act: null };   // СГУ колонны: кряки, вой, «пульсар»
   let wedMusic = null;   // трек на фон кортежа
+  let ambWed = null, ambWedT = 70 + Math.random() * 110, ambWedBusy = false;   // свадьба, проезжающая по городу
+  const trafAudio = new TrafficAudio(audio);
   // зацикленный звук через Web Audio: url или файл (Blob); возвращает { vol(v), stop() }
   function loopSound(src) {
     const ctx = audio.ctx; const h = { g: null, s: null, dead: false, v: 0, vol(v) { this.v = v; if (this.g) this.g.gain.setTargetAtTime(v, ctx.currentTime, 0.15); }, stop() { this.dead = true; try { if (this.s) this.s.stop(); } catch (_) { /* ок */ } } };
@@ -1296,7 +1298,7 @@
   let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
-    traffic.wanted = 0; traffic.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
+    traffic.wanted = 0; ambWed = null; traffic.clear(); if (traffic.balloons) traffic.balloons.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
@@ -1429,6 +1431,7 @@
       const wed = id === 'cortege';
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
+      if (ambWed) { traffic.removeLeader(ambWed); ambWed = null; }
       if (wed) { hazard = true; traffic.escort = true; traffic._endAll && traffic.chasing && traffic._endAll('escaped'); }
       traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
@@ -1843,8 +1846,10 @@
       else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
       dpsSiren.masterVol = vol; dpsSiren.update(dt);
       // кортеж: колонна «играет» спецсигналами — кряки, короткий вой, Yelp; громкость — по ближайшей машине колонны
-      const wedOn = mode === 'drive' && M.id === 'cortege' && M.leader;
-      const dW = wedOn ? Math.min(...M.leader.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z))) : Infinity;
+      // свадьба: задание «кортеж» или свадьба, проезжающая по городу
+      const WL = M.id === 'cortege' && M.leader ? M.leader : ambWed;
+      const wedOn = mode === 'drive' && !!WL;
+      const dW = wedOn ? Math.min(...WL.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z))) : Infinity;
       const near = Math.pow(Math.max(0, 1 - dW / 220), 1.2);   // звук идёт от колонны: рядом громко, отстал — тише
       // гудки колонны — запись; играет через Web Audio (телефоны не блокируют, звук уже «разбужен» касанием)
       if (wedOn && wedHornsOk && !wedHorns) wedHorns = loopSound(CORTEGE_HORNS);
@@ -1865,11 +1870,14 @@
       wedSiren.masterVol = vol; wedSiren.update(dt);
       // трек кортежа (Web Audio, звучит от колонны)
       if (wedOn && !wedMusic) {
-        if (cortegeBlob) { wedMusic = loopSound(cortegeBlob); radio.set('off'); }
-        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { wedMusic = loopSound(CORTEGE_DEFAULT); radio.set('off'); }   // трек по умолчанию
-        else { wedMusic = { synth: true, stop() {}, vol() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
+        const mission = WL === M.leader;   // в задании — своя музыка вместо магнитолы; в городе — свадьба просто слышна, когда рядом
+        if (cortegeBlob) { wedMusic = loopSound(cortegeBlob); if (mission) radio.set('off'); }
+        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { wedMusic = loopSound(CORTEGE_DEFAULT); if (mission) radio.set('off'); }   // трек по умолчанию
+        else if (mission) { wedMusic = { synth: true, stop() {}, vol() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
+        else wedMusic = { synth: true, stop() {}, vol() {} };
+        wedMusic.mission = mission;
       }
-      if (wedMusic) { if (!wedOn) { wedMusic.stop(); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else wedMusic.vol(0.75 * radioVol * vol * Math.max(0.06, near)); }
+      if (wedMusic) { if (!wedOn) { const ms = wedMusic.mission; wedMusic.stop(); wedMusic = null; if (mode === 'drive' && ms) radio.set(radioSt); } else wedMusic.vol(0.75 * radioVol * vol * (wedMusic.mission ? Math.max(0.06, near) : near)); }
     }
     {   // дождь и магнитола
       sky.rainT = rainOn ? 1 : 0;
@@ -1941,6 +1949,29 @@
     if (veh.speed > 1) dailyAdd('km', veh.speed * dt / 1000);
     if (hornActive && !hornCounted) dailyAdd('horn', 1); hornCounted = hornActive;
     if (!photo && !replay) peds.update(dt, veh, traffic.cars);
+    trafAudio.update(dt, traffic.cars, veh.x, veh.z, vol, !photo && !replay);
+    // свадьба в городе: раз в 3–6 минут где-то рядом проезжает кортеж
+    if (!photo && !replay) {
+      if (ambWed && (M.id === 'cortege' || ambWed.finished || Math.min(...ambWed.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z))) > 450)) { traffic.removeLeader(ambWed); ambWed = null; ambWedT = 180 + Math.random() * 180; }
+      if (!ambWed && !ambWedBusy && !M.id && mapId === 'gudermes' && trafLevel > 0 && curMap && curMap.lanes) {
+        ambWedT -= dt;
+        if (ambWedT <= 0) {
+          ambWedBusy = true;
+          traffic._load().then(() => traffic.loadHQ()).then(() => {
+            ambWedBusy = false;
+            if (M.id || ambWed || !traffic.graph && !traffic.lanes) return;
+            if (!traffic.graph) traffic._buildGraph();
+            const nodes = traffic.graph.nodes.filter((n) => { const d = Math.hypot(n[0] - veh.x, n[1] - veh.z); return d > 130 && d < 260; });
+            if (!nodes.length) { ambWedT = 30; return; }
+            const st = nodes[Math.floor(Math.random() * nodes.length)], route = traffic.leaderRoute(st[0], st[1], 3);
+            const c = traffic.spawnLeader(route, pickArr(['changan', 'gelik', 's63', 'camry']), 0xf6f6f4, true);
+            if (!c) { ambWedT = 30; return; }
+            c.ambient = true; if (c.marker) c.marker.visible = false; ambWed = c;
+            toast('💍 Где-то рядом едет свадьба — слышишь?');
+          }).catch(() => { ambWedBusy = false; ambWedT = 60; });
+        }
+      }
+    }
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
