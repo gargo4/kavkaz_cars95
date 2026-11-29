@@ -53,7 +53,23 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
-  #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: flex; align-items: flex-end; gap: 8px; }
+  #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: grid; grid-template-columns: auto auto; align-items: end; gap: 8px; }
+  #b-brake { grid-column: 1; grid-row: 2; } #b-gas { grid-column: 2; grid-row: 2; }
+  #b-hb { grid-column: 2; grid-row: 1; justify-self: center; }      /* ручник прямо над газом: можно жать вместе */
+  /* своя раскладка: элемент стоит там, куда его перетащили */
+  .placed { position: fixed !important; left: 0; top: 0; right: auto !important; bottom: auto !important; margin: 0 !important; transform-origin: 50% 50%; }
+  /* режим расстановки кнопок */
+  body.editctl #steer, body.editctl #pedals, body.editctl #quick { display: block !important; }
+  body.editctl #pedals { display: grid !important; } body.editctl #quick { display: flex !important; }
+  body.editctl .edt { outline: 2px dashed rgba(31,224,138,.75); outline-offset: 3px; border-radius: 14px; cursor: move; }
+  body.editctl .edt.cur { outline: 3px solid var(--acc); box-shadow: 0 0 22px rgba(31,224,138,.55); }
+  body.editctl #hud, body.editctl #topbtns, body.editctl #sheet, body.editctl #sgu, body.editctl #kbhelp { display: none !important; }
+  #ctlEdit { position: fixed; left: 50%; top: calc(10px + var(--sat)); transform: translateX(-50%); z-index: 30; display: none;
+    width: min(440px, calc(100% - 20px)); padding: 10px 12px; border-radius: 16px; background: rgba(8,20,14,.94); border: 1px solid var(--cardLine); }
+  body.editctl #ctlEdit { display: block; }
+  #ctlEdit .t { font-weight: 700; font-size: 13px; margin-bottom: 6px; } #ctlEdit .t small { opacity: .7; font-weight: 500; }
+  #ctlEdit .row2 { display: flex; gap: 8px; align-items: center; margin-top: 6px; } #ctlEdit .row2 input { flex: 1; }
+  #ctlEdit .row2 span { font-size: 12px; opacity: .8; min-width: 70px; }
   .ctl { display: none; }
 
   /* стрелки */
@@ -353,6 +369,13 @@
   <button class="pedal" id="b-gas" data-act="gas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>ГАЗ</span></button>
 </div>
 
+<div id="ctlEdit">
+  <div class="t">Расстановка кнопок <small>— тащи пальцем, выбранную можно увеличить</small></div>
+  <div class="row2"><span id="ceName">—</span><input type="range" id="ceSize" min="0.6" max="1.8" step="0.01"></div>
+  <div class="row2"><span>Прозрачность</span><input type="range" id="ceAlpha" min="0.25" max="1" step="0.01"></div>
+  <div class="chips" style="margin-top:8px"><button class="chip" id="ceReset">↺ Сброс</button><button class="chip bigbtn" id="ceDone" style="margin-left:auto">Готово</button></div>
+</div>
+
 <div id="garage">
   <div class="gtop">
     <div class="logo">kavkaz<span>_cars</span><small>гараж</small></div>
@@ -419,7 +442,10 @@
       <button class="chip" data-mode="arrows">Стрелки</button>
       <button class="chip" data-mode="wheel">Руль</button>
       <button class="chip" data-mode="strip">Полоса</button>
-    </div></div>
+    </div>
+    <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
+    <div class="card"><h3><i>🎥</i>Камера</h3>
+    <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
     <div class="card"><h3><i>🔊</i>Звук</h3>
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Музыка в лобби</span><output id="musOut"></output></label><input type="range" id="musVol" min="0" max="1" step="0.01"></div>

@@ -557,6 +557,25 @@
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); act.clear(); });
 
+  // перекат пальца: держишь газ и сдвигаешь палец на ручник (или тормоз) — жмутся оба
+  const SLIDE = new Set(['gas', 'brake', 'hb']);
+  const slideHeld = new Map();   // кнопка-хозяин → какие соседние держит
+  function slideOver(owner, e) {
+    if (document.body.classList.contains('editctl')) return;
+    const cur = slideHeld.get(owner) || new Set(), now = new Set();
+    for (const id of ['b-gas', 'b-brake', 'b-hb']) {
+      const b = $(id); if (b === owner) continue;
+      const r = b.getBoundingClientRect(), m = 10;
+      if (e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m) now.add(b);
+    }
+    cur.forEach((b) => { if (!now.has(b)) { act.delete(b.dataset.act); b.classList.remove('on'); } });
+    now.forEach((b) => { act.add(b.dataset.act); b.classList.add('on'); });
+    slideHeld.set(owner, now);
+  }
+  function slideOff(owner) {
+    const cur = slideHeld.get(owner); if (!cur) return;
+    cur.forEach((b) => { act.delete(b.dataset.act); b.classList.remove('on'); }); slideHeld.delete(owner);
+  }
   document.querySelectorAll('[data-act]').forEach((el) => {
     const name = el.dataset.act;
     const press = (e) => {
@@ -565,9 +584,10 @@
       if (HOLD.has(name)) act.add(name); else once.add('act:' + name);
       el.classList.add('on');
     };
-    const release = () => { act.delete(name); el.classList.remove('on'); };
+    const release = () => { act.delete(name); el.classList.remove('on'); slideOff(el); };
     el.addEventListener('pointerdown', press);
     el.addEventListener('pointerup', release);
+    if (SLIDE.has(name)) el.addEventListener('pointermove', (e) => slideOver(el, e));
     el.addEventListener('pointercancel', release);
     el.addEventListener('lostpointercapture', release);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -861,6 +881,89 @@
   $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
+  // ---- дальность камеры ----
+  let camZoom = 1;
+  try { const v = parseFloat(localStorage.getItem('camZoom')); if (v >= 0.6 && v <= 1.6) camZoom = v; } catch (_) { /* ок */ }
+  const showCam = () => { $('camZoom').value = camZoom; $('camOut').textContent = Math.round(camZoom * 100) + '%'; };
+  showCam();
+  $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
+
+  // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['quick', 'Боковые кнопки']];
+  let ctlLayout = {};
+  try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
+  const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
+  function applyLayout() {
+    const W = innerWidth, H = innerHeight;
+    for (const [id] of CTL_ITEMS) {
+      const el = $(id), L = ctlLayout[id];
+      if (!L) { el.classList.remove('placed'); el.style.transform = ''; el.style.opacity = ''; continue; }
+      el.classList.add('placed');
+      const w = el.offsetWidth, h = el.offsetHeight, s = L.s || 1;
+      // центр элемента — в долях экрана; не даём уехать за край
+      const hw = w * s / 2, hh = h * s / 2;
+      const cx = clamp(L.x * W, hw, W - hw), cy = clamp(L.y * H, hh, H - hh);
+      el.style.transform = `translate(${cx - w / 2}px, ${cy - h / 2}px) scale(${s})`;
+      el.style.opacity = L.a != null ? L.a : '';
+    }
+  }
+  let ceCur = null, ceDrag = null, ceWasGarage = false;
+  function ceSelect(id) {
+    ceCur = id;
+    CTL_ITEMS.forEach(([i]) => $(i).classList.toggle('cur', i === id));
+    const L = ctlLayout[id] || {};
+    $('ceName').textContent = (CTL_ITEMS.find((x) => x[0] === id) || [0, '—'])[1];
+    $('ceSize').value = L.s || 1; $('ceAlpha').value = L.a != null ? L.a : 1;
+  }
+  function ceEnsure(id) {
+    if (!ctlLayout[id]) {
+      const r = $(id).getBoundingClientRect();
+      ctlLayout[id] = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s: 1 };
+    }
+    return ctlLayout[id];
+  }
+  function editControls(on) {
+    if (on) {
+      openSettings(false); setSheet(false);
+      ceWasGarage = mode === 'garage'; if (ceWasGarage) startDrive();
+      document.body.classList.add('editctl');
+      CTL_ITEMS.forEach(([i]) => $(i).classList.add('edt'));
+      ceSelect('b-hb');
+    } else {
+      document.body.classList.remove('editctl');
+      CTL_ITEMS.forEach(([i]) => $(i).classList.remove('edt', 'cur'));
+      saveLayout(); act.clear();
+      if (ceWasGarage) enterGarage();
+    }
+    applyLayout(); resize();
+  }
+  // в режиме расстановки перехватываем касания раньше кнопок — они не жмутся, а двигаются
+  addEventListener('pointerdown', (e) => {
+    if (!document.body.classList.contains('editctl')) return;
+    const it = CTL_ITEMS.find(([i]) => e.target.closest && e.target.closest('#' + i));
+    if (!it) return;
+    e.preventDefault(); e.stopPropagation();
+    ceSelect(it[0]); const L = ceEnsure(it[0]);
+    ceDrag = { id: e.pointerId, el: it[0], dx: e.clientX - L.x * innerWidth, dy: e.clientY - L.y * innerHeight };
+    applyLayout();
+  }, true);
+  addEventListener('pointermove', (e) => {
+    if (!ceDrag || e.pointerId !== ceDrag.id) return;
+    e.preventDefault(); e.stopPropagation();
+    const L = ctlLayout[ceDrag.el];
+    L.x = clamp((e.clientX - ceDrag.dx) / innerWidth, 0, 1); L.y = clamp((e.clientY - ceDrag.dy) / innerHeight, 0, 1);
+    applyLayout();
+  }, true);
+  const ceEnd = (e) => { if (ceDrag && e.pointerId === ceDrag.id) { ceDrag = null; saveLayout(); } };
+  addEventListener('pointerup', ceEnd, true); addEventListener('pointercancel', ceEnd, true);
+  $('ceSize').addEventListener('input', (e) => { if (!ceCur) return; ceEnsure(ceCur).s = parseFloat(e.target.value); applyLayout(); saveLayout(); });
+  $('ceAlpha').addEventListener('input', (e) => { if (!ceCur) return; ceEnsure(ceCur).a = parseFloat(e.target.value); applyLayout(); saveLayout(); });
+  $('ceReset').addEventListener('click', () => { ctlLayout = {}; saveLayout(); applyLayout(); if (ceCur) ceSelect(ceCur); resize(); });
+  $('ceDone').addEventListener('click', () => editControls(false));
+  $('editCtl').addEventListener('click', () => editControls(true));
+  $('resetCtl').addEventListener('click', () => { ctlLayout = {}; saveLayout(); applyLayout(); resize(); toast('Кнопки — как было'); });
+  addEventListener('resize', () => applyLayout());
+
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
   $('gSettings').addEventListener('click', () => openSettings(true));
   $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
@@ -1151,8 +1254,9 @@
   function updateCamera(dt) {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
     const portrait = camera.aspect < 0.9;
-    const mode = [{ d: 7.4, h: 2.7 }, { d: 11.5, h: 4.6 }, { d: 7, h: 17 }][camMode];
-    const dist = mode.d * (portrait ? 1.15 : 1) + veh.speed * 0.035, h = mode.h + veh.speed * 0.01;
+    const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode];
+    const z = camMode === 2 ? 1 : camZoom;
+    const dist = (mode.d * (portrait ? 1.05 : 1) + veh.speed * 0.025) * z, h = (mode.h + veh.speed * 0.008) * (0.55 + 0.45 * z);
     const kRot = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
     if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
     if (orbit.id === null && !kRot) {
@@ -1177,6 +1281,7 @@
   selectCar(carId);
   refreshUI();
   setCtlMode(ctlMode);
+  applyLayout();
   applyQuality(); applyVolume();
   enterGarage();
   refreshGarage();
