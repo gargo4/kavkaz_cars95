@@ -2057,6 +2057,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     glass: facadeTex('#5b6b78', '#2f5a80', { curtain: true }),
     cityW: facadeTex('#ecebe6', '#1f6b62', { balcony: 'rgba(31,110,100,.55)' }),     // «Гудермес-Сити»: светлые, зелёное стекло
     cityB: facadeTex('#dccbaa', '#1d5f70', { balcony: 'rgba(30,95,112,.5)' }),
+    glassG: facadeTex('#4f6a66', '#1c6a5c', { curtain: true }),      // зелёное стекло вертикальных вставок
     house: facadeTex('#e3d6bd', '#3a4450'),
     house2: facadeTex('#f0eee8', '#3a4450'),
   };
@@ -2077,8 +2078,51 @@ function buildGudermes(asphaltMap, lowSpec) {
     // машинное отделение лифта и пара блоков на крыше
     if (floors >= 9) tech.add(cx + (rnd() - 0.5) * w * 0.3, h + 1.6, cz + (rnd() - 0.5) * d * 0.3, Math.min(6, w * 0.3), 3.2, Math.min(5, d * 0.3), [4, 4]);
     for (let i = 0; i < 2; i++) tech.add(cx + (rnd() - 0.5) * w * 0.6, h + 0.5, cz + (rnd() - 0.5) * d * 0.6, 1.4, 1, 1, [4, 4]);
-    boxes.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);
+    boxes.push([cx - w / 2 - 0.6, cz - d / 2 - 0.6, cx + w / 2 + 0.6, cz + d / 2 + 0.6]);   // с учётом цоколя/выступов
     if (crown) crowns.push({ x: cx, z: cz, y: h + 0.9, s: Math.min(w, d), c: crown });
+    relief(B, cx, cz, w, d, h, floors, style);
+  }
+  // рельеф фасадов: выступающие эркеры/вставки, карнизы, цоколь, лоджии
+  const FLAT = [3.2, 30], WALLV = 0.88;      // кусок текстуры без окон — «стена»
+  function relief(B, cx, cz, w, d, h, floors, style) {
+    const city = style === 'cityW' || style === 'cityB';
+    // цоколь: на метр шире, высотой в два этажа (у высоток) или один
+    const ph = floors >= 9 ? 2 * FL : FL;
+    batches[style === 'glass' ? 'grey' : style].add(cx, ph / 2, cz, w + 1.0, ph, d + 1.0, FLAT, 0.5);
+    // карнизы: тонкие пояса по периметру каждые 4–5 этажей и по верху
+    const step = floors >= 12 ? 4 : 5;
+    for (let f = step; f < floors; f += step) B.add(cx, 1.2 + f * FL, cz, w + 0.6, 0.35, d + 0.6, FLAT, WALLV);
+    B.add(cx, h - 0.2, cz, w + 0.9, 0.5, d + 0.9, FLAT, WALLV);
+    if (city || style === 'glass') {
+      // «Гудермес-Сити»: по центру каждой стороны — выступающая вставка зелёного стекла на всю высоту
+      const G = batches[style === 'glass' ? 'grey' : 'glassG'];
+      const bw = w * 0.34, bd = d * 0.34, out = 1.0, hh = h - ph - 0.6, yy = ph + hh / 2;
+      G.add(cx, yy, cz + d / 2 + out / 2, bw, hh, out, [3.2, 3.1]);
+      G.add(cx, yy, cz - d / 2 - out / 2, bw, hh, out, [3.2, 3.1]);
+      G.add(cx + w / 2 + out / 2, yy, cz, out, hh, bd, [3.2, 3.1]);
+      G.add(cx - w / 2 - out / 2, yy, cz, out, hh, bd, [3.2, 3.1]);
+      // угловые пилоны чуть выступают
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.add(cx + sx * (w / 2 - 1.2), h / 2 + 0.3, cz + sz * (d / 2 - 1.2), 2.8, h + 0.6, 2.8, FLAT, WALLV);
+      return;
+    }
+    if (floors >= 12) {
+      // новостройки: два эркера на длинных сторонах
+      const long = w >= d, L = long ? w : d, ew = Math.min(6, L * 0.22), out = 0.9, eh = h - ph, ey = ph + eh / 2;
+      for (const k of [-0.25, 0.25]) for (const sd of [-1, 1]) {
+        if (long) B.add(cx + k * L, ey, cz + sd * (d / 2 + out / 2), ew, eh, out);
+        else B.add(cx + sd * (w / 2 + out / 2), ey, cz + k * L, out, eh, ew);
+      }
+      return;
+    }
+    // девяти- и пятиэтажки: лоджии — плиты с ограждением на длинных фасадах
+    const long = w >= d, L = (long ? w : d) * 0.8, out = 1.2;
+    for (let f = 1; f < floors; f++) {
+      const y = 1.2 + f * FL;
+      for (const sd of [-1, 1]) {
+        if (long) { B.add(cx, y + 0.1, cz + sd * (d / 2 + out / 2), L, 0.2, out, FLAT, WALLV); B.add(cx, y + 0.6, cz + sd * (d / 2 + out - 0.06), L, 1.0, 0.12, FLAT, WALLV); }
+        else { B.add(cx + sd * (w / 2 + out / 2), y + 0.1, cz, out, 0.2, L, FLAT, WALLV); B.add(cx + sd * (w / 2 + out - 0.06), y + 0.6, cz, 0.12, 1.0, L, FLAT, WALLV); }
+      }
+    }
   }
   // частный дом: 1–2 этажа, крыша-пирамида (красная/синяя/зелёная — как на спутнике)
   const ROOFC = [0xb8433a, 0xc0503f, 0x3d5f9e, 0x3f7f5a, 0x8a3a35, 0x5a6f8c];
