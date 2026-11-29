@@ -2857,7 +2857,9 @@ function buildGudermes(asphaltMap, lowSpec) {
   const tech = view(techT, techT);
   const FL = 3.1;
   const FLAT = [3.2, 30], WALLV = 0.88;
-  const freeAt = (x, z, r) => { for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
+  // свободно ли место: ни коробок рядом, ни дороги с тротуаром (скамейки, деревья, дома не ставим на проезжую часть)
+  const onRoadUW = (u, w, r) => roads.some((q) => { const pad = q.h + (q.walk || 3) + r; return q.ns ? Math.abs(u - q.c) < pad && w > q.a - r && w < q.b + r : Math.abs(w - q.c) < pad && u > q.a - r && u < q.b + r; });
+  const freeAt = (x, z, r) => { if (onRoadUW(-x, z, r)) return false; for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
 
   // дома не должны залезать на дорогу и тротуар: сдвигаем коробку (план u,w; размеры sx по u, sz по w) от дороги.
   // Если зажата между дорогами — null (не строим)
@@ -3334,6 +3336,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     const inMosque = k < 14, u = inMosque ? 150 + rnd() * 40 : -160 + rnd() * 135, w = inMosque ? 34 + (k % 2) * 18 + rnd() * 2 : -85 + rnd() * 170;
     const [x, z] = P(u, w); if (!freeAt(x, z, 1.5)) continue;
     bench.add(x, 0.45, z, 1.8, 0.08, 0.5, [4, 4]); bench.add(x, 0.75, z + 0.25, 1.8, 0.5, 0.06, [4, 4]); bench.add(x, 0.22, z, 1.6, 0.44, 0.08, [4, 4]);
+    boxes.push([x - 0.9, z - 0.3, x + 0.9, z + 0.3]);
   }
   {
     const dG = new THREE.SphereGeometry(0.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); dG.rotateX(-Math.PI / 2.4); dG.translate(0, 0.7, 0);
