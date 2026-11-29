@@ -4429,6 +4429,7 @@ class Music {
   function tintLevel(id) { try { const v = localStorage.getItem('tint_' + id); if (v != null) return parseFloat(v); } catch (_) { /* ок */ } return 0.55; }
   function applyTint(view) {
     if (!view || !view.glassMats) return;
+    view.fpTint = false;
     const t = tintLevel(view.id);
     for (const m of view.glassMats) {
       m.opacity = 0.18 + 0.8 * t;
@@ -5702,6 +5703,12 @@ class Music {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
     const portrait = camera.aspect < 0.9;
     const fp = camMode === 3 && currentView && currentView.cockpit;
+    // тонировка «как в жизни»: снаружи — как выставлено, изнутри — стекло лишь чуть затемнено (видно дорогу)
+    if (currentView && currentView.glassMats && currentView.fpTint !== !!fp) {
+      currentView.fpTint = !!fp;
+      if (fp) for (const m of currentView.glassMats) { m.opacity = Math.min(m.opacity, 0.32); m.depthWrite = false; m.needsUpdate = true; }
+      else applyTint(currentView);
+    }
     if (Math.abs(camera.near - (fp ? 0.05 : 0.1)) > 1e-3) { camera.near = fp ? 0.05 : 0.1; camera.updateProjectionMatrix(); }
     if (fp) {   // из салона: глаза водителя, взгляд вперёд (можно оглянуться пальцем/мышью)
       if (orbit.id === null) { orbit.idle += dt; if (orbit.idle > 1.5) { const f = Math.exp(-dt * 3); orbit.yaw *= f; orbit.pitch *= f; } }
