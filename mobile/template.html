@@ -96,7 +96,8 @@
   body.editctl #pedals { display: grid !important; } body.editctl #quick { display: flex !important; }
   body.editctl .edt { outline: 2px dashed rgba(31,224,138,.75); outline-offset: 3px; border-radius: 14px; cursor: move; }
   body.editctl .edt.cur { outline: 3px solid var(--acc); box-shadow: 0 0 22px rgba(31,224,138,.55); }
-  body.editctl #hud, body.editctl #topbtns, body.editctl #sheet, body.editctl #sgu, body.editctl #kbhelp { display: none !important; }
+  body.editctl #tacho, body.editctl #hud { display: block !important; pointer-events: auto !important; }
+  body.editctl #topbtns, body.editctl #sheet, body.editctl #sgu, body.editctl #kbhelp { display: none !important; }
   #ctlEdit { position: fixed; left: 50%; top: calc(10px + var(--sat)); transform: translateX(-50%); z-index: 30; display: none;
     width: min(440px, calc(100% - 20px)); padding: 10px 12px; border-radius: 16px; background: rgba(8,20,14,.94); border: 1px solid var(--cardLine); }
   body.editctl #ctlEdit { display: block; }
@@ -532,13 +533,22 @@
     </div>
     <div style="margin-top:10px;font-size:13px;opacity:.85">⚙ Коробка передач</div>
     <div class="chips transModes" style="margin-top:6px"></div>
-    <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
+    <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки и спидометр</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
     <div class="card"><h3><i>🎥</i>Камера</h3>
     <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
     <div class="card"><h3><i>🔊</i>Звук</h3>
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Музыка в лобби</span><output id="musOut"></output></label><input type="range" id="musVol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Спецсигнал «Хазард»</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div></div>
+    <div class="card"><h3><i>🏙</i>Город</h3>
+    <div style="font-size:12px;opacity:.75;margin-bottom:6px">Трафик</div>
+    <div class="chips" id="trafModes"></div>
+    <div style="font-size:12px;opacity:.75;margin:10px 0 6px">ДПС</div>
+    <div class="chips" id="dpsModes"></div>
+    <div style="font-size:12px;opacity:.75;margin:10px 0 6px">Люди</div>
+    <div class="chips"><button class="chip" disabled style="opacity:.5">скоро</button></div>
+    <div style="font-size:12px;opacity:.75;margin-top:8px">Машины ездят по Гудермесу по своим полосам и пропускают тебя. Свою машину это не замедляет — трафик в упрощённых моделях.</div>
+    <div style="font-size:10px;opacity:.5;margin-top:6px">Модели трафика: «Moskvich 2141», «Mercedes Sprinter» — kuwalol93 (CC BY 4.0); «Police siren» — Epicplayz (CC BY 4.0); «2014 Skoda Octavia» — BloxBloger (CC BY-NC 4.0, только в бесплатной версии). Упрощены для игры.</div></div>
     <div class="card"><h3><i>🌤</i>Небо и время суток</h3>
     <div class="chips" id="skyModes"></div>
     <div style="font-size:12px;opacity:.75;margin-top:8px">Облака плывут по ветру. Вечером — закат, ночью — звёзды, фонари и фары. Клавиша <b>U</b> — переключить.</div></div>
@@ -553,7 +563,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху / из салона</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>

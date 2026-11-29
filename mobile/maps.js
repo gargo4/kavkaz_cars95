@@ -1296,7 +1296,18 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
   };
   const update2 = (cam) => { update(cam); if (lastNight < 0.25) poolMeshes.forEach((m) => { m.visible = false; }); };
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight };
+  // полосы для трафика в координатах мира: ns — вдоль z (x = const), ew — вдоль x (z = const)
+  const lanes = roads.map((r) => {
+    const offs = r.id === 'AV' ? [MED + PW * 0.25, MED + PW * 0.75] : r.hw ? [r.h * 0.27, r.h * 0.75] : [r.h * 0.5];
+    if (r.ns) return { ns: true, c: -r.c, a: Math.max(r.a, W0 + 3), b: Math.min(r.b, W1 - 3), offs, id: r.id };
+    return { ns: false, c: r.c, a: -Math.min(r.b, U1 - 3), b: -Math.max(r.a, U0 + 3), offs, id: r.id };
+  });
+  lanes.forEach((L) => {   // перекрёстки: где поперечная дорога пересекает эту
+    L.cross = [];
+    lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
+    L.cross.sort((p, q) => p.t - q.t);
+  });
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, lanes };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов

@@ -33,6 +33,7 @@ parts = [
     (root / "mobile" / "neon.js").read_text(encoding="utf-8"),
     (root / "mobile" / "maps.js").read_text(encoding="utf-8"),
     (root / "mobile" / "sky.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "traffic.js").read_text(encoding="utf-8"),
     (root / "mobile" / "music.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]
@@ -49,6 +50,10 @@ _total = sum(f.stat().st_size for f in (root / "assets" / "cars").glob("*.glb"))
 EMBED = _total < 80e6   # модели в полном качестве весят много — тогда play.html грузит их рядом из assets/ (нужен сервер)
 for glb in (sorted((root / "assets" / "cars").glob("*.glb")) if EMBED else []):
     rel = f"assets/cars/{glb.name}"
+    if rel in local:
+        local = local.replace(rel, "data:model/gltf-binary;base64," + base64.b64encode(glb.read_bytes()).decode())
+for glb in sorted((root / "assets" / "traffic").glob("*.glb")):   # трафик лёгкий — встраиваем всегда
+    rel = f"assets/traffic/{glb.name}"
     if rel in local:
         local = local.replace(rel, "data:model/gltf-binary;base64," + base64.b64encode(glb.read_bytes()).decode())
 for mf in sorted((root / "assets" / "music").glob("*.mp4")):

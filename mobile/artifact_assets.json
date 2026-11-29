@@ -9,5 +9,12 @@
  "assets/cars/priora.glb": "/_blob/aa7be760ef8f6cf56b415dceb28dfa9a",
  "assets/cars/bumer.glb": "/_blob/098eb47838d676efdc740edfc38dff1d",
  "assets/cars/changan.glb": "/_blob/5ce665f2a3301b2adcee7165e38a4230",
- "assets/music/lobby.mp4": "/_blob/4a46473ab929d3f0af80efe914f2c37a"
+ "assets/music/lobby.mp4": "/_blob/4a46473ab929d3f0af80efe914f2c37a",
+ "assets/traffic/niva.glb": "/_blob/d7453955c63256145cb394a10e120d06",
+ "assets/traffic/volga.glb": "/_blob/98e3baadcc1d2ce645de2ee71b97e9aa",
+ "assets/traffic/changan.glb": "/_blob/107f3d653a52fd91f7eef88fb1166bbf",
+ "assets/traffic/moskvich.glb": "/_blob/75b584f278432bf8b1409b196cb3ce5d",
+ "assets/traffic/sprinter.glb": "/_blob/476395587d5282811b3278663b7df703",
+ "assets/traffic/skoda.glb": "/_blob/11be112fa7c89037cb681349fa52865a",
+ "assets/traffic/siren.glb": "/_blob/17dbf105f002c2348684598a73553310"
 }

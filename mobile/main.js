@@ -187,6 +187,7 @@
     if (!mapCache[mapId]) { mapCache[mapId] = buildGudermes(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
+  let trafMap = undefined;   // для какой карты сейчас трафик
   const spawnAt = () => { const s = curMap ? curMap.spawn : [0, 0, 0]; veh.reset(s[0], s[1], s[2]); };
 
   // ===================================================== ГАРАЖ (лобби)
@@ -362,6 +363,7 @@
     view.turnGlows = [];
     view.turnMats.forEach((m) => { m.emissive = new THREE.Color(0xff5200); m.emissiveIntensity = 0.05; });
     view.body.add(sc); view.custom = true;
+    if (view.cockpit) { view.cockpit.wheel.parent.remove(view.cockpit.wheel); view.cockpit = null; }
     applyPaint(view);
     applyTint(view);
     attachStrobes(view);
@@ -392,6 +394,20 @@
     }
     return modelCache[id];
   }
+
+  // ---- трафик (лёгкие модели assets/traffic) ----
+  const loadGlbUrl = (url) => (gltfReady || Promise.resolve(false)).then((ok) => ok ? new Promise((res) => {
+    new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
+  }) : null);
+  const traffic = new Traffic(scene, loadGlbUrl);
+  let trafLevel = 1, dpsOn = true;
+  try { const v = localStorage.getItem('traffic'); if (v !== null) trafLevel = +v; dpsOn = localStorage.getItem('dps') !== '0'; } catch (_) { /* ок */ }
+  const applyTraffic = () => {
+    traffic.configure(trafLevel, dpsOn, isTouch);
+    document.querySelectorAll('#trafModes [data-tr]').forEach((b) => b.classList.toggle('sel', +b.dataset.tr === trafLevel));
+    document.querySelectorAll('#dpsModes [data-dps]').forEach((b) => b.classList.toggle('sel', (b.dataset.dps === '1') === dpsOn));
+    try { localStorage.setItem('traffic', String(trafLevel)); localStorage.setItem('dps', dpsOn ? '1' : '0'); } catch (_) { /* ок */ }
+  };
 
   // ---- цвет кузова (запоминается для каждой машины) ----
   function paintKey(id) { return 'paint_' + id; }
@@ -1132,7 +1148,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -1376,7 +1392,7 @@
     resize();
   }
   $('menuBtn').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
-  $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); });
+  $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 4; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху', 'Камера: из салона'][camMode]); });
 
   // загрузка своей .glb (GLTFLoader подтягиваем лениво; если не вышло — кнопку не показываем)
   {
@@ -1515,7 +1531,7 @@
     // свободная камера: V — отлететь, Ctrl — назад к машине
     if (take('KeyV') && !freeCam) enterFreeCam();
     if (freeCam && (keys.has('ControlLeft') || keys.has('ControlRight'))) exitFreeCam();
-    if (!freeCam && take('KeyC')) camMode = (camMode + 1) % 3;
+    if (!freeCam && take('KeyC')) { camMode = (camMode + 1) % 4; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху', 'Камера: из салона'][camMode]); }
     if (take('KeyR') || take('act:reset')) { spawnAt(); skidCount = 0; skidMesh.count = 0; }
     let inp = readInput();
     if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
@@ -1547,7 +1563,12 @@
       const hit = collideMap(veh, curMap, CARS[carId]);
       if (hit > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, hit / 8)); }
       if (hit > 3) hitNow = Math.max(hitNow, hit);
+      const th = traffic.collide(veh, CARS[carId]);
+      if (th > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, th / 8)); }
+      if (th > 3) hitNow = Math.max(hitNow, th);
     }
+    if (trafMap !== curMap) { trafMap = curMap; traffic.setMap(curMap); }
+    traffic.update(dt, veh, true);
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
@@ -1646,6 +1667,39 @@
     renderer.render(garage, camera);
   }
 
+  // ---- вид из салона: точка глаз водителя + свой руль (крутится вместе с колёсами) ----
+  const STEER_RE = /steer|руль|leather_wheel/i;
+  function buildCockpit(v) {
+    const R = v.root, B = v.body, save = [R.position.clone(), R.rotation.y, B.position.clone(), B.rotation.x, B.rotation.z];
+    R.position.set(0, 0, 0); R.rotation.y = 0; B.position.set(0, 0, 0); B.rotation.x = B.rotation.z = 0; R.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(B), meshes = [];
+    // родной руль модели (меши с материалом steer…/leather_wheel): прячем, а свой ставим на его место
+    const sBox = new THREE.Box3(), steerMs = [];
+    B.traverse((o) => { if (!o.isMesh) return; const mn = (o.material && o.material.name) || ''; if (STEER_RE.test(mn) || STEER_RE.test(o.name || '')) { const bb = new THREE.Box3().setFromObject(o); if (bb.getSize(new THREE.Vector3()).length() < 0.8) { steerMs.push(o); sBox.union(bb); return; } } meshes.push(o); });
+    const W = box.max.x - box.min.x, L = box.max.z - box.min.z, H = box.max.y - box.min.y, zMid = (box.max.z + box.min.z) / 2;
+    const dx = W * 0.2, ez = zMid - L * 0.04;                       // руль слева (x>0 — левый борт)
+    const rc = new THREE.Raycaster(new THREE.Vector3(dx, box.max.y + 1, ez), new THREE.Vector3(0, -1, 0));
+    const hit = rc.intersectObjects(meshes, false)[0];
+    const roof = hit && hit.point.y > box.min.y + H * 0.6 ? hit.point.y : box.min.y + H * 0.92;
+    const eye = new THREE.Vector3(dx, Math.min(roof - 0.2, box.min.y + H * 0.8), ez);
+    // руль: обод + три спицы + ступица; наклон верхом к водителю
+    const wheel = new THREE.Group(), spin = new THREE.Group(); wheel.add(spin);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.1 });
+    spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.017, 8, 32), mat));
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.05, 16), mat); hub.rotation.x = Math.PI / 2; spin.add(hub);
+    for (const a of [0, 2.2, -2.2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.022, 0.016), mat); sp.position.set(Math.cos(a - Math.PI / 2) * 0.09, Math.sin(a - Math.PI / 2) * 0.09, 0); sp.rotation.z = a - Math.PI / 2; spin.add(sp); }
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0xc8c8c8 })); mark.position.set(0, 0.18, 0.005); spin.add(mark);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.3, 10), mat); col.rotation.x = Math.PI / 2; col.position.z = 0.16; wheel.add(col);
+    wheel.position.set(dx, eye.y - 0.4, ez + 0.48); wheel.rotation.x = -0.42; wheel.rotation.y = Math.PI;   // лицом к водителю
+    if (steerMs.length) {
+      const c = sBox.getCenter(new THREE.Vector3());
+      if (Math.abs(c.x - dx) < 0.35 && c.y < eye.y && c.z > eye.z) { steerMs.forEach((o) => { o.visible = false; }); wheel.position.copy(c); eye.x = c.x; }
+    }
+    B.add(wheel);
+    R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
+    v.cockpit = { eye, wheel, spin };
+  }
+
   function syncView(dt, inp) {
     const v = currentView; if (!v) return;
     v.root.position.set(veh.x, 0, veh.z);
@@ -1671,6 +1725,8 @@
     }
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
+    if (!v.cockpit) buildCockpit(v);
+    v.cockpit.spin.rotation.z = veh.steer * 1.3 * 12;   // руль ≈ 12 оборотов колёс на угол (передаточное)
     tickNeon();
   }
 
@@ -1720,10 +1776,28 @@
     camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
     sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z)); sun.target.position.set(veh.x, 0, veh.z);
   }
+  const _eye = new THREE.Vector3(), _fwd = new THREE.Vector3();
   function updateCamera(dt) {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
     const portrait = camera.aspect < 0.9;
-    const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode];
+    const fp = camMode === 3 && currentView && currentView.cockpit;
+    if (Math.abs(camera.near - (fp ? 0.05 : 0.1)) > 1e-3) { camera.near = fp ? 0.05 : 0.1; camera.updateProjectionMatrix(); }
+    if (fp) {   // из салона: глаза водителя, взгляд вперёд (можно оглянуться пальцем/мышью)
+      if (orbit.id === null) { orbit.idle += dt; if (orbit.idle > 1.5) { const f = Math.exp(-dt * 3); orbit.yaw *= f; orbit.pitch *= f; } }
+      currentView.body.updateMatrixWorld(true);
+      currentView.body.localToWorld(_eye.copy(currentView.cockpit.eye));
+      camera.position.copy(_eye);
+      const yaw = clamp(orbit.yaw, -2.4, 2.4), pitch = clamp(-orbit.pitch * 0.6, -0.5, 0.4);
+      const az = veh.heading + yaw;
+      _fwd.set(Math.sin(az) * Math.cos(pitch), Math.sin(pitch) - 0.06, Math.cos(az) * Math.cos(pitch));
+      camera.lookAt(_eye.x + _fwd.x, _eye.y + _fwd.y, _eye.z + _fwd.z);
+      const fov = portrait ? 80 : 70;
+      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z));
+      sun.target.position.set(veh.x, 0, veh.z);
+      return;
+    }
+    const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode > 2 ? 0 : camMode];
     const z = camMode === 2 ? 1 : camZoom;
     const dist = (mode.d * (portrait ? 1.05 : 1) + veh.speed * 0.025) * z, h = (mode.h + veh.speed * 0.008) * (0.55 + 0.45 * z);
     const kRot = manual ? 0 : (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
@@ -1757,6 +1831,14 @@
       row.addEventListener('click', (e) => { const b = e.target.closest('[data-trans]'); if (b) setTrans(b.dataset.trans); });
     });
     setTrans(manual ? 'manual' : 'auto');
+  }
+  {
+    const tr = $('trafModes'), dp = $('dpsModes');
+    [[0, 'Выкл'], [1, 'Мало'], [2, 'Много']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.tr = v; b.textContent = n; tr.appendChild(b); });
+    [['1', 'Есть'], ['0', 'Нет']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.dps = v; b.textContent = n; dp.appendChild(b); });
+    tr.addEventListener('click', (e) => { const b = e.target.closest('[data-tr]'); if (b) { trafLevel = +b.dataset.tr; applyTraffic(); } });
+    dp.addEventListener('click', (e) => { const b = e.target.closest('[data-dps]'); if (b) { dpsOn = b.dataset.dps === '1'; traffic.clear(); applyTraffic(); } });
+    applyTraffic();
   }
   {
     const row = $('skyModes');
