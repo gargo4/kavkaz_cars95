@@ -1299,8 +1299,9 @@ function buildGudermes(asphaltMap, lowSpec) {
   // полосы для трафика в координатах мира: ns — вдоль z (x = const), ew — вдоль x (z = const)
   const lanes = roads.map((r) => {
     const offs = r.id === 'AV' ? [MED + PW * 0.25, MED + PW * 0.75] : r.hw ? [r.h * 0.27, r.h * 0.75] : [r.h * 0.5];
-    if (r.ns) return { ns: true, c: -r.c, a: Math.max(r.a, W0 + 3), b: Math.min(r.b, W1 - 3), offs, id: r.id };
-    return { ns: false, c: r.c, a: -Math.min(r.b, U1 - 3), b: -Math.max(r.a, U0 + 3), offs, id: r.id };
+    const hw = r.id === 'AV' ? MED + PW : r.h;   // полуширина проезжей части
+    if (r.ns) return { ns: true, c: -r.c, a: Math.max(r.a, W0 + 3), b: Math.min(r.b, W1 - 3), offs, id: r.id, hw, walk: r.walk };
+    return { ns: false, c: r.c, a: -Math.min(r.b, U1 - 3), b: -Math.max(r.a, U0 + 3), offs, id: r.id, hw, walk: r.walk };
   });
   lanes.forEach((L) => {   // перекрёстки: где поперечная дорога пересекает эту
     L.cross = [];

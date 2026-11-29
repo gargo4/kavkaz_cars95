@@ -403,11 +403,16 @@
     new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
   }) : null);
   const traffic = new Traffic(scene, loadGlbUrl);
-  traffic.onEvent = (e) => toast({ chase: '🚨 ДПС: «Водитель, остановитесь!» — за тобой погоня', caught: '🚓 ДПС догнали. Отпустили с предупреждением', escaped: '😎 Ушёл от ДПС' }[e] || e);
+  const peds = new Pedestrians(scene); traffic.peds = peds;
+  let pedLevel = 1;
+  try { const v = localStorage.getItem('peds'); if (v !== null) pedLevel = +v; } catch (_) { /* ок */ }
+  traffic.onEvent = (e) => toast({ chase: '🚨 ДПС: «Водитель, остановитесь!» — за тобой погоня', red: '🚦 Проехал на красный', red_dps: '🚨 Проехал на красный прямо перед ДПС!', caught: '🚓 ДПС догнали. Отпустили с предупреждением', escaped: '😎 Ушёл от ДПС' }[e] || e);
   let trafLevel = 1, dpsOn = true;
   try { const v = localStorage.getItem('traffic'); if (v !== null) trafLevel = +v; dpsOn = localStorage.getItem('dps') !== '0'; } catch (_) { /* ок */ }
   const applyTraffic = () => {
-    traffic.configure(trafLevel, dpsOn, isTouch);
+    traffic.configure(trafLevel, dpsOn, isTouch); peds.configure(pedLevel, isTouch);
+    document.querySelectorAll('#pedModes [data-pd]').forEach((b) => b.classList.toggle('sel', +b.dataset.pd === pedLevel));
+    try { localStorage.setItem('peds', String(pedLevel)); } catch (_) { /* ок */ }
     document.querySelectorAll('#trafModes [data-tr]').forEach((b) => b.classList.toggle('sel', +b.dataset.tr === trafLevel));
     document.querySelectorAll('#dpsModes [data-dps]').forEach((b) => b.classList.toggle('sel', (b.dataset.dps === '1') === dpsOn));
     try { localStorage.setItem('traffic', String(trafLevel)); localStorage.setItem('dps', dpsOn ? '1' : '0'); } catch (_) { /* ок */ }
@@ -1571,8 +1576,14 @@
       if (th > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, th / 8)); }
       if (th > 3) hitNow = Math.max(hitNow, th);
     }
-    if (trafMap !== curMap) { trafMap = curMap; traffic.setMap(curMap); }
+    if (trafMap !== curMap) {
+      trafMap = curMap;
+      if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap);   // светофоры — часть карты
+      traffic.setMap(curMap); peds.setMap(curMap);
+    }
+    if (curMap && curMap.tl) curMap.tl.update(dt);
     traffic.update(dt, veh, true);
+    peds.update(dt, veh, traffic.cars);
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
@@ -1789,6 +1800,9 @@
     const tr = $('trafModes'), dp = $('dpsModes');
     [[0, 'Выкл'], [1, 'Мало'], [2, 'Много']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.tr = v; b.textContent = n; tr.appendChild(b); });
     [['1', 'Есть'], ['0', 'Нет']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.dps = v; b.textContent = n; dp.appendChild(b); });
+    const pd = $('pedModes');
+    [[0, 'Выкл'], [1, 'Мало'], [2, 'Много']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.pd = v; b.textContent = n; pd.appendChild(b); });
+    pd.addEventListener('click', (e) => { const b = e.target.closest('[data-pd]'); if (b) { pedLevel = +b.dataset.pd; applyTraffic(); } });
     tr.addEventListener('click', (e) => { const b = e.target.closest('[data-tr]'); if (b) { trafLevel = +b.dataset.tr; applyTraffic(); } });
     dp.addEventListener('click', (e) => { const b = e.target.closest('[data-dps]'); if (b) { dpsOn = b.dataset.dps === '1'; traffic.clear(); applyTraffic(); } });
     applyTraffic();

@@ -90,7 +90,7 @@ class Traffic {
   }
   // уровень: 0 — выкл, 1 — мало, 2 — много
   configure(level, dps, isTouch) { this.level = level; this.dps = dps; this.max = level === 0 ? 0 : (level === 1 ? 6 : 12) + (isTouch ? 0 : 4); }
-  setMap(map) { this.clear(); this.map = map; this.lanes = map && map.lanes ? map.lanes : null; this.graph = null; }
+  setMap(map) { this.clear(); this.map = map; this.lanes = map && map.lanes ? map.lanes : null; this.graph = null; this.tl = map ? map.tl : null; this.redFlag = -1; }
   clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
   get chasing() { return this.cars.some((c) => c.mode === 'chase'); }
   _load() {
@@ -244,6 +244,7 @@ class Traffic {
     if (this.cars.length < this.max && Math.random() < 0.2) this._add(px, pz);
     while (this.cars.length > this.max) { const k = this.cars.findIndex((c) => c.mode !== 'chase'); if (k < 0) break; this.scene.remove(this.cars[k].obj); this.cars.splice(k, 1); }
 
+    if (this.tl) this._redCheck(veh, pv);
     for (const c of this.cars) {
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
       const dP = Math.hypot(px - c.x, pz - c.z);
@@ -272,6 +273,13 @@ class Traffic {
         const r = this.lanes[c.li];
         if (c.mode === 'lane') {
           c.t = this._proj(c.li, c.x, c.z);
+          // ближайший перекрёсток впереди со светофором — запомнить стоп-линию
+          if (!c.tl && this.tl) {
+            let nb = null, na = 1e9;
+            for (const cr of r.cross) { const ah = (cr.t - c.t) * c.dir; if (ah > 0 && ah < na) { na = ah; nb = cr; } }
+            const k = nb && na < 80 ? this.tl.find(c.li, nb.o) : -1;
+            if (k >= 0) { const st = nb.t - c.dir * this.tl.stopDist(c.li, nb.o); const [sx, sz] = this._pt(c.li, c.dir, c.lane, st); c.tl = { k, ns: r.ns, sx, sz }; }
+          }
           // перекрёсток впереди — решаем заранее (один раз)
           for (const cr of r.cross) {
             const ahead = (cr.t - c.t) * c.dir;
@@ -306,9 +314,17 @@ class Traffic {
       if (c.mode !== 'chase') {
         for (const o of this.cars) if (o !== c && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) cone(o.x, o.z, 2.2);
         if (playerOn) cone(px, pz, 2.6);
+        if (this.peds) for (const p of this.peds.inRoad()) cone(p.x, p.z, 2.0);
+        // светофор: красный — стоим у стоп-линии; жёлтый — стоим, если ещё далеко
+        if (c.tl) {
+          const al = (c.tl.sx - c.x) * fx + (c.tl.sz - c.z) * fz;
+          if (al < -0.5 || (c.mode === 'uturn')) c.tl = null;
+          else { const st = this.tl.state(c.tl.k, c.tl.ns); if (st === 'r' || (st === 'y' && al > 3 + c.v * 0.6)) gap = Math.min(gap, al + 6.2); }
+        }
         if (gap < 7) vwant = 0; else if (gap < 18) vwant = Math.min(vwant, c.vmax * (gap - 7) / 11);
       } else {
         for (const o of this.cars) if (o !== c) cone(o.x, o.z, 2.0);
+        if (this.peds) for (const p of this.peds.inRoad()) cone(p.x, p.z, 1.8);
         if (gap < 9) vwant = Math.min(vwant, 2);
         if (dP < 10) vwant = Math.min(vwant, pv + 1);                              // догнал — держится рядом
       }
@@ -324,6 +340,18 @@ class Traffic {
       c.obj.position.set(c.x, 0, c.z); c.obj.rotation.y = c.h;
       if (c.lights) dpsFlash(c.lights, c.mode === 'chase' || c.mode === 'cool', this.t);
     }
+  }
+  // игрок проехал перекрёсток на красный: ДПС рядом — погоня
+  _redCheck(veh, pv) {
+    let inside = -1;
+    this.tl.list.forEach((ix, k) => { if (Math.abs(veh.x - ix.x) < ix.hwN && Math.abs(veh.z - ix.z) < ix.hwE) inside = k; });
+    if (inside === this.redFlag) return;
+    this.redFlag = inside; if (inside < 0 || pv < 5) return;
+    const ns = Math.abs(Math.cos(veh.heading)) > Math.abs(Math.sin(veh.heading));
+    if (this.tl.state(inside, ns) !== 'r') return;
+    const d = this.cars.find((c) => c.dps && c.mode !== 'chase' && c.mode !== 'cool' && Math.hypot(c.x - veh.x, c.z - veh.z) < 90);
+    if (this.onEvent) this.onEvent(d ? 'red_dps' : 'red');
+    if (d && !this.chasing) this._startChase(d);
   }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
   collide(veh, cfg) {
