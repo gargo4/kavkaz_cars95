@@ -563,7 +563,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху / из салона</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>
@@ -4283,7 +4283,6 @@ class Music {
       loadGlbUrl(SIREN_URL).then((sr) => { if (sr && view.dpsLights === lv.lights) lv.addSiren(sr); });
     } else view.dpsLights = null;
     view.body.add(sc); view.custom = true;
-    if (view.cockpit) { view.cockpit.wheel.parent.remove(view.cockpit.wheel); view.cockpit = null; }
     applyPaint(view);
     applyTint(view);
     attachStrobes(view);
@@ -4432,7 +4431,6 @@ class Music {
   function tintLevel(id) { try { const v = localStorage.getItem('tint_' + id); if (v != null) return parseFloat(v); } catch (_) { /* ок */ } return 0.55; }
   function applyTint(view) {
     if (!view || !view.glassMats) return;
-    view.fpTint = false;
     const t = tintLevel(view.id);
     for (const m of view.glassMats) {
       m.opacity = 0.18 + 0.8 * t;
@@ -5314,7 +5312,7 @@ class Music {
     resize();
   }
   $('menuBtn').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
-  $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 4; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху', 'Камера: из салона'][camMode]); });
+  $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); });
 
   // загрузка своей .glb (GLTFLoader подтягиваем лениво; если не вышло — кнопку не показываем)
   {
@@ -5453,7 +5451,7 @@ class Music {
     // свободная камера: V — отлететь, Ctrl — назад к машине
     if (take('KeyV') && !freeCam) enterFreeCam();
     if (freeCam && (keys.has('ControlLeft') || keys.has('ControlRight'))) exitFreeCam();
-    if (!freeCam && take('KeyC')) { camMode = (camMode + 1) % 4; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху', 'Камера: из салона'][camMode]); }
+    if (!freeCam && take('KeyC')) { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); }
     if (take('KeyR') || take('act:reset')) { spawnAt(); skidCount = 0; skidMesh.count = 0; }
     let inp = readInput();
     if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
@@ -5589,41 +5587,6 @@ class Music {
     renderer.render(garage, camera);
   }
 
-  // ---- вид из салона: точка глаз водителя + свой руль (крутится вместе с колёсами) ----
-  const STEER_RE = /steer|руль|leather_wheel/i;
-  function buildCockpit(v) {
-    const R = v.root, B = v.body, save = [R.position.clone(), R.rotation.y, B.position.clone(), B.rotation.x, B.rotation.z];
-    R.position.set(0, 0, 0); R.rotation.y = 0; B.position.set(0, 0, 0); B.rotation.x = B.rotation.z = 0; R.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(B), meshes = [];
-    // родной руль модели (меши с материалом steer…/leather_wheel): прячем, а свой ставим на его место
-    const sBox = new THREE.Box3(), steerMs = [];
-    B.traverse((o) => { if (!o.isMesh) return; const mn = (o.material && o.material.name) || ''; if (STEER_RE.test(mn) || STEER_RE.test(o.name || '')) { const bb = new THREE.Box3().setFromObject(o); if (bb.getSize(new THREE.Vector3()).length() < 0.8) { steerMs.push(o); sBox.union(bb); return; } } meshes.push(o); });
-    const W = box.max.x - box.min.x, L = box.max.z - box.min.z, H = box.max.y - box.min.y, zMid = (box.max.z + box.min.z) / 2;
-    // глаза водителя: ~1 м за передней осью (раньше считали от середины кузова — выходило с заднего сиденья)
-    const fA = v.pivots && v.pivots[0] ? Math.max(v.pivots[0].position.z, v.pivots[1].position.z) : zMid + L * 0.28;
-    const dx = W * 0.2, ez = Math.min(fA - 0.95, zMid + L * 0.12);   // руль слева (x>0 — левый борт)
-    const rc = new THREE.Raycaster(new THREE.Vector3(dx, box.max.y + 1, ez), new THREE.Vector3(0, -1, 0));
-    const hit = rc.intersectObjects(meshes, false)[0];
-    const roof = hit && hit.point.y > box.min.y + H * 0.6 ? hit.point.y : box.min.y + H * 0.92;
-    const eye = new THREE.Vector3(dx, Math.min(roof - 0.17, box.min.y + H * 0.84), ez);
-    // руль: обод + три спицы + ступица; наклон верхом к водителю
-    const wheel = new THREE.Group(), spin = new THREE.Group(); wheel.add(spin);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.1 });
-    spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.017, 8, 32), mat));
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.05, 16), mat); hub.rotation.x = Math.PI / 2; spin.add(hub);
-    for (const a of [0, 2.2, -2.2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.022, 0.016), mat); sp.position.set(Math.cos(a - Math.PI / 2) * 0.09, Math.sin(a - Math.PI / 2) * 0.09, 0); sp.rotation.z = a - Math.PI / 2; spin.add(sp); }
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0xc8c8c8 })); mark.position.set(0, 0.18, 0.005); spin.add(mark);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.3, 10), mat); col.rotation.x = Math.PI / 2; col.position.z = 0.16; wheel.add(col);
-    wheel.position.set(dx, eye.y - 0.4, ez + 0.48); wheel.rotation.x = -0.42; wheel.rotation.y = Math.PI;   // лицом к водителю
-    if (steerMs.length) {
-      const c = sBox.getCenter(new THREE.Vector3());
-      if (Math.abs(c.x - dx) < 0.35 && c.y < eye.y && Math.abs(c.z - (ez + 0.48)) < 0.6) { steerMs.forEach((o) => { o.visible = false; }); wheel.position.copy(c); eye.x = c.x; eye.z = c.z - 0.5; }
-    }
-    B.add(wheel);
-    R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
-    v.cockpit = { eye, wheel, spin };
-  }
-
   function syncView(dt, inp) {
     const v = currentView; if (!v) return;
     v.root.position.set(veh.x, 0, veh.z);
@@ -5650,8 +5613,6 @@ class Music {
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
     if (v.dpsLights) dpsFlash(v.dpsLights, hazard || strobesOn || siren.mode !== 'off', clock);
-    if (!v.cockpit) buildCockpit(v);
-    v.cockpit.spin.rotation.z = veh.steer * 1.3 * 12;   // руль ≈ 12 оборотов колёс на угол (передаточное)
     tickNeon();
   }
 
@@ -5701,34 +5662,11 @@ class Music {
     camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
     sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z)); sun.target.position.set(veh.x, 0, veh.z);
   }
-  const _eye = new THREE.Vector3(), _fwd = new THREE.Vector3();
   function updateCamera(dt) {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
     const portrait = camera.aspect < 0.9;
-    const fp = camMode === 3 && currentView && currentView.cockpit;
-    // тонировка «как в жизни»: снаружи — как выставлено, изнутри — стекло лишь чуть затемнено (видно дорогу)
-    if (currentView && currentView.glassMats && currentView.fpTint !== !!fp) {
-      currentView.fpTint = !!fp;
-      if (fp) for (const m of currentView.glassMats) { m.opacity = Math.min(m.opacity, 0.32); m.depthWrite = false; m.needsUpdate = true; }
-      else applyTint(currentView);
-    }
-    if (Math.abs(camera.near - (fp ? 0.05 : 0.1)) > 1e-3) { camera.near = fp ? 0.05 : 0.1; camera.updateProjectionMatrix(); }
-    if (fp) {   // из салона: глаза водителя, взгляд вперёд (можно оглянуться пальцем/мышью)
-      if (orbit.id === null) { orbit.idle += dt; if (orbit.idle > 1.5) { const f = Math.exp(-dt * 3); orbit.yaw *= f; orbit.pitch *= f; } }
-      currentView.body.updateMatrixWorld(true);
-      currentView.body.localToWorld(_eye.copy(currentView.cockpit.eye));
-      camera.position.copy(_eye);
-      const yaw = clamp(orbit.yaw, -2.4, 2.4), pitch = clamp(-orbit.pitch * 0.6, -0.5, 0.4);
-      const az = veh.heading + yaw;
-      _fwd.set(Math.sin(az) * Math.cos(pitch), Math.sin(pitch) - 0.06, Math.cos(az) * Math.cos(pitch));
-      camera.lookAt(_eye.x + _fwd.x, _eye.y + _fwd.y, _eye.z + _fwd.z);
-      const fov = portrait ? 76 : 66;
-      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z));
-      sun.target.position.set(veh.x, 0, veh.z);
-      return;
-    }
-    const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode > 2 ? 0 : camMode];
+
+    const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode];
     const z = camMode === 2 ? 1 : camZoom;
     const dist = mode.d * (portrait ? 1.05 : 1) * z, h = mode.h * (0.55 + 0.45 * z);   // без отъезда камеры от скорости
     const kRot = manual ? 0 : (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
