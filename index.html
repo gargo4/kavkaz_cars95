@@ -6389,8 +6389,16 @@ class Music {
       }
       const fs = Math.round(cv.height * 0.035); g.font = `900 ${fs}px Arial, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.85)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
       g.fillText('kavkaz_cars · ' + CARS[carId].name, cv.width - fs, cv.height - fs);
-      const a = document.createElement('a'); a.download = 'kavkaz_cars_' + Date.now() + '.png'; a.href = cv.toDataURL('image/png'); a.click();
-      toast('📸 Снимок сохранён');
+      const name = 'kavkaz_cars_' + Date.now() + '.png';
+      // внутри Claude (артефакт) скачивание — через его «downloads», на сайте — обычной ссылкой
+      cv.toBlob(async (blob) => {
+        try {
+          const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+          if (dl) { await dl.save({ filename: name, data: blob }); toast('📸 Снимок сохранён'); return; }
+        } catch (_) { toast('Снимок не сохранён'); return; }
+        const a = document.createElement('a'); a.download = name; a.href = URL.createObjectURL(blob); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast('📸 Снимок сохранён');
+      }, 'image/png');
     });
   }
   let wantedShown = -1;
