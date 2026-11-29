@@ -39,6 +39,21 @@ function narrowText(g, txt, x, y, px, sx, align) {
   g.save(); g.font = plateFont(px); g.textBaseline = 'alphabetic'; g.textAlign = align || 'left';
   g.translate(x, y); g.scale(sx, 1); g.fillText(txt, 0, 0); g.restore();
 }
+// символы одной сплошной группой: части [текст, кегль] встык, по центру cx, по общей базовой линии
+function plateRun(g, parts, cx, base, maxW, sx) {
+  const gap = 3;
+  const ws = parts.map(([t, px]) => { g.font = plateFont(px); return [...t].map((ch) => g.measureText(ch).width); });
+  let total = 0; ws.forEach((a) => a.forEach((w) => { total += w * sx + gap; })); total -= gap;
+  const k = total > maxW ? maxW / total : 1;          // не влезает — ужимаем по ширине
+  let x = cx - total * k / 2;
+  parts.forEach(([t, px], i) => {
+    [...t].forEach((ch, j) => {
+      g.save(); g.font = plateFont(px); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+      g.translate(x, base); g.scale(sx * k, 1); g.fillText(ch, 0, 0); g.restore();
+      x += (ws[i][j] * sx + gap) * k;
+    });
+  });
+}
 function blueBand(g, H, code, drawFlag) {
   g.fillStyle = '#1f4fb4'; g.fillRect(14, 14, 92, H - 28);
   drawFlag(g, 26, 34, 68, 44);
@@ -59,9 +74,7 @@ function drawPlate(cv, st) {
     const reg = String(st.r || '95').replace(/\D/g, '').slice(0, 3) || '95';
     const rx = 760;
     g.lineWidth = 6; g.beginPath(); g.moveTo(rx, 10); g.lineTo(rx, H - 10); g.stroke();
-    narrowText(g, t[0], 60, 186, 150, 0.95);
-    narrowText(g, t.slice(1, 4), 165, 196, 190, 0.92);
-    narrowText(g, t.slice(4, 6), 560, 186, 150, 0.95);
+    plateRun(g, [[t[0], 150], [t.slice(1, 4), 190], [t.slice(4, 6), 150]], (14 + rx) / 2, 192, rx - 50, 0.95);
     narrowText(g, reg, (rx + W - 10) / 2, 132, reg.length === 3 ? 118 : 128, reg.length === 3 ? 0.78 : 0.95, 'center');
     narrowText(g, 'RUS', 840, 200, 44, 0.95, 'center');
     const fx = 895, fy = 168, fw = 66, fh = 36;
@@ -74,7 +87,7 @@ function drawPlate(cv, st) {
     });
     const reg = String(st.r || '01').replace(/\D/g, '').slice(0, 2).padStart(2, '0');
     g.fillStyle = '#111';
-    narrowText(g, t.slice(0, 3) + ' ' + t.slice(3, 6), 450, 190, 180, 0.88, 'center');
+    plateRun(g, [[t, 180]], (106 + 830) / 2, 190, 690, 0.9);
     g.lineWidth = 6; g.beginPath(); g.moveTo(830, 10); g.lineTo(830, H - 10); g.stroke();
     narrowText(g, reg, 932, 180, 160, 0.9, 'center');
   } else if (c === 'am') {
@@ -82,7 +95,7 @@ function drawPlate(cv, st) {
       const cols = ['#d90012', '#0033a0', '#f2a800']; cols.forEach((col, i) => { gg.fillStyle = col; gg.fillRect(x, y + i * h / 3, w, h / 3 + 1); });
     });
     g.fillStyle = '#111';
-    narrowText(g, t.slice(0, 2) + ' ' + t.slice(2, 4) + ' ' + t.slice(4, 7), 575, 190, 180, 0.88, 'center');
+    plateRun(g, [[t, 180]], 575, 190, 880, 0.9);
   } else {
     blueBand(g, H, 'GE', (gg, x, y, w, h) => {
       gg.fillStyle = '#fff'; gg.fillRect(x, y, w, h); gg.fillStyle = '#e8112d';
@@ -90,7 +103,7 @@ function drawPlate(cv, st) {
       [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].forEach(([a, b]) => { gg.fillRect(x + w * a - 5, y + h * b - 1.5, 10, 3); gg.fillRect(x + w * a - 1.5, y + h * b - 5, 3, 10); });
     });
     g.fillStyle = '#111';
-    narrowText(g, t.slice(0, 2) + '-' + t.slice(2, 5) + '-' + t.slice(5, 7), 575, 190, 180, 0.88, 'center');
+    plateRun(g, [[t, 180]], 575, 190, 880, 0.9);
   }
   return cv;
 }
@@ -99,7 +112,8 @@ function drawPlate(cv, st) {
 function buildPlates(spots, st) {
   const cv = drawPlate(document.createElement('canvas'), st);
   const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });   // не мерцает на бампере
   const geo = new THREE.PlaneGeometry(0.52, 0.112);
   const g = new THREE.Group();
   for (const [side, p] of Object.entries(spots)) {
