@@ -169,6 +169,7 @@ export const CARS = {
     kF: 26000, kR: 24000, cF: 2700, cR: 2500, arbF: 19000, arbR: 14000,
     length: 4.66, width: 1.82, height: 1.47, color: 0xf2f2f0, hopSpeed: 2.6,
     model: 'assets/cars/skoda_dps.glb',
+    strobes: [[0.52, 0.68, 2.045, 0, 0, 1], [-0.52, 0.68, 2.045, 0, 0, 1], [0.58, 0.34, 2.055, 0, 0, 1], [-0.58, 0.34, 2.055, 0, 0, 1]],
     credit: '«2014 Skoda Octavia» — BloxBloger, CC BY-NC 4.0 (упрощена); мигалка «Police siren» — Epicplayz, CC BY 4.0',
   }),
 };
