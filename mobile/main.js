@@ -1809,7 +1809,7 @@
       else { horn.set(false, vol); if (hp && !hornPrev) hornSeqT = playHornSeq(audio, hornType, vol); hornSeqT -= dt; hornActive = hornSeqT > 0; }
       hornPrev = hp;
       const dch = mode === 'drive' ? traffic.nearestChaser(veh.x, veh.z) : Infinity;
-      if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.16 * Math.pow(Math.max(0, 1 - dch / 400), 1.6);   // тише: фоном, не перекрывает мотор }
+      if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.16 * Math.pow(Math.max(0, 1 - dch / 400), 1.6); }   // тише: фоном, не перекрывает мотор
       else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
       dpsSiren.masterVol = vol; dpsSiren.update(dt);
     }
