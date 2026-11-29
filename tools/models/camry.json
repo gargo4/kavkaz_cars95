@@ -28,8 +28,7 @@
  ],
  "wheelRadius": 0.335,
  "wheelHalfWidth": 0.17,
- "dropNodes": "_IN_",
- "dropMatch": "^(In_|Seat_|Stitch|Leather_Dots|Defogger|Decals|In_reflector|Mirror$)",
+ "dropMatch": "^(Defogger|Decals)$",
  "paint": [
   "EX_CarPaint"
  ],
@@ -57,8 +56,6 @@
   "Ex_chrome",
   "Red_Chrome"
  ],
- "targetTris": 45000,
- "wheelTris": 2500,
- "tex": 512,
+ "tex": 4096,
  "turnNodes": "BLINKER"
 }

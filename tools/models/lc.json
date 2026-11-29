@@ -27,7 +27,6 @@
  ],
  "wheelRadius": 0.39,
  "wheelHalfWidth": 0.18,
- "dropMatch": "^(interior)$",
  "paint": [
   "body"
  ],
@@ -47,12 +46,5 @@
  "chrome": [
   "chrome"
  ],
- "targetTris": 55000,
- "wheelTris": 2500,
- "tex": 512,
- "weights": {
-  "black_shiny": 0.5,
-  "black_matt": 0.7,
-  "silver": 0.7
- }
+ "tex": 4096
 }

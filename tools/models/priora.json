@@ -47,11 +47,6 @@
   "headLum": 0.55,
   "redMin": 0.16
  },
- "targetTris": 30000,
- "wheelTris": 2200,
- "tex": 512,
- "glassAlpha": 0.8,
- "keep": [
-  ".001"
- ]
+ "tex": 4096,
+ "glassAlpha": 0.8
 }

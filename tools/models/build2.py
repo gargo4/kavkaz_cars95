@@ -111,6 +111,11 @@ def main(spec_path):
         Q = np.concatenate([np.stack([T3[:, 0] * a + T3[:, 1] * b_ + T3[:, 2] * c for a, b_, c in samp], 1) for _, T3 in allT])   # (N,7,3)
         owner = np.concatenate([np.full(len(T3), k) for k, (_, T3) in enumerate(allT)]); loc = np.concatenate([np.arange(len(T3)) for _, T3 in allT])
         seen = np.zeros(len(Q), bool)
+        # стёкла не загораживают (иначе салон за ними выкинется как «невидимый»)
+        ign = re.compile(S['cullHidden']['ignore']) if S['cullHidden'].get('ignore') else None
+        OCC = None
+        if ign is not None:
+            OCC = np.concatenate([np.full(len(T3), not ign.search(p['mname'])) for p, T3 in allT])
         for dv in dirs:
             dv = np.array(dv, float); dv /= np.linalg.norm(dv)
             u = np.cross(dv, [0, 1, 0] if abs(dv[1]) < 0.9 else [1, 0, 0]); u /= np.linalg.norm(u); w = np.cross(dv, u)
@@ -118,7 +123,9 @@ def main(spec_path):
             px = (X.max() - X.min()) / res
             ix = ((X - X.min()) / px).astype(np.int64).clip(0, res - 1); iy = ((Y - Y.min()) / px).astype(np.int64).clip(0, res - 1)
             key = ix * res + iy
-            zb = np.full(res * res, -1e9); np.maximum.at(zb, key.ravel(), Z.ravel())
+            zb = np.full(res * res, -1e9)
+            occ = OCC if OCC is not None else slice(None)
+            np.maximum.at(zb, key[occ].ravel(), Z[occ].ravel())
             seen |= (Z >= zb[key] - eps).any(1)
         for k in range(len(allT)):
             m = seen[owner == k]; p = allT[k][0]

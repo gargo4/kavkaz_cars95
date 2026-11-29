@@ -43,7 +43,9 @@ out = html.replace("/*__SCRIPT__*/", script)
 # play.html — для ПК: модели встроены прямо в файл (base64), открывается двойным щелчком без сервера
 import base64
 local = out
-for glb in sorted((root / "assets" / "cars").glob("*.glb")):
+_total = sum(f.stat().st_size for f in (root / "assets" / "cars").glob("*.glb"))
+EMBED = _total < 80e6   # модели в полном качестве весят много — тогда play.html грузит их рядом из assets/ (нужен сервер)
+for glb in (sorted((root / "assets" / "cars").glob("*.glb")) if EMBED else []):
     rel = f"assets/cars/{glb.name}"
     if rel in local:
         local = local.replace(rel, "data:model/gltf-binary;base64," + base64.b64encode(glb.read_bytes()).decode())
@@ -52,7 +54,7 @@ for mf in sorted((root / "assets" / "music").glob("*.mp4")):
     if rel in local:
         local = local.replace(rel, "data:video/mp4;base64," + base64.b64encode(mf.read_bytes()).decode())
 (root / "play.html").write_text(local, encoding="utf-8")
-print(f"play.html: {len(local)/1e6:.1f} МБ (модели внутри)")
+print(f"play.html: {len(local)/1e6:.1f} МБ " + ("(модели внутри)" if EMBED else f"(модели {_total/1e6:.0f} МБ — не встроены, грузятся из assets/)"))
 # artifact.html — для артефакта (модели лежат в ассетах артефакта)
 import json
 amap = json.loads((root / "mobile" / "artifact_assets.json").read_text(encoding="utf-8"))

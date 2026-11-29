@@ -44,7 +44,6 @@
  ],
  "wheelRadius": 0.345,
  "wheelHalfWidth": 0.16,
- "dropMatch": "^vray_(seating|leather|potolok|radio|light_interior|fueltemp|Material__251|metello)$",
  "paint": [
   "vray_Carpaint_olive"
  ],
@@ -72,7 +71,5 @@
   "vray_chromes",
   "vray_chrome_inside"
  ],
- "targetTris": 45000,
- "wheelTris": 5000,
- "tex": 512
+ "tex": 4096
 }

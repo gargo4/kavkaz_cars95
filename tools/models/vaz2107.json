@@ -59,35 +59,35 @@
   {
    "mesh": 0,
    "name": "interior",
-   "tex": 512
+   "tex": 4096
   },
   {
    "mesh": 1,
    "name": "bottom",
-   "tex": 1024,
+   "tex": 4096,
    "wheels": true
   },
   {
    "mesh": 2,
    "name": "windows",
-   "tex": 512
+   "tex": 4096
   },
   {
    "mesh": 3,
    "name": "details",
-   "tex": 1024,
+   "tex": 4096,
    "wheels": true
   },
   {
    "mesh": 4,
    "name": "lights",
-   "tex": 512,
+   "tex": 4096,
    "lights": true
   },
   {
    "mesh": 5,
    "name": "paint_body",
-   "tex": 1024,
+   "tex": 4096,
    "paint": [
     0.5,
     0.28,
