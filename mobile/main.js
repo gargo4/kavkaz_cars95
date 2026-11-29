@@ -256,7 +256,6 @@
     while (view.body.children.length) view.body.remove(view.body.children[0]);
     view.spins.forEach((s) => { while (s.children.length) s.remove(s.children[0]); });
     found.forEach((n, i) => { n.parent.remove(n); n.position.set(0, 0, 0); view.spins[i].add(n); view.pivots[i].position.copy(wp[i]); });
-    view.wheelNodes = found; view.wheelInfo = found.map((n) => analyzeWheel(n)); view.customRims = [];
     view.turnMats.length = view.tailMats.length = view.headMats.length = 0;
     sc.traverse((o) => {
       if (!o.isMesh) return;
@@ -301,7 +300,6 @@
     view.body.add(sc); view.custom = true;
     applyPaint(view);
     applyTint(view);
-    applyRims(view);
     attachStrobes(view);
     attachExhaust(view);
     attachPlates(view);
@@ -427,54 +425,6 @@
     view.body.add(s.group); view.strobes = s;
     refreshSguUi();
   }
-  // ---------- диски: форма и цвет ----------
-  function rimState(id) { try { return Object.assign({ s: 'stock', c: 'stock' }, JSON.parse(localStorage.getItem('rim_' + id) || '{}')); } catch (_) { return { s: 'stock', c: 'stock' }; } }
-  function rimColorOf(view, c) {
-    const e = RIM_COLORS.find((x) => x[0] === c);
-    if (!e || !e[2]) return null;
-    if (e[2] === 'body') return view.paintMat ? view.paintMat.color.clone() : new THREE.Color(0.8, 0.8, 0.8);
-    return new THREE.Color(e[2][0], e[2][1], e[2][2]);
-  }
-  function applyRims(view) {
-    if (!view || !view.wheelInfo) return;
-    const st = rimState(view.id);
-    const col = rimColorOf(view, st.c);
-    const metal = st.c === 'chrome' ? [1, 0.1] : st.c === 'black' ? [0.4, 0.42] : st.c === 'white' ? [0.3, 0.3] : [0.85, 0.28];
-    // старые свои диски — прочь
-    (view.customRims || []).forEach((g) => g.parent && g.parent.remove(g)); view.customRims = [];
-    view.wheelInfo.forEach((info, i) => {
-      // родные диски: показать и перекрасить (или вернуть родной цвет)
-      for (const m of info.rims) {
-        if (!m.userData.rimOrig) { m.material = m.material.clone(); m.userData.rimOrig = { c: m.material.color.clone(), mt: m.material.metalness, r: m.material.roughness }; }
-        m.visible = st.s === 'stock';
-        const o = m.userData.rimOrig;
-        if (col) { m.material.color.copy(col); m.material.metalness = metal[0]; m.material.roughness = metal[1]; }
-        else { m.material.color.copy(o.c); m.material.metalness = o.mt; m.material.roughness = o.r; }
-      }
-      if (st.s === 'stock') return;
-      const c = col || new THREE.Color(0.74, 0.75, 0.78);
-      const mat = new THREE.MeshStandardMaterial({ color: c, metalness: metal[0], roughness: metal[1], envMapIntensity: 1.3 });
-      const dark = new THREE.MeshStandardMaterial({ color: 0x15161a, metalness: 0.6, roughness: 0.45 });
-      const w = Math.max(0.12, Math.min(0.4, info.xMax - info.xMin));
-      const g = buildRim(st.s, info.rimR, w, i % 2 === 0 ? 1 : -1, mat, dark);
-      g.position.x = (info.xMin + info.xMax) / 2;
-      view.wheelNodes[i].add(g); view.customRims.push(g);
-    });
-  }
-  function refreshRimUi() {
-    const st = rimState(carId);
-    $('rimStyles').innerHTML = RIM_STYLES.map(([k, n]) => `<button class="chip${st.s === k ? ' sel' : ''}" data-rs="${k}">${n}</button>`).join('');
-    $('rimColors').innerHTML = RIM_COLORS.map(([k, n, c]) => {
-      const sw = Array.isArray(c) ? `rgb(${c.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})` : c === 'body' ? 'linear-gradient(135deg,#1fe08a,#0b4a2e)' : 'linear-gradient(135deg,#bbb,#555)';
-      return `<button class="chip${st.c === k ? ' sel' : ''}" data-rc="${k}"><span class="sw" style="background:${sw}"></span>${n}</button>`;
-    }).join('');
-  }
-  function setRim(ch) {
-    const st = Object.assign(rimState(carId), ch);
-    try { localStorage.setItem('rim_' + carId, JSON.stringify(st)); } catch (_) { /* ок */ }
-    applyRims(currentView); refreshRimUi();
-  }
-
   // ---------- тонировка (0 — прозрачные стёкла, 1 — «в ноль») ----------
   function tintLevel(id) { try { const v = localStorage.getItem('tint_' + id); if (v != null) return parseFloat(v); } catch (_) { /* ок */ } return 0.55; }
   function applyTint(view) {
@@ -733,7 +683,6 @@
     const c = CARS[carId];
     $('gName').textContent = c.name;
     refreshPlateUi();
-    if (typeof refreshRimUi === 'function') refreshRimUi();
     if (typeof refreshTuneTab === 'function') { if (!canDance(carId)) danceMode = 0; refreshTuneTab(); }
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
@@ -854,8 +803,6 @@
     refreshTuneTab();
   }));
 
-  $('rimStyles').addEventListener('click', (e) => { const b = e.target.closest('[data-rs]'); if (b) setRim({ s: b.dataset.rs }); });
-  $('rimColors').addEventListener('click', (e) => { const b = e.target.closest('[data-rc]'); if (b) setRim({ c: b.dataset.rc }); });
 
   // ---------- вкладка «Номера» ----------
   function refreshPlateUi() {
@@ -962,7 +909,7 @@
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.p = name;
     const sw = c ? 'rgb(' + c.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',') + ')' : 'conic-gradient(#c33,#3c3,#33c,#c33)';
     b.innerHTML = '<span class="sw" style="background:' + sw + '"></span>' + name;
-    b.addEventListener('click', () => { try { localStorage.setItem(paintKey(carId), name); } catch (_) { /* ок */ } applyPaint(currentView); if (rimState(carId).c === 'body') applyRims(currentView); });
+    b.addEventListener('click', () => { try { localStorage.setItem(paintKey(carId), name); } catch (_) { /* ок */ } applyPaint(currentView); });
     $('paints').appendChild(b);
   });
   document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.addEventListener('click', () => setCtlMode(b.dataset.mode)));
