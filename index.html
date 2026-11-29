@@ -5595,11 +5595,13 @@ class Music {
     const sBox = new THREE.Box3(), steerMs = [];
     B.traverse((o) => { if (!o.isMesh) return; const mn = (o.material && o.material.name) || ''; if (STEER_RE.test(mn) || STEER_RE.test(o.name || '')) { const bb = new THREE.Box3().setFromObject(o); if (bb.getSize(new THREE.Vector3()).length() < 0.8) { steerMs.push(o); sBox.union(bb); return; } } meshes.push(o); });
     const W = box.max.x - box.min.x, L = box.max.z - box.min.z, H = box.max.y - box.min.y, zMid = (box.max.z + box.min.z) / 2;
-    const dx = W * 0.2, ez = zMid - L * 0.04;                       // руль слева (x>0 — левый борт)
+    // глаза водителя: ~1 м за передней осью (раньше считали от середины кузова — выходило с заднего сиденья)
+    const fA = v.pivots && v.pivots[0] ? Math.max(v.pivots[0].position.z, v.pivots[1].position.z) : zMid + L * 0.28;
+    const dx = W * 0.2, ez = Math.min(fA - 0.95, zMid + L * 0.12);   // руль слева (x>0 — левый борт)
     const rc = new THREE.Raycaster(new THREE.Vector3(dx, box.max.y + 1, ez), new THREE.Vector3(0, -1, 0));
     const hit = rc.intersectObjects(meshes, false)[0];
     const roof = hit && hit.point.y > box.min.y + H * 0.6 ? hit.point.y : box.min.y + H * 0.92;
-    const eye = new THREE.Vector3(dx, Math.min(roof - 0.2, box.min.y + H * 0.8), ez);
+    const eye = new THREE.Vector3(dx, Math.min(roof - 0.17, box.min.y + H * 0.84), ez);
     // руль: обод + три спицы + ступица; наклон верхом к водителю
     const wheel = new THREE.Group(), spin = new THREE.Group(); wheel.add(spin);
     const mat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.1 });
@@ -5611,7 +5613,7 @@ class Music {
     wheel.position.set(dx, eye.y - 0.4, ez + 0.48); wheel.rotation.x = -0.42; wheel.rotation.y = Math.PI;   // лицом к водителю
     if (steerMs.length) {
       const c = sBox.getCenter(new THREE.Vector3());
-      if (Math.abs(c.x - dx) < 0.35 && c.y < eye.y && c.z > eye.z) { steerMs.forEach((o) => { o.visible = false; }); wheel.position.copy(c); eye.x = c.x; }
+      if (Math.abs(c.x - dx) < 0.35 && c.y < eye.y && Math.abs(c.z - (ez + 0.48)) < 0.6) { steerMs.forEach((o) => { o.visible = false; }); wheel.position.copy(c); eye.x = c.x; eye.z = c.z - 0.5; }
     }
     B.add(wheel);
     R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
@@ -5710,7 +5712,7 @@ class Music {
       const az = veh.heading + yaw;
       _fwd.set(Math.sin(az) * Math.cos(pitch), Math.sin(pitch) - 0.06, Math.cos(az) * Math.cos(pitch));
       camera.lookAt(_eye.x + _fwd.x, _eye.y + _fwd.y, _eye.z + _fwd.z);
-      const fov = portrait ? 80 : 70;
+      const fov = portrait ? 76 : 66;
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
       sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z));
       sun.target.position.set(veh.x, 0, veh.z);
@@ -5718,7 +5720,7 @@ class Music {
     }
     const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode > 2 ? 0 : camMode];
     const z = camMode === 2 ? 1 : camZoom;
-    const dist = (mode.d * (portrait ? 1.05 : 1) + veh.speed * 0.025) * z, h = (mode.h + veh.speed * 0.008) * (0.55 + 0.45 * z);
+    const dist = mode.d * (portrait ? 1.05 : 1) * z, h = mode.h * (0.55 + 0.45 * z);   // без отъезда камеры от скорости
     const kRot = manual ? 0 : (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
     if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
     if (orbit.id === null && !kRot) {
@@ -5734,7 +5736,7 @@ class Music {
     camera.position.z += (tz - camera.position.z) * k;
     const look = (camMode === 2 ? 0 : 3) * Math.max(0, Math.cos(clamp(orbit.yaw, -1.5, 1.5)));
     camera.lookAt(veh.x + Math.sin(camYaw) * look, 1.0 + veh.h, veh.z + Math.cos(camYaw) * look);
-    const fov = (portrait ? 74 : 62) + clamp(veh.speed * 0.28, 0, 14);
+    const fov = portrait ? 74 : 62;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
     sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z));
     sun.target.position.set(veh.x, 0, veh.z);
