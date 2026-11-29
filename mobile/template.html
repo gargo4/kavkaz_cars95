@@ -260,6 +260,7 @@
   #quick .ibtn.sguBtn svg { stroke: #6d8fff; }
   #quick .ibtn.sguBtn.lit { box-shadow: 0 0 16px rgba(60,110,255,.8); border-color: #6d8fff; }
 
+  .maprow { margin-top: 8px; justify-content: center; } .maprow .chip { flex: 1; text-align: center; }
   /* неон */
   .chip.swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--sw); box-shadow: 0 0 10px var(--sw); border: 2px solid rgba(255,255,255,.25); }
   .chip.swatch.sel { border: 3px solid #fff; transform: scale(1.08); }
@@ -443,6 +444,7 @@
       <div class="card"><h4><i>🔧</i>Тонкая настройка</h4>
         <div class="chips"><button class="chip bigbtn" id="gTuneAll">Пружины, сцепление, привод…</button></div></div>
     </div>
+    <div class="chips maprow" id="mapRow"></div>
     <button id="playBtn">ИГРАТЬ</button>
     <div id="gCredits"></div>
     <div id="loadmsg" style="display:none;color:#ff8a7a;font-size:13px;text-align:center;margin-top:6px"></div>

@@ -86,18 +86,20 @@
     t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return t;
   }
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92, metalness: 0 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const mapYard = new THREE.Group(); scene.add(mapYard);   // карта «Площадка»
+  const asphaltTex = asphaltTexture();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.92, metalness: 0 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; mapYard.add(ground);
 
   const paintMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   function ring(r, w) {
     const m = new THREE.Mesh(new THREE.RingGeometry(r - w / 2, r + w / 2, 96), paintMat);
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.01; scene.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.01; mapYard.add(m);
   }
   ring(22, 0.3); ring(40, 0.3);
   for (let i = -6; i <= 6; i++) {
     const l = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 5.2), paintMat);
-    l.rotation.x = -Math.PI / 2; l.position.set(-75 + i * 2.7, 0.01, 55); scene.add(l);
+    l.rotation.x = -Math.PI / 2; l.position.set(-75 + i * 2.7, 0.01, 55); mapYard.add(l);
   }
 
   // скруглённый бокс (как RoundedBoxGeometry, но без внешних файлов)
@@ -131,7 +133,7 @@
       const a = (i / N) * Math.PI * 2 + rnd() * 0.1, r = 135 + rnd() * 70;
       const w = 18 + rnd() * 22, h = 10 + rnd() * 30, d = 14 + rnd() * 12;
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hMat[i % hMat.length]);
-      b.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r); b.rotation.y = a; b.castShadow = b.receiveShadow = true; scene.add(b);
+      b.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r); b.rotation.y = a; b.castShadow = b.receiveShadow = true; mapYard.add(b);
       const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h * 0.6, 0.3), winMat);
       win.position.set(0, h * 0.05, d / 2 + 0.05); b.add(win);
     }
@@ -139,16 +141,28 @@
     const coneM = new THREE.MeshStandardMaterial({ color: 0xff6a00, roughness: 0.6 });
     for (let i = 0; i < 14; i++) {
       const c = new THREE.Mesh(coneG, coneM);
-      c.position.set((i % 2 ? 3.2 : -3.2) + 60, 0.35, 30 + i * 9 - 60); c.castShadow = true; scene.add(c);
+      c.position.set((i % 2 ? 3.2 : -3.2) + 60, 0.35, 30 + i * 9 - 60); c.castShadow = true; mapYard.add(c);
     }
     const blk = new THREE.MeshStandardMaterial({ color: 0x8b8b88, roughness: 0.9 });
     const blkG = roundedBox(2.4, 0.8, 0.8, 1, 0.06);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const b = new THREE.Mesh(blkG, blk);
-      b.position.set(Math.sin(a) * 70, 0.4, Math.cos(a) * 70); b.rotation.y = a + Math.PI / 2; b.castShadow = b.receiveShadow = true; scene.add(b);
+      b.position.set(Math.sin(a) * 70, 0.4, Math.cos(a) * 70); b.rotation.y = a + Math.PI / 2; b.castShadow = b.receiveShadow = true; mapYard.add(b);
     }
   }
+
+  // ---- выбор карты ----
+  let mapId = 'yard', curMap = null; const mapCache = {};
+  try { const m = localStorage.getItem('map'); if (MAPS.some(([id]) => id === m)) mapId = m; } catch (_) { /* ок */ }
+  function applyMap() {
+    mapYard.visible = mapId === 'yard';
+    Object.values(mapCache).forEach((m) => { m.group.visible = false; });
+    if (mapId === 'yard') { curMap = null; scene.fog.far = 480; return; }
+    if (!mapCache[mapId]) { mapCache[mapId] = buildGudermes(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
+    curMap = mapCache[mapId]; curMap.group.visible = true; scene.fog.far = curMap.fogFar || 480;
+  }
+  const spawnAt = () => { const s = curMap ? curMap.spawn : [0, 0, 0]; veh.reset(s[0], s[1], s[2]); };
 
   // ===================================================== ГАРАЖ (лобби)
   const garage = new THREE.Scene();
@@ -1040,12 +1054,19 @@
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
     setSheet(false);
-    veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0;
+    applyMap(); spawnAt(); skidCount = 0; skidMesh.count = 0;
     if (currentView) { scene.add(currentView.root); currentView.root.rotation.set(0, 0, 0); }
-    camYaw = 0; camera.position.set(0, 3, -8);
+    camYaw = veh.heading; camera.position.set(veh.x - Math.sin(veh.heading) * 8, 3, veh.z - Math.cos(veh.heading) * 8);
     resize();
   }
   $('playBtn').addEventListener('click', startDrive);
+  {
+    const row = $('mapRow');
+    MAPS.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.map = id; b.textContent = '🗺 ' + name; row.appendChild(b); });
+    const show = () => row.querySelectorAll('[data-map]').forEach((b) => b.classList.toggle('sel', b.dataset.map === mapId));
+    row.addEventListener('click', (e) => { const b = e.target.closest('[data-map]'); if (!b) return; mapId = b.dataset.map; try { localStorage.setItem('map', mapId); } catch (_) { /* ок */ } show(); });
+    show();
+  }
   $('toGarage').addEventListener('click', enterGarage);
   {
     // в гараже машину крутим пальцем/мышью
@@ -1103,6 +1124,7 @@
   }
 
   // ===================================================== ЦИКЛ
+  let lastHit = 0;
   let garageFree = 1;   // доля экрана, не закрытая меню гаража (машину отодвигаем, чтобы влезла)
   function resize() {
     const w = innerWidth, h = innerHeight;
@@ -1185,7 +1207,7 @@
     if (take('KeyH') || take('act:hazard')) { hazard = !hazard; if (!hazard) hazOn = false; audio.tick(); }
     if (take('KeyT')) setSheet(!$('sheet').classList.contains('open'));
     if (take('KeyC')) camMode = (camMode + 1) % 3;
-    if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
+    if (take('KeyR') || take('act:reset')) { spawnAt(); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
     if (take('KeyB') || take('act:dance')) nextDance();
     if (take('KeyN') || take('act:neon')) toggleNeon();
@@ -1202,8 +1224,12 @@
     }
 
     acc += dt;
-    while (acc >= STEP) { veh.step(STEP, inp); acc -= STEP; }
-    if (Math.hypot(veh.x, veh.z) > 600) veh.reset(0, 0, 0);
+    while (acc >= STEP) {
+      veh.step(STEP, inp); acc -= STEP;
+      const hit = collideMap(veh, curMap, CARS[carId]);
+      if (hit > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, hit / 8)); }
+    }
+    if (Math.hypot(veh.x, veh.z) > 600) spawnAt();
 
     syncView(dt, inp);
     updateEffects(dt);
