@@ -159,7 +159,7 @@ class Traffic {
     this.scene = scene; this.loadGlb = loadGlb;
     this.cars = []; this.lanes = null; this.level = 0; this.dps = true; this.templates = null; this.loading = null;
     this.paid = typeof PAID_BUILD !== 'undefined' && PAID_BUILD;
-    this.onEvent = null; this.t = 0; this.chaseLost = 0; this.wanted = 0; this.cd = {}; this.reinfT = 0; this.playerDps = false; this.caughtT = 0;
+    this.onEvent = null; this.convoyCars = []; this.t = 0; this.chaseLost = 0; this.wanted = 0; this.cd = {}; this.reinfT = 0; this.playerDps = false; this.caughtT = 0;
   }
   // уровень: 0 — выкл, 1 — мало, 2 — много
   configure(level, dps, isTouch) { this.level = level; this.dps = dps; this.max = level === 0 ? 0 : (level === 1 ? 6 : 12) + (isTouch ? 0 : 4); }
@@ -274,7 +274,7 @@ class Traffic {
       const li = Math.floor(Math.random() * L.length), r = L[li];
       if (r.b - r.a < 40) continue;
       const t = r.a + 10 + Math.random() * (r.b - r.a - 20), x = r.ns ? r.c : t, z = r.ns ? t : r.c, d = Math.hypot(x - px, z - pz);
-      if (d < 70 || d > 260 || this.cars.some((o) => Math.hypot(o.x - x, o.z - z) < 18)) continue;
+      if (d < 70 || d > 260 || this.cars.some((o) => Math.hypot(o.x - x, o.z - z) < ((o.lead || o.follow) ? 70 : 18))) continue;
       return { li, t, dir: Math.random() < 0.5 ? 1 : -1 };
     }
     return null;
@@ -365,7 +365,7 @@ class Traffic {
   }
   // нарушение на глазах у ДПС: растёт розыск (1–3 звезды), ближайшая ДПС гонится
   violation(kind, pts, veh) {
-    if (this.playerDps) return;
+    if (this.playerDps || this.escort) return;   // в кортеже ДПС не придирается
     const cd = this.cd[kind] || 0; if (this.t - cd < 4) return; this.cd[kind] = this.t;
     let near = null, nd = 1e9;
     for (const c of this.cars) if (c.dps && c.mode !== 'cool') { const d = Math.hypot(c.x - veh.x, c.z - veh.z); if (d < nd) { nd = d; near = c; } }
@@ -481,8 +481,26 @@ class Traffic {
       obj.position.set(x, 0, z); obj.rotation.y = lead.h; this.scene.add(obj); this.cars.push(f); lead.convoy.push(f);
     }
     lead.tail = lead.convoy[lead.convoy.length - 1];
+    lead.dpsJoinT = this.dpsTpl && Math.random() < 0.55 ? 6 + Math.random() * 25 : null;   // шанс, что ДПС вступит в кортеж
     const pal = [[0xff9ac8, 0xffffff, 0xffd1e6], [0xffffff, 0xd4a63a, 0xffffff], [0xff4f8b, 0xffffff, 0xff9ac8], [0x8fd3ff, 0xffffff, 0xffd1e6]];
     lead.convoy.forEach((c, i) => this.balloons.attach(c, i === 0 ? 4 : 2 + Math.floor(Math.random() * 3), pal[Math.floor(Math.random() * pal.length)]));
+  }
+  // ДПС встаёт впереди кортежа (сопровождение) и едет с мигалками
+  _routeAhead(lead, D) {   // точка маршрута лидера в D м впереди него
+    let px = lead.x, pz = lead.z, acc = 0;
+    for (const w of lead.wps) { const sl = Math.hypot(w[0] - px, w[1] - pz); if (acc + sl >= D) { const k = (D - acc) / (sl || 1); return [px + (w[0] - px) * k, pz + (w[1] - pz) * k]; } acc += sl; px = w[0]; pz = w[1]; }
+    return [px, pz];
+  }
+  _dpsJoin(lead) {
+    if (!this.dpsTpl || !lead.convoy || lead.wps.length < 8) return;
+    const [x, z] = this._routeAhead(lead, 30), [x2, z2] = this._routeAhead(lead, 36);
+    const obj = this.dpsTpl.clone(true);
+    const lights = []; obj.traverse((o) => { if (o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.transparent) { o.material = o.material.clone(); lights.push(o); } });
+    lights.sort((a, b) => b.position.x - a.position.x);
+    const h = Math.atan2(x2 - x, z2 - z);
+    const f = { obj, dps: true, escort: true, follow: lead, keep: true, li: -1, t: 0, dir: 1, lane: 0, x, z, h, v: lead.v, vmax: 18, mode: 'escort', wps: null, wait: 0, done: new Set(), lights: lights.length >= 2 ? lights : null };
+    obj.position.set(x, 0, z); obj.rotation.y = h; this.scene.add(obj); this.cars.push(f); lead.convoy.push(f); lead.escortCar = f;
+    if (this.onEvent) this.onEvent('dps_join');
   }
   // на каком расстоянии (по следу) позади лидера ближайшая к (x, z) точка следа
   _trailDist(lead, x, z) {
@@ -541,6 +559,7 @@ class Traffic {
       if (dmin > 230) { this.chaseLost += dt; if (this.chaseLost > 5) this._endAll('escaped'); } else this.chaseLost = 0;
     }
     if (this.balloons && this.balloons.list.length) this.balloons.update(dt, this.t);
+    this.convoyCars = this.cars.filter((c) => c.lead || c.follow);
     for (const c of this.cars) {
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
       const dP = Math.hypot(px - c.x, pz - c.z);
@@ -563,10 +582,12 @@ class Traffic {
         [tx, tz] = c.wps[0];
         const dW = c.tail ? Math.hypot(px - c.tail.x, pz - c.tail.z) : dP;   // ждём игрока по последней машине колонны
         vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
-        if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 1.5);   // колонна отстала — ждём своих
+        if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 4);   // колонна отстала — притормаживаем, но не встаём
+        if (c.dpsJoinT != null) { c.dpsJoinT -= dt; if (c.dpsJoinT <= 0) { c.dpsJoinT = null; this._dpsJoin(c); } }
         // аварийка у всей колонны; стробы и «виляние» — то у одной, то у другой машины
         if (c.convoy && c.wed) {
           for (const f of c.convoy) {
+            if (f.escort) continue;
             f.hazard = true;
             if (!(f.strobeT > 0) && Math.random() < dt / 14) f.strobeT = 3 + Math.random() * 4;
             if (f !== c && !(f.weaveT > 0) && !f.latT && Math.random() < dt / 16) f.weaveT = 2.5 + Math.random() * 3;
@@ -586,6 +607,14 @@ class Traffic {
         if (c.wps.length === 1 && Math.hypot(tx - c.x, tz - c.z) < 6) { c.finished = true; vwant = 0; }
         kmax = 1 / 5;
         if (c.marker) c.marker.rotation.y += dt * 2;
+      } else if (c.mode === 'escort') {
+        // сопровождение: держится в 14 м впереди невесты по её маршруту
+        const L = c.follow;
+        let De = 0, best = 1e9; { let px = L.x, pz = L.z, acc = 0; for (const w of L.wps) { const sx2 = w[0] - px, sz2 = w[1] - pz, sl = Math.hypot(sx2, sz2) || 1e-6; let u = ((c.x - px) * sx2 + (c.z - pz) * sz2) / (sl * sl); u = Math.max(0, Math.min(1, u)); const d = Math.hypot(px + sx2 * u - c.x, pz + sz2 * u - c.z); if (d < best) { best = d; De = acc + sl * u; } acc += sl; px = w[0]; pz = w[1]; if (acc > 120) break; } }
+        [tx, tz] = this._routeAhead(L, De + 3.5 + c.v * 0.25);   // от своей точки на маршруте — не срезает углы
+        const [sx, sz] = this._routeAhead(L, 14), err = (sx - c.x) * fx + (sz - c.z) * fz;
+        vwant = Math.max(0, Math.min(c.vmax, L.v + err * 0.8 + (L.v < 1 ? 0 : 1)));
+        if (L.finished) vwant = 0;
       } else if (c.mode === 'follow') {
         // машина колонны: держит место на следе лидера (по 11 м), руль — на точку чуть впереди своего места
         const L = c.follow, D = c.slot * 11;
@@ -607,7 +636,7 @@ class Traffic {
           const [p0x, p0z] = this._trailPoint(L, Dc + 3), [p1x, p1z] = this._trailPoint(L, Math.max(0, Dc - 3));
           const ddx = p1x - p0x, ddz = p1z - p0z, dl = Math.hypot(ddx, ddz) || 1; tx += (ddz / dl) * c.lat; tz += (-ddx / dl) * c.lat;
         }
-        vwant = Math.max(0, Math.min(c.vmax + (c.latT ? 5 : 0), L.v + err * 0.9));
+        vwant = Math.max(err > -12 && L.v > 2 ? L.v * 0.6 : 0, Math.min(c.vmax + (c.latT ? 5 : 0), L.v + err * 0.9));   // не встаёт посреди дороги, пока колонна едет
         kmax = 1 / 4;
         if (L.v > 3 && Math.random() < dt * 0.04 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
       } else if (c.mode === 'cool') {
@@ -656,7 +685,16 @@ class Traffic {
       let gap = 1e9;
       const cone = (x, z, w) => { const ex = x - c.x, ez = z - c.z, ah = ex * fx + ez * fz; if (ah > 0 && ah < gap && Math.abs(ex * fz - ez * fx) < w) gap = ah; };
       if (c.mode !== 'chase') {
-        if (!(c.mode === 'follow' && c.lag > 25)) for (const o of this.cars) if (o !== c && !(c.mode === 'follow' && (o.follow === c.follow || o === c.follow)) && !(c.lead && o.follow === c) && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) cone(o.x, o.z, 2.2);
+        const inConvoy = c.lead || c.follow;
+        if (!(c.mode === 'follow' && c.lag > 25)) for (const o of this.cars) if (o !== c && !((c.mode === 'follow' || c.mode === 'escort') && (o.follow === c.follow || o === c.follow)) && !(c.lead && o.follow === c) && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) {
+          if (!inConvoy && (o.lead || o.follow)) { const ex = o.x - c.x, ez = o.z - c.z, ah = ex * fx + ez * fz; if (ah > 0 && Math.abs(ex * fz - ez * fx) < 3.5) gap = Math.min(gap, ah - 24); }   // чужие держатся далеко позади кортежа
+          else cone(o.x, o.z, 2.2);
+        }
+        // кортеж догоняет сзади — чужая машина ускоряется и уезжает вперёд
+        if (!inConvoy && !c.dps && this.convoyCars.length) for (const q of this.convoyCars) {
+          const ex = q.x - c.x, ez = q.z - c.z, ah = ex * fx + ez * fz;
+          if (ah < 0 && ah > -45 && Math.abs(ex * fz - ez * fx) < 4) { vwant = Math.max(vwant, 17); break; }
+        }
         if (playerOn) cone(px, pz, 2.6);
         if (this.peds) for (const p of this.peds.inRoad()) cone(p.x, p.z, 2.0);
         // светофор: красный — стоим у стоп-линии; жёлтый — стоим, если ещё далеко
@@ -682,7 +720,7 @@ class Traffic {
         if (collideMap(pr, this.map, { width: 1.8, length: 4.6 }) > 0) { c.x = pr.x; c.z = pr.z; c.v = Math.max(0, pr.u * 0.9); }
       }
       this._animate(c, dt, k);
-      if (c.lights) dpsFlash(c.lights, c.mode === 'chase' || c.mode === 'cool', this.t);
+      if (c.lights) dpsFlash(c.lights, c.mode === 'chase' || c.mode === 'cool' || c.escort, this.t);
     }
   }
   // игрок проехал перекрёсток на красный: ДПС рядом — погоня
@@ -694,7 +732,7 @@ class Traffic {
     const ns = Math.abs(Math.cos(veh.heading)) > Math.abs(Math.sin(veh.heading));
     if (this.tl.state(inside, ns) !== 'r') return;
     const d = this.cars.find((c) => c.dps && c.mode !== 'cool' && Math.hypot(c.x - veh.x, c.z - veh.z) < 90);
-    if (d && !this.playerDps) this.violation('red', 1, veh); else if (this.onEvent) this.onEvent('red');
+    if (d && !this.playerDps && !this.escort) this.violation('red', 1, veh); else if (this.onEvent && !this.escort) this.onEvent('red');
   }
   // «живая» машина: крутятся колёса, передние поворачивают, кузов клюёт при разгоне/торможении и кренится в повороте
   _animate(c, dt, k) {

@@ -426,7 +426,7 @@
   try { const v = localStorage.getItem('peds'); if (v !== null) pedLevel = +v; } catch (_) { /* ок */ }
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
-      caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
+      dps_join: '🚓 ДПС присоединились к кортежу — едут с мигалками!', caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
     if (e === 'honk') { if (w < 120) playHornSeq(audio, 'double', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
@@ -1388,6 +1388,7 @@
   function stopMission() {
     if (M.rings) { M.rings.forEach((r) => scene.remove(r)); M.rings = null; }
     if (M.leader) { traffic.removeLeader(M.leader); M.leader = null; }
+    traffic.escort = false;
     M.id = null; $('mHud').classList.remove('on');
   }
   function startMission(id) {
@@ -1408,7 +1409,7 @@
       const wed = id === 'cortege';
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
-      if (wed) { hazard = true; }
+      if (wed) { hazard = true; traffic.escort = true; traffic._endAll && traffic.chasing && traffic._endAll('escaped'); }
       traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
         if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
