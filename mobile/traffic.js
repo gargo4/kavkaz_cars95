@@ -1,7 +1,9 @@
 // ===================================================== Трафик: машины ездят по полосам Гудермеса
-// Лёгкие модели (assets/traffic, ~9–12 тыс. треугольников, текстуры 256 px) — свою машину это не трогает.
-// Логика простая и дешёвая: машина едет по своей полосе, на перекрёстке случайно — прямо/направо/налево,
-// тормозит перед машиной впереди и перед игроком, в тупике разворачивается. Далеко от игрока — пересаживается ближе.
+// Лёгкие модели (assets/traffic). Каждая машина — «велосипедная» модель: скорость + курс, рулит к точке
+// впереди (pure pursuit) с ограничением радиуса поворота, поэтому повороты плавные, без телепортов.
+// На перекрёстке строится дуга (кривая Безье) на новую полосу; разворот — полукругом посреди дороги.
+// ДПС: если ты гонишь мимо или врезался в неё — включает мигалки, разворачивается и едет за тобой
+// (по дорогам: кратчайший путь по перекрёсткам, вблизи — прямо к тебе).
 
 const TRAFFIC_MODELS = [
   { id: 'niva', url: 'assets/traffic/niva.glb', w: 3 },
@@ -15,16 +17,81 @@ const DPS_MODEL = { id: 'skoda', url: 'assets/traffic/skoda.glb', nc: true };
 const SIREN_URL = 'assets/traffic/siren.glb';
 const TRAFFIC_PAINT = [0xf2f2f0, 0x111214, 0xb8bcc2, 0x7a1e1e, 0x23324a, 0x3b4a3a, 0xd8d2c0, 0x5a5f66];
 
+// ---- ливрея ДПС: синяя полоса по борту, надпись «ДПС», мигалка на крыше. Возвращает { lights: [красный, синий] }.
+// car — модель (без колёс-узлов, перед +Z, земля y=0), siren — модель мигалки (длинной осью вдоль Z)
+function dpsLivery(car, siren) {
+  car.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(car), H = box.max.y, L = box.max.z - box.min.z;
+  const meshes = []; car.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const rc = new THREE.Raycaster();
+  const hitX = (y, z, side) => {
+    rc.set(new THREE.Vector3(side * 5, y, z), new THREE.Vector3(-side, 0, 0)); const h = rc.intersectObjects(meshes, false)[0];
+    return h ? h.point.x : null;
+  };
+  const inv = new THREE.Matrix4().copy(car.matrixWorld).invert();
+  // лента, повторяющая борт: в каждой точке по длине ищем поверхность кузова лучом
+  const band = (y0, y1, z0, z1, side, mat) => {
+    const P = [], UV = [], I = []; let n = 0; const v = new THREE.Vector3();
+    for (let z = z0; z <= z1 + 1e-6; z += 0.1) {
+      const xa = hitX(y0, z, side), xb = hitX(y1, z, side); if (xa == null || xb == null) continue;
+      v.set(xa + side * 0.012, y0, z).applyMatrix4(inv); P.push(v.x, v.y, v.z);
+      v.set(xb + side * 0.012, y1, z).applyMatrix4(inv); P.push(v.x, v.y, v.z);
+      const u = (z - z0) / (z1 - z0); UV.push(u, 0, u, 1); n++;
+    }
+    for (let i = 0; i < n - 1; i++) { const a = i * 2; if (side > 0) I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); car.add(m); return m;
+  };
+  const blue = new THREE.MeshStandardMaterial({ color: 0x1d4fb8, roughness: 0.4, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
+  const txt = (() => {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
+    g.fillStyle = '#1d4fb8'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#fff'; g.font = '900 96px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ДПС', 256, 68);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  })();
+  const zA = box.min.z + L * 0.12, zB = box.max.z - L * 0.1, yS = H * 0.42;
+  for (const side of [-1, 1]) {
+    band(yS, yS + 0.13, zA, zB, side, blue);
+    const tm = new THREE.MeshStandardMaterial({ map: txt, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 });
+    const m = band(yS + 0.15, yS + 0.42, box.min.z + L * 0.52, box.min.z + L * 0.72, side, tm);
+    if (side > 0) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }   // слева текст не зеркальный
+  }
+  // мигалка на крыше
+  const zR = box.min.z + L * 0.45;
+  rc.set(new THREE.Vector3(0, H + 3, zR), new THREE.Vector3(0, -1, 0));
+  const top = rc.intersectObjects(meshes, false)[0]; const ty = top ? top.point.y : H;
+  const holder = new THREE.Group(); car.add(holder);
+  const place = (o, x, y, z) => { o.position.copy(new THREE.Vector3(x, y, z).applyMatrix4(inv)); holder.add(o); };
+  const sirenAt = new THREE.Vector3(0, ty - 0.01, zR).applyMatrix4(inv);
+  const addSiren = (sr) => {      // мигалку можно поставить и позже (модель грузится отдельно)
+    sr.rotation.y = Math.PI / 2;
+    sr.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.3, metalness: 0.4 }); o.castShadow = true; } });
+    sr.position.copy(sirenAt); holder.add(sr);
+  };
+  if (siren) addSiren(siren);
+  const lens = (col, x) => {
+    const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.15, roughness: 0.2, transparent: true, opacity: 0.9 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.2), mat); place(m, x, ty + 0.09, zR); return m;
+  };
+  return { lights: [lens(0xff2020, 0.3), lens(0x2050ff, -0.3)], addSiren };
+}
+// мигание: on — режим работы; t — время. Красный/синий по очереди, двойными вспышками
+function dpsFlash(lights, on, t) {
+  const ph = (t * 6) % 4, a = on && (ph < 0.6 || (ph > 1 && ph < 1.6)), b = on && ((ph > 2 && ph < 2.6) || (ph > 3 && ph < 3.6));
+  lights[0].material.emissiveIntensity = a ? 6 : 0.15; lights[1].material.emissiveIntensity = b ? 6 : 0.15;
+}
+
 class Traffic {
   constructor(scene, loadGlb) {
     this.scene = scene; this.loadGlb = loadGlb;
     this.cars = []; this.lanes = null; this.level = 0; this.dps = true; this.templates = null; this.loading = null;
     this.paid = typeof PAID_BUILD !== 'undefined' && PAID_BUILD;
+    this.onEvent = null; this.t = 0; this.chaseLost = 0;
   }
   // уровень: 0 — выкл, 1 — мало, 2 — много
   configure(level, dps, isTouch) { this.level = level; this.dps = dps; this.max = level === 0 ? 0 : (level === 1 ? 6 : 12) + (isTouch ? 0 : 4); }
-  setMap(map) { this.clear(); this.lanes = map && map.lanes ? map.lanes : null; }
+  setMap(map) { this.clear(); this.map = map; this.lanes = map && map.lanes ? map.lanes : null; this.graph = null; }
   clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
+  get chasing() { return this.cars.some((c) => c.mode === 'chase'); }
   _load() {
     if (this.loading) return this.loading;
     const list = TRAFFIC_MODELS.slice(); const useDps = !(this.paid && DPS_MODEL.nc);
@@ -33,141 +100,228 @@ class Traffic {
         this.templates = list.map((m, i) => ({ m, obj: res[i] })).filter((t) => t.obj);
         this.templates.forEach((t) => this._prep(t.obj));
         const dps = res[list.length], siren = res[list.length + 1];
-        this.dpsTpl = dps && siren ? this._makeDps(dps, siren) : null;
+        if (dps) {
+          this._prep(dps);
+          dps.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(0xf6f6f4); } });
+          dpsLivery(dps, siren); this.dpsTpl = dps;
+        }
       });
     return this.loading;
   }
-  _prep(obj) { obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } }); }
-  // ливрея ДПС: белый кузов, синяя полоса по борту, надпись «ДПС», мигалка на крыше
-  _makeDps(car, siren) {
-    this._prep(car);
-    car.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(0xf6f6f4); } });
-    car.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(car), H = box.max.y, L = box.max.z - box.min.z;
-    const meshes = []; car.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    const rc = new THREE.Raycaster(); const hitX = (y, z, side) => {
-      rc.set(new THREE.Vector3(side * 5, y, z), new THREE.Vector3(-side, 0, 0)); const h = rc.intersectObjects(meshes, false)[0];
-      return h ? h.point.x : null;
-    };
-    // полоса: тонкая лента, повторяющая борт (в каждой точке по длине ищем поверхность кузова лучом)
-    const band = (y0, y1, z0, z1, side, mat) => {
-      const P = [], UV = [], I = []; let n = 0;
-      for (let z = z0; z <= z1 + 1e-6; z += 0.12) {
-        const xa = hitX(y0, z, side), xb = hitX(y1, z, side); if (xa == null || xb == null) continue;
-        P.push(xa + side * 0.012, y0, z, xb + side * 0.012, y1, z); UV.push((z - z0) / (z1 - z0), 0, (z - z0) / (z1 - z0), 1); n++;
-      }
-      for (let i = 0; i < n - 1; i++) { const a = i * 2; if (side > 0) I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat); car.add(m); return m;
-    };
-    const blue = new THREE.MeshStandardMaterial({ color: 0x1d4fb8, roughness: 0.4, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
-    const txt = (() => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
-      g.fillStyle = '#1d4fb8'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#fff'; g.font = '900 96px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ДПС', 256, 68);
-      const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
-    const zA = box.min.z + L * 0.12, zB = box.max.z - L * 0.1, yS = H * 0.42;
-    for (const side of [-1, 1]) {
-      band(yS, yS + 0.13, zA, zB, side, blue);
-      // надпись на передней двери: на левом борту (x>0) текст читается при развороте UV
-      const tm = new THREE.MeshStandardMaterial({ map: txt, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 });
-      const m = band(yS + 0.15, yS + 0.42, box.min.z + L * 0.52, box.min.z + L * 0.72, side, tm);
-      if (side > 0) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
-    }
-    // мигалка на крыше
-    rc.set(new THREE.Vector3(0, 5, box.min.z + L * 0.45), new THREE.Vector3(0, -1, 0));
-    const top = rc.intersectObjects(meshes, false)[0]; const ty = top ? top.point.y : H;
-    siren.rotation.y = Math.PI / 2; siren.position.set(0, ty - 0.01, box.min.z + L * 0.45);
-    siren.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.3, metalness: 0.4 }); });
-    car.add(siren);
-    const red = new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false }), blu = new THREE.MeshBasicMaterial({ color: 0x2050ff, toneMapped: false });
-    const lens = (mat, x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.2), mat); m.position.set(x, ty + 0.09, box.min.z + L * 0.45); car.add(m); return m; };
-    car.userData.dpsLights = [lens(red, 0.3), lens(blu, -0.3)];
-    return car;
+  _prep(obj) {
+    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
+  }
+  // ---------------- геометрия полос ----------------
+  _pt(li, dir, lane, t) {
+    const r = this.lanes[li], off = r.offs[lane % r.offs.length];
+    return r.ns ? [r.c - dir * off, t] : [t, r.c + dir * off];
+  }
+  _head(li, dir) { const r = this.lanes[li]; return r.ns ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
+  _proj(li, x, z) { return this.lanes[li].ns ? z : x; }
+  _maxOff(li) { const o = this.lanes[li].offs; return o[o.length - 1]; }
+  // ближайшая полоса к точке (после погони — вернуться в поток)
+  _snap(c) {
+    let best = null, bd = 1e9;
+    this.lanes.forEach((r, li) => {
+      const t = r.ns ? c.z : c.x; if (t < r.a + 4 || t > r.b - 4) return;
+      const d = Math.abs((r.ns ? c.x : c.z) - r.c); if (d < bd) { bd = d; best = li; }
+    });
+    if (best == null) return false;
+    const r = this.lanes[best], fx = Math.sin(c.h), fz = Math.cos(c.h);
+    c.li = best; c.dir = (r.ns ? fz : fx) >= 0 ? 1 : -1; c.lane = 0; c.t = this._proj(best, c.x, c.z); c.mode = 'lane'; c.wps = null; c.done = new Set();
+    return true;
   }
   _spawnPos(px, pz) {
-    const L = this.lanes; if (!L) return null;
+    const L = this.lanes;
     for (let k = 0; k < 20; k++) {
       const li = Math.floor(Math.random() * L.length), r = L[li];
-      if (r.b - r.a < 30) continue;
-      const t = r.a + Math.random() * (r.b - r.a), x = r.ns ? r.c : t, z = r.ns ? t : r.c, d = Math.hypot(x - px, z - pz);
+      if (r.b - r.a < 40) continue;
+      const t = r.a + 10 + Math.random() * (r.b - r.a - 20), x = r.ns ? r.c : t, z = r.ns ? t : r.c, d = Math.hypot(x - px, z - pz);
       if (d < 70 || d > 260 || this.cars.some((o) => Math.hypot(o.x - x, o.z - z) < 18)) continue;
       return { li, t, dir: Math.random() < 0.5 ? 1 : -1 };
     }
     return null;
   }
-  _pose(c) {
-    const r = this.lanes[c.li], off = r.offs[c.lane % r.offs.length];
-    if (r.ns) return [r.c - c.dir * off, c.t, c.dir > 0 ? 0 : Math.PI];
-    return [c.t, r.c + c.dir * off, c.dir > 0 ? Math.PI / 2 : -Math.PI / 2];
-  }
   _add(px, pz) {
     const sp = this._spawnPos(px, pz); if (!sp) return;
     const wantDps = this.dps && this.dpsTpl && !this.cars.some((c) => c.dps) && Math.random() < 0.5;
-    let obj, dps = false;
-    if (wantDps) { obj = this.dpsTpl.clone(true); dps = true; obj.userData.dpsLights = []; obj.traverse((o) => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.geometry.type === 'BoxGeometry') obj.userData.dpsLights.push(o); }); }
-    else {
+    let obj, dps = false, lights = null;
+    if (wantDps) {
+      obj = this.dpsTpl.clone(true); dps = true;
+      // огни мигалки — свои материалы у каждой копии
+      lights = []; obj.traverse((o) => { if (o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.transparent) { o.material = o.material.clone(); lights.push(o); } });
+      lights.sort((a, b) => b.position.x - a.position.x); if (lights.length < 2) lights = null;
+    } else {
       let tot = 0; this.templates.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot, tp = this.templates[0];
       for (const t of this.templates) { r -= t.m.w; if (r <= 0) { tp = t; break; } }
       obj = tp.obj.clone(true);
       const col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
       obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
     }
-    const c = { obj, dps, li: sp.li, t: sp.t, dir: sp.dir, lane: Math.floor(Math.random() * 2), v: 9, vmax: (dps ? 13 : 8 + Math.random() * 6), wait: 0 };
-    const [x, z, h] = this._pose(c); c.x = x; c.z = z; c.h = h; obj.position.set(x, 0, z); obj.rotation.y = h;
+    const lane = Math.floor(Math.random() * this.lanes[sp.li].offs.length);
+    const [x, z] = this._pt(sp.li, sp.dir, lane, sp.t);
+    const c = { obj, dps, lights, li: sp.li, t: sp.t, dir: sp.dir, lane, x, z, h: this._head(sp.li, sp.dir), v: 8, vmax: dps ? 12 : 8 + Math.random() * 6,
+      mode: 'lane', wps: null, wait: 0, done: new Set() };
+    obj.position.set(x, 0, z); obj.rotation.y = c.h;
     this.scene.add(obj); this.cars.push(c);
   }
-  _turn(c, cr) {
-    // варианты: прямо (если дорога дальше есть), направо, налево; без разворота
-    const r = this.lanes[c.li], o = this.lanes[cr.o];
-    const opts = [];
-    if ((c.dir > 0 ? r.b - cr.t : cr.t - r.a) > 25) opts.push(['s', 0.55]);
-    // направление вдоль поперечной дороги: dirO = +1 / -1; правый/левый поворот по знаку векторного произведения
-    for (const d2 of [1, -1]) {
-      if ((d2 > 0 ? o.b - r.c : r.c - o.a) < 25) continue;
-      const f1 = r.ns ? [0, c.dir] : [c.dir, 0], f2 = o.ns ? [0, d2] : [d2, 0];
-      const cross = f1[0] * f2[1] - f1[1] * f2[0];                    // >0 — налево (против часовой в плане x-z с правой стороной -x)
-      opts.push([d2, cross > 0 ? 0.22 : 0.23]);
-    }
-    if (!opts.length) { c.dir *= -1; return; }
+  // ---------------- манёвры ----------------
+  _bez(p0, p1, p2, n) { const out = []; for (let i = 1; i <= n; i++) { const s = i / n, a = (1 - s) * (1 - s), b = 2 * (1 - s) * s, d = s * s; out.push([a * p0[0] + b * p1[0] + d * p2[0], a * p0[1] + b * p1[1] + d * p2[1]]); } return out; }
+  _planTurn(c, cr) {
+    const r = this.lanes[c.li], o = this.lanes[cr.o], opts = [];
+    if ((c.dir > 0 ? r.b - cr.t : cr.t - r.a) > 30) opts.push(['s', 0.5]);
+    for (const d2 of [1, -1]) if ((d2 > 0 ? o.b - r.c : r.c - o.a) > 30) opts.push([d2, 0.25]);
+    if (!opts.length) return;
     let tot = 0; opts.forEach((p) => { tot += p[1]; }); let rr = Math.random() * tot, pick = opts[0];
     for (const p of opts) { rr -= p[1]; if (rr <= 0) { pick = p; break; } }
     if (pick[0] === 's') return;
-    c.li = cr.o; c.dir = pick[0]; c.t = r.c; c.lane = 0;
+    const d2 = pick[0], f1 = r.ns ? [0, c.dir] : [c.dir, 0], f2 = o.ns ? [0, d2] : [d2, 0];
+    const right = f1[0] * f2[1] - f1[1] * f2[0] < 0;                 // правый поворот — во внешний ряд
+    const ln2 = right ? o.offs.length - 1 : 0;
+    const R1 = 5 + this._maxOff(cr.o), R2 = 5 + this._maxOff(c.li);
+    const E = this._pt(c.li, c.dir, c.lane, cr.t - c.dir * R1), X = this._pt(cr.o, d2, ln2, r.c + d2 * R2);
+    const Q = r.ns ? [E[0], X[1]] : [X[0], E[1]];
+    c.wps = [E, ...this._bez(E, Q, X, 10), this._pt(cr.o, d2, ln2, r.c + d2 * (R2 + 6))];
+    c.next = { li: cr.o, dir: d2, lane: ln2 }; c.mode = 'turn';
   }
+  _planUturn(c) {
+    const r = this.lanes[c.li], t0 = c.t + c.dir * 2;
+    const A = this._pt(c.li, c.dir, c.lane, t0), lane2 = r.offs.length - 1, B = this._pt(c.li, -c.dir, lane2, t0);
+    const w = Math.hypot(B[0] - A[0], B[1] - A[1]), fx = r.ns ? 0 : c.dir, fz = r.ns ? c.dir : 0, fwd = Math.max(3.5, w * 0.6);
+    const P1 = [A[0] + fx * fwd * 1.3, A[1] + fz * fwd * 1.3], P2 = [B[0] + fx * fwd * 1.3, B[1] + fz * fwd * 1.3];
+    const M = [(P1[0] + P2[0]) / 2, (P1[1] + P2[1]) / 2];
+    c.wps = [A, ...this._bez(A, P1, M, 5), ...this._bez(M, P2, B, 5), this._pt(c.li, -c.dir, lane2, t0 - c.dir * 8)];
+    c.next = { li: c.li, dir: -c.dir, lane: lane2 }; c.mode = 'uturn';
+  }
+  _endManeuver(c) {
+    c.li = c.next.li; c.dir = c.next.dir; c.lane = c.next.lane; c.t = this._proj(c.li, c.x, c.z); c.wps = null; c.mode = 'lane'; c.done = new Set();
+  }
+  // ---------------- граф дорог для погони ----------------
+  _buildGraph() {
+    const nodes = [], key = new Map(), adj = [];
+    const id = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); if (!key.has(k)) { key.set(k, nodes.length); nodes.push([x, z]); adj.push([]); } return key.get(k); };
+    this.lanes.forEach((L) => {
+      const pts = [L.a, ...L.cross.map((q) => q.t), L.b].map((t) => (L.ns ? id(L.c, t) : id(t, L.c)));
+      for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (a === b) continue; const d = Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]); adj[a].push([b, d]); adj[b].push([a, d]); }
+    });
+    this.graph = { nodes, adj };
+  }
+  _nearNode(x, z) { let bi = 0, bd = 1e18; this.graph.nodes.forEach((n, i) => { const d = (n[0] - x) ** 2 + (n[1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; }
+  _route(x, z, tx, tz) {
+    if (!this.graph) this._buildGraph();
+    const { nodes, adj } = this.graph, s = this._nearNode(x, z), g = this._nearNode(tx, tz);
+    const dist = new Float64Array(nodes.length).fill(Infinity), prev = new Int32Array(nodes.length).fill(-1), seen = new Uint8Array(nodes.length);
+    dist[s] = 0;
+    for (;;) {   // Дейкстра (узлов немного — без кучи)
+      let u = -1, bd = Infinity; for (let i = 0; i < nodes.length; i++) if (!seen[i] && dist[i] < bd) { bd = dist[i]; u = i; }
+      if (u < 0 || u === g) break; seen[u] = 1;
+      for (const [v, w] of adj[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
+    }
+    const path = []; for (let u = g; u >= 0; u = prev[u]) { path.push(nodes[u]); if (u === s) break; }
+    return path.reverse();
+  }
+  _startChase(c) {
+    if (c.mode === 'chase') return;
+    c.mode = 'chase'; c.wps = null; c.routeT = 0; c.caught = 0; this.chaseLost = 0;
+    if (this.onEvent) this.onEvent('chase');
+  }
+  _endChase(c, why) {
+    c.mode = 'cool'; c.coolT = 3; c.wps = null;
+    if (this.onEvent) this.onEvent(why);
+  }
+  // ---------------- кадр ----------------
   update(dt, veh, playerOn) {
     if (!this.lanes || !this.max) { if (this.cars.length) this.clear(); return; }
     if (!this.templates) { this._load(); return; }
-    const px = veh.x, pz = veh.z;
-    // дальние — убрать, недостающих — добавить
-    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (Math.hypot(c.x - px, c.z - pz) > 320) { this.scene.remove(c.obj); this.cars.splice(i, 1); } }
+    this.t += dt;
+    const px = veh.x, pz = veh.z, pv = Math.hypot(veh.u, veh.v);
+    const chase = this.chasing;
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i]; if (c.mode === 'chase') continue;
+      if (Math.hypot(c.x - px, c.z - pz) > 320) { this.scene.remove(c.obj); this.cars.splice(i, 1); }
+    }
     if (this.cars.length < this.max && Math.random() < 0.2) this._add(px, pz);
-    while (this.cars.length > this.max) { const c = this.cars.pop(); this.scene.remove(c.obj); }
-    const blink = Math.floor(performance.now() / 160) % 2;
+    while (this.cars.length > this.max) { const k = this.cars.findIndex((c) => c.mode !== 'chase'); if (k < 0) break; this.scene.remove(this.cars[k].obj); this.cars.splice(k, 1); }
+
     for (const c of this.cars) {
-      const r = this.lanes[c.li];
-      // впереди машина (та же полоса и направление) или игрок — тормозим
-      let gap = 1e9;
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
-      const cone = (x, z, w) => { const dx = x - c.x, dz = z - c.z, ahead = dx * fx + dz * fz; if (ahead > 0 && ahead < gap && Math.abs(dx * fz - dz * fx) < w) gap = ahead; };
-      for (const o of this.cars) if (o !== c) {
-        const same = o.li === c.li && o.dir === c.dir && o.lane === c.lane;
-        if (same) { const d = (o.t - c.t) * c.dir; if (d > 0 && d < gap) gap = d; }
-        else if (c.wait < 2.5) cone(o.x, o.z, 2.2);        // поперечные на перекрёстке; если стоим долго — проезжаем (без клинча)
+      const dP = Math.hypot(px - c.x, pz - c.z);
+      // ДПС замечает: гонишь (> ~80 км/ч) рядом
+      if (c.dps && c.mode !== 'chase' && c.mode !== 'cool' && playerOn && dP < 45 && pv > 22 && !chase) this._startChase(c);
+      // ---- цель для руления ----
+      let tx, tz, kmax = 1 / 4.5, vwant = c.vmax;
+      if (c.mode === 'chase') {
+        vwant = Math.min(34, 14 + dP * 0.25);
+        c.routeT -= dt;
+        if (dP < 35) { tx = px + Math.sin(veh.heading) * Math.min(8, pv * 0.4); tz = pz + Math.cos(veh.heading) * Math.min(8, pv * 0.4); c.wps = null; }
+        else {
+          if (!c.wps || c.routeT <= 0 || !c.wps.length) { c.wps = this._route(c.x, c.z, px, pz); c.wps.push([px, pz]); c.routeT = 1.2; }
+          while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < 9) c.wps.shift();
+          [tx, tz] = c.wps[0];
+          if (c.wps.length > 1) { const d0 = Math.hypot(tx - c.x, tz - c.z); if (d0 < 25) vwant = Math.min(vwant, 9 + d0 * 0.6); }
+        }
+        kmax = 1 / 5.5;
+        // поймал: стоишь рядом
+        if (dP < 9 && pv < 2) { c.caught += dt; if (c.caught > 2) { this._endChase(c, 'caught'); continue; } } else c.caught = 0;
+        if (dP > 230) { this.chaseLost += dt; if (this.chaseLost > 4) { this._endChase(c, 'escaped'); continue; } } else this.chaseLost = 0;
+      } else if (c.mode === 'cool') {
+        vwant = 0; tx = c.x + fx * 5; tz = c.z + fz * 5; c.coolT -= dt;
+        if (c.coolT <= 0 && !this._snap(c)) c.coolT = 1;
+      } else {
+        const r = this.lanes[c.li];
+        if (c.mode === 'lane') {
+          c.t = this._proj(c.li, c.x, c.z);
+          // перекрёсток впереди — решаем заранее (один раз)
+          for (const cr of r.cross) {
+            const ahead = (cr.t - c.t) * c.dir;
+            if (ahead > 0 && ahead < 5 + this._maxOff(cr.o) + 8 && !c.done.has(cr.o)) { c.done.add(cr.o); this._planTurn(c, cr); break; }
+          }
+          // конец дороги — разворот; иногда — разворот посреди дороги
+          if (c.mode === 'lane') {
+            const left = c.dir > 0 ? r.b - c.t : c.t - r.a;
+            const nearX = r.cross.some((cr) => Math.abs(cr.t - c.t) < 20);
+            if (left < 14 || (!c.dps && !nearX && left > 40 && Math.random() < dt * 0.006)) this._planUturn(c);
+          }
+        }
+        if (c.mode === 'lane') { const look = 5 + c.v * 0.45; [tx, tz] = this._pt(c.li, c.dir, c.lane, c.t + c.dir * look); }
+        else {
+          const look = c.mode === 'uturn' ? 2.5 : 3.5 + c.v * 0.3;
+          while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < look) c.wps.shift();
+          [tx, tz] = c.wps[0];
+          if (c.mode === 'uturn') { kmax = 1 / 2.6; vwant = Math.min(vwant, 3.2); }
+          else vwant = Math.min(vwant, 6.5);
+          if (c.wps.length === 1 && Math.hypot(tx - c.x, tz - c.z) < look + 1) this._endManeuver(c);
+        }
       }
-      if (playerOn) cone(px, pz, 2.6);
-      const want = gap < 7 ? 0 : gap < 18 ? c.vmax * (gap - 7) / 11 : c.vmax;
-      c.v += Math.max(-9 * dt, Math.min(3 * dt, want - c.v));
+      // ---- руление (pure pursuit) ----
+      const dx = tx - c.x, dz = tz - c.z, ld = Math.max(1, Math.hypot(dx, dz));
+      let al = Math.atan2(dx, dz) - c.h; al = Math.atan2(Math.sin(al), Math.cos(al));
+      let k = (2 * Math.sin(al)) / ld; k = Math.max(-kmax, Math.min(kmax, k));
+      if (Math.abs(al) > 1.6) k = kmax * Math.sign(al);                         // цель сзади — крутим до упора
+      vwant = Math.min(vwant, Math.sqrt(3.5 / Math.max(Math.abs(k), 1e-3)));     // в дуге — медленнее
+      // ---- дистанция: машины впереди (в конусе) и игрок ----
+      let gap = 1e9;
+      const cone = (x, z, w) => { const ex = x - c.x, ez = z - c.z, ah = ex * fx + ez * fz; if (ah > 0 && ah < gap && Math.abs(ex * fz - ez * fx) < w) gap = ah; };
+      if (c.mode !== 'chase') {
+        for (const o of this.cars) if (o !== c && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) cone(o.x, o.z, 2.2);
+        if (playerOn) cone(px, pz, 2.6);
+        if (gap < 7) vwant = 0; else if (gap < 18) vwant = Math.min(vwant, c.vmax * (gap - 7) / 11);
+      } else {
+        for (const o of this.cars) if (o !== c) cone(o.x, o.z, 2.0);
+        if (gap < 9) vwant = Math.min(vwant, 2);
+        if (dP < 10) vwant = Math.min(vwant, pv + 1);                              // догнал — держится рядом
+      }
+      const acc = c.mode === 'chase' ? 6 : 2.6;
+      c.v += Math.max(-9 * dt, Math.min(acc * dt, vwant - c.v));
       c.wait = c.v < 0.5 ? c.wait + dt : Math.max(0, c.wait - dt * 0.5); if (c.wait > 4) c.wait = 0;
-      const tPrev = c.t; c.t += c.dir * c.v * dt;
-      // перекрёсток пройден — решаем, куда дальше
-      for (const cr of r.cross) { if ((cr.t - tPrev) * c.dir > 0 && (cr.t - c.t) * c.dir <= 0 && Math.abs(cr.t - c.t) < 5) { this._turn(c, cr); break; } }
-      const rr = this.lanes[c.li];
-      if (c.t < rr.a + 2 && c.dir < 0) { c.dir = 1; } else if (c.t > rr.b - 2 && c.dir > 0) { c.dir = -1; }
-      const [x, z, h] = this._pose(c);
-      const k = 1 - Math.exp(-dt * 5);
-      c.x += (x - c.x) * k; c.z += (z - c.z) * k;
-      let dh = h - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * Math.min(1, dt * 5);
+      c.h += c.v * k * dt; c.h = Math.atan2(Math.sin(c.h), Math.cos(c.h));
+      c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
+      if (c.mode === 'chase' && this.map) {     // в погоне — не сквозь дома
+        const pr = { x: c.x, z: c.z, heading: c.h, u: c.v, v: 0, r: 0 };
+        if (collideMap(pr, this.map, { width: 1.8, length: 4.6 }) > 0) { c.x = pr.x; c.z = pr.z; c.v = Math.max(0, pr.u * 0.9); }
+      }
       c.obj.position.set(c.x, 0, c.z); c.obj.rotation.y = c.h;
-      if (c.dps && c.obj.userData.dpsLights) c.obj.userData.dpsLights.forEach((m, i) => { m.visible = (i + blink) % 2 === 0; });
+      if (c.lights) dpsFlash(c.lights, c.mode === 'chase' || c.mode === 'cool', this.t);
     }
   }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
@@ -183,7 +337,8 @@ class Traffic {
           const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
           let vx = veh.u * sh + veh.v * ch, vz = veh.u * ch - veh.v * sh; const vn = vx * nx + vz * nz;
           if (vn < 0) { vx -= nx * vn * 1.3; vz -= nz * vn * 1.3; veh.u = vx * sh + vz * ch; veh.v = vx * ch - vz * sh; hit = Math.max(hit, -vn); }
-          c.v = 0;
+          if (c.mode === 'chase') c.v *= 0.5; else c.v = 0;
+          if (c.dps && c.mode !== 'chase' && -vn > 2 && !this.chasing) this._startChase(c);   // врезался в ДПС — погоня
         }
       }
     }

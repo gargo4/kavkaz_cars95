@@ -158,9 +158,21 @@ export const CARS = {
     strobes: [[0.28, 0.7, 2.379, 0, 0, 1], [-0.28, 0.7, 2.379, 0, 0, 1], [0.3, 0.47, 2.394, 0, 0, 1], [-0.3, 0.47, 2.383, 0, 0, 1]],
     credit: '«Changan UNI-K (2021)» — geyges, лицензия Sketchfab Standard (упрощена)',
   }),
+  skoda_dps: car({
+    dps: true,             // ливрея ДПС + мигалка на крыше (мигает вместе с аварийкой / СГУ)
+    nonCommercial: true,   // CC BY-NC — в платной сборке скрывается
+    defaultPaint: 'Белый',
+    engine: { type: 'i4', idle: 760, red: 6300, rough: 0.16, res: 150, lp: 1300, vol: 1, turbo: true },
+    name: 'Шкода Октавия ДПС', drive: 'FWD', mass: 1350, a: 1.338, b: 1.338, track: 1.512, hcg: 0.52,
+    wheelR: 0.312, power: 132000, peakForce: 8500, vmax: 63, brake: 15000, mu: 1.02,
+    kF: 26000, kR: 24000, cF: 2700, cR: 2500, arbF: 19000, arbR: 14000,
+    length: 4.66, width: 1.82, height: 1.47, color: 0xf2f2f0, hopSpeed: 2.6,
+    model: 'assets/cars/skoda_dps.glb',
+    credit: '«2014 Skoda Octavia» — BloxBloger, CC BY-NC 4.0 (упрощена); мигалка «Police siren» — Epicplayz, CC BY 4.0',
+  }),
 };
 
-export const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan'];
+export const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan', 'skoda_dps'];
 
 // Цвета кузова (множитель к серой текстуре краски; для машин-заготовок — сам цвет)
 export const PAINTS = [

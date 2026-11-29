@@ -362,6 +362,10 @@
     // поворотники/аварийка: мигают сами фонари модели (меши light_turn_*), без отдельных точек
     view.turnGlows = [];
     view.turnMats.forEach((m) => { m.emissive = new THREE.Color(0xff5200); m.emissiveIntensity = 0.05; });
+    if (CARS[view.id].dps) {   // ДПС: полоса, «ДПС», мигалка (мигает с аварийкой / СГУ)
+      const lv = dpsLivery(sc, null); view.dpsLights = lv.lights;
+      loadGlbUrl(SIREN_URL).then((sr) => { if (sr && view.dpsLights === lv.lights) lv.addSiren(sr); });
+    } else view.dpsLights = null;
     view.body.add(sc); view.custom = true;
     if (view.cockpit) { view.cockpit.wheel.parent.remove(view.cockpit.wheel); view.cockpit = null; }
     applyPaint(view);
@@ -400,6 +404,7 @@
     new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
   }) : null);
   const traffic = new Traffic(scene, loadGlbUrl);
+  traffic.onEvent = (e) => toast({ chase: '🚨 ДПС: «Водитель, остановитесь!» — за тобой погоня', caught: '🚓 ДПС догнали. Отпустили с предупреждением', escaped: '😎 Ушёл от ДПС' }[e] || e);
   let trafLevel = 1, dpsOn = true;
   try { const v = localStorage.getItem('traffic'); if (v !== null) trafLevel = +v; dpsOn = localStorage.getItem('dps') !== '0'; } catch (_) { /* ок */ }
   const applyTraffic = () => {
@@ -1725,6 +1730,7 @@
     }
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
+    if (v.dpsLights) dpsFlash(v.dpsLights, hazard || strobesOn || siren.mode !== 'off', clock);
     if (!v.cockpit) buildCockpit(v);
     v.cockpit.spin.rotation.z = veh.steer * 1.3 * 12;   // руль ≈ 12 оборотов колёс на угол (передаточное)
     tickNeon();
