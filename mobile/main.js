@@ -575,7 +575,8 @@
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
   })();
-  const SMOKE_N = isTouch ? 70 : 130;
+  const SMOKE_ON = false;            // дым из-под колёс выключен (по просьбе: слишком много)
+  const SMOKE_N = isTouch ? 4 : 4;
   const smoke = [];
   for (let i = 0; i < SMOKE_N; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdfe3e8 }));
@@ -1218,6 +1219,7 @@
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
     if (freeCam) exitFreeCam();
+    if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
     music.setLevel(1);
@@ -1238,8 +1240,103 @@
     if (currentView) { scene.add(currentView.root); currentView.root.rotation.set(0, 0, 0); }
     camYaw = veh.heading; camera.position.set(veh.x - Math.sin(veh.heading) * 8, 3, veh.z - Math.cos(veh.heading) * 8);
     resize();
+    stopMission();
+    if (gmode === 'tasks') showMissionPick(true);
   }
   $('playBtn').addEventListener('click', startDrive);
+
+  // ===================================================== РЕЖИМЫ: свободный мир / задания
+  let gmode = 'free';
+  try { if (localStorage.getItem('gmode') === 'tasks') gmode = 'tasks'; } catch (_) { /* ок */ }
+  {
+    const row = $('modeRow');
+    [['free', '🌍 Свободный мир'], ['tasks', '🏁 Задания']].forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.gm = id; b.textContent = name; row.appendChild(b); });
+    const show = () => row.querySelectorAll('[data-gm]').forEach((b) => b.classList.toggle('sel', b.dataset.gm === gmode));
+    row.addEventListener('click', (e) => { const b = e.target.closest('[data-gm]'); if (!b) return; gmode = b.dataset.gm; try { localStorage.setItem('gmode', gmode); } catch (_) { /* ок */ } show(); });
+    show();
+  }
+  const MISSIONS = [
+    { id: 'race', name: '🏁 Заезд по центру', desc: 'Проехать все контрольные точки как можно быстрее' },
+    { id: 'drift', name: '💨 Дрифт-зачёт', desc: 'Набрать 15 000 очков дрифта за 90 секунд' },
+    { id: 'cortege', name: '💍 Свадебный кортеж', desc: 'Скоро: держаться в колонне за машиной невесты', soon: true },
+    { id: 'ride', name: '🚗 Покатушки', desc: 'Скоро: колонной по городу за лидером', soon: true },
+  ];
+  {
+    const list = $('mpList');
+    MISSIONS.forEach((m) => { const b = document.createElement('button'); b.className = 'mpItem' + (m.soon ? ' soon' : ''); b.dataset.mid = m.id; b.innerHTML = `<b>${m.name}</b><span>${m.desc}</span>`; list.appendChild(b); });
+    list.addEventListener('click', (e) => { const b = e.target.closest('[data-mid]'); if (!b || b.classList.contains('soon')) return; showMissionPick(false); startMission(b.dataset.mid); });
+    $('mpFree').addEventListener('click', () => showMissionPick(false));
+    $('mrAgain').addEventListener('click', () => { $('mResult').classList.remove('show'); startMission(lastMission); });
+    $('mrOther').addEventListener('click', () => { $('mResult').classList.remove('show'); showMissionPick(true); });
+    $('mrClose').addEventListener('click', () => $('mResult').classList.remove('show'));
+  }
+  function showMissionPick(on) { $('missionPick').classList.toggle('show', on); }
+  // маршруты заезда: точки в координатах мира (Гудермес: x = -u, z = w по плану; Площадка — круг)
+  function raceRoute() {
+    if (mapId === 'gudermes') {
+      return [[7, 30], [6, 86], [-60, 92], [-165, 92], [-170, 30], [-170, -40], [-165, -97], [-60, -97], [60, -97], [110, -60], [110, 40], [110, 140], [105, 185], [30, 185], [6, 120], [7, -30]].map(([u, w]) => [-u, w]);
+    }
+    const pts = []; for (let i = 1; i <= 12; i++) { const a = (i / 12) * Math.PI * 2; pts.push([Math.sin(a) * 90, Math.cos(a) * 90 - 90]); }
+    return pts;
+  }
+  const M = { id: null, t: 0, cps: [], idx: 0, rings: null, target: 0, startPts: 0 };
+  let lastMission = 'race';
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x1fe08a, transparent: true, opacity: 0.85, toneMapped: false, side: THREE.DoubleSide });
+  const ringMat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, toneMapped: false, side: THREE.DoubleSide });
+  const ringGeo = new THREE.TorusGeometry(5.5, 0.3, 8, 40);
+  function stopMission() {
+    if (M.rings) { M.rings.forEach((r) => scene.remove(r)); M.rings = null; }
+    M.id = null; $('mHud').classList.remove('on');
+  }
+  function startMission(id) {
+    stopMission(); lastMission = id; M.id = id; M.t = 0; M.idx = 0;
+    spawnAt(); skidCount = 0; skidMesh.count = 0;
+    if (id === 'race') {
+      M.cps = raceRoute();
+      M.rings = M.cps.map(([x, z], i) => {
+        const n = M.cps[(i + 1) % M.cps.length], p0 = i ? M.cps[i - 1] : [veh.x, veh.z];
+        const r = new THREE.Mesh(ringGeo, i ? ringMat2 : ringMat); r.position.set(x, 3.2, z);
+        r.rotation.y = Math.atan2(x - p0[0], z - p0[1]); void n; scene.add(r); r.visible = i < 2; return r;
+      });
+      toast('Заезд! Езжай через зелёные кольца');
+    } else if (id === 'drift') {
+      M.target = 15000; M.startPts = DR.session; toast('Дрифт-зачёт: 15 000 очков за 90 секунд!');
+    }
+    $('mHud').classList.add('on');
+  }
+  const fmtT = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+  function missionResult(title, text) {
+    $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
+  }
+  function tickMission(dt) {
+    if (!M.id) return;
+    M.t += dt;
+    if (M.id === 'race') {
+      const [cx, cz] = M.cps[M.idx];
+      if (Math.hypot(veh.x - cx, veh.z - cz) < 8) {
+        audio.tick(); M.rings[M.idx].visible = false; M.idx++;
+        if (M.idx >= M.cps.length) {
+          const key = 'raceBest_' + mapId; let best = 0; try { best = +localStorage.getItem(key) || 0; } catch (_) { /* ок */ }
+          const rec = !best || M.t < best; if (rec) { try { localStorage.setItem(key, M.t.toFixed(2)); } catch (_) { /* ок */ } }
+          missionResult(rec ? '🏆 Новый рекорд!' : '🏁 Финиш', 'Время: ' + fmtT(M.t) + (best ? (rec ? '  (было ' + fmtT(best) + ')' : '  · рекорд ' + fmtT(best)) : ''));
+          stopMission(); return;
+        }
+        M.rings.forEach((r, i) => { r.visible = i === M.idx || i === M.idx + 1; r.material = i === M.idx ? ringMat : ringMat2; });
+      }
+      M.rings.forEach((r) => { r.rotation.z += dt * 0.6; });
+      // стрелка на следующую точку относительно взгляда камеры
+      const [tx, tz] = M.cps[M.idx], camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z);
+      const ang = Math.atan2(tx - veh.x, tz - veh.z) - camH;
+      $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
+      $('mText').textContent = '🏁 ' + fmtT(M.t) + ' · точка ' + (M.idx + 1) + '/' + M.cps.length + ' · ' + Math.round(Math.hypot(tx - veh.x, tz - veh.z)) + ' м';
+    } else if (M.id === 'drift') {
+      const pts = DR.session - M.startPts + (veh.drift.active ? Math.round(veh.drift.current) : 0), left = Math.max(0, 90 - M.t);
+      $('mArrow').style.transform = 'scale(0)';
+      $('mText').textContent = '💨 ' + pts + ' / ' + M.target + ' · ' + left.toFixed(0) + ' с';
+      if (pts >= M.target) { missionResult('🏆 Зачёт сдан!', 'Набрал ' + pts + ' очков за ' + fmtT(M.t)); stopMission(); }
+      else if (left <= 0) { missionResult('⏱ Время вышло', 'Набрано ' + pts + ' из ' + M.target + '. Попробуй ещё!'); stopMission(); }
+    }
+  }
   {
     const row = $('mapRow');
     MAPS.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.map = id; b.textContent = '🗺 ' + name; row.appendChild(b); });
@@ -1464,6 +1561,7 @@
       burnT += dt; inp.gas = 1;
     } else burnT = 0;
     driftTick(dt, hitNow);
+    tickMission(dt);
     hitNow = 0;
 
     syncView(dt, inp);
@@ -1583,7 +1681,7 @@
       addSkid(i, w);
       if (w.slide > 0.65 && veh.grounded) {
         w._acc = (w._acc || 0) + dt * (6 + 15 * w.slide);
-        while (w._acc > 1) { w._acc -= 1; spawnSmoke(w.worldX, w.worldZ, vx, vz, w.slide); }
+        while (w._acc > 1) { w._acc -= 1; if (SMOKE_ON) spawnSmoke(w.worldX, w.worldZ, vx, vz, w.slide); }
       }
     });
     updateSmoke(dt);

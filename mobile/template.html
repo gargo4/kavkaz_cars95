@@ -53,6 +53,16 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
+  #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: rgba(5,14,10,.62); border: 1px solid rgba(31,224,138,.5); font-weight: 800; font-size: 14px; pointer-events: none; white-space: nowrap; }
+  #mHud.on { display: flex; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
+  #missionPick, #mResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(420px, 92vw); padding: 16px; display: none; z-index: 40; text-align: center; }
+  #missionPick.show, #mResult.show { display: block; transform: translate(-50%, -50%); }
+  #missionPick h3, #mResult h3 { margin: 0 0 10px; color: #1fe08a; }
+  #mpList { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .mpItem { display: flex; flex-direction: column; text-align: left; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(31,224,138,.4); background: rgba(255,255,255,.05); color: #fff; font-size: 14px; }
+  .mpItem span { font-size: 12px; opacity: .75; } .mpItem.soon { opacity: .45; } .mpItem:not(.soon):active { background: rgba(31,224,138,.25); }
+  #mResult p { font-size: 16px; margin: 0 0 12px; } #mResult .chips { justify-content: center; }
+  body.garage #mHud, body.garage #missionPick, body.garage #mResult { display: none !important; }
   #driftBox { position: fixed; left: 50%; top: calc(14px + var(--sat)); transform: translateX(-50%) scale(.9); text-align: center; pointer-events: none; opacity: 0; transition: opacity .2s, transform .2s; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
   #driftBox.on { opacity: 1; transform: translateX(-50%) scale(1); }
   #dCur { font-size: 40px; font-weight: 900; color: #fff; letter-spacing: 1px; line-height: 1; }
@@ -315,6 +325,9 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
+<div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><button class="chip" id="mpFree">Просто покататься</button></div>
+<div id="mResult" class="glass"><h3 id="mrTitle"></h3><p id="mrText"></p><div class="chips"><button class="chip sel" id="mrAgain">Ещё раз</button><button class="chip" id="mrOther">Другое задание</button><button class="chip" id="mrClose">Закрыть</button></div></div>
 <div id="driftBox"><div id="dCur">0</div><div class="dl"><span id="dMul">×1.0</span> · <span id="dAng">0°</span></div></div>
 <div id="driftPop"></div>
 <div id="tacho" class="glass">
@@ -500,6 +513,7 @@
       <div class="card"><h4><i>🔧</i>Тонкая настройка</h4>
         <div class="chips"><button class="chip bigbtn" id="gTuneAll">Пружины, сцепление, привод…</button></div></div>
     </div>
+    <div class="chips maprow" id="modeRow"></div>
     <div class="chips maprow" id="mapRow"></div>
     <button id="playBtn">ИГРАТЬ</button>
     <div id="gCredits"></div>
