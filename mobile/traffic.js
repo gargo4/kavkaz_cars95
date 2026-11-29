@@ -48,11 +48,12 @@ function dpsLivery(car, siren) {
     g.fillStyle = '#1d4fb8'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#fff'; g.font = '900 96px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ДПС', 256, 68);
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
   })();
-  const zA = box.min.z + L * 0.12, zB = box.max.z - L * 0.1, yS = H * 0.42;
+  // полоса — по дверям под линией окон, надпись «ДПС» — на передней двери под полосой (не залезает на стекло)
+  const zA = box.min.z + L * 0.12, zB = box.max.z - L * 0.1, yS = H * 0.5;
   for (const side of [-1, 1]) {
-    band(yS, yS + 0.13, zA, zB, side, blue);
+    band(yS, yS + 0.12, zA, zB, side, blue);
     const tm = new THREE.MeshStandardMaterial({ map: txt, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 });
-    const m = band(yS + 0.15, yS + 0.42, box.min.z + L * 0.52, box.min.z + L * 0.72, side, tm);
+    const m = band(yS - 0.27, yS - 0.03, box.min.z + L * 0.52, box.min.z + L * 0.7, side, tm);
     if (side > 0) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }   // слева текст не зеркальный
   }
   // мигалка на крыше

@@ -159,6 +159,7 @@ export const CARS = {
     credit: '«Changan UNI-K (2021)» — geyges, лицензия Sketchfab Standard (упрощена)',
   }),
   skoda_dps: car({
+    plates: { front: [0, 0.45, 2.215], rear: [0, 0.8, -2.372] },
     dps: true,             // ливрея ДПС + мигалка на крыше (мигает вместе с аварийкой / СГУ)
     nonCommercial: true,   // CC BY-NC — в платной сборке скрывается
     defaultPaint: 'Белый',
