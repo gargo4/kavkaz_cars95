@@ -1090,6 +1090,7 @@
   let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
+    if (freeCam) exitFreeCam();
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
     music.setLevel(1);
@@ -1255,9 +1256,13 @@
 
     if (take('KeyH') || take('act:hazard')) { hazard = !hazard; if (!hazard) hazOn = false; audio.tick(); }
     if (take('KeyT')) setSheet(!$('sheet').classList.contains('open'));
-    if (take('KeyC')) camMode = (camMode + 1) % 3;
+    // свободная камера: V — отлететь, Ctrl — назад к машине
+    if (take('KeyV') && !freeCam) enterFreeCam();
+    if (freeCam && (keys.has('ControlLeft') || keys.has('ControlRight'))) exitFreeCam();
+    if (!freeCam && take('KeyC')) camMode = (camMode + 1) % 3;
     if (take('KeyR') || take('act:reset')) { spawnAt(); skidCount = 0; skidMesh.count = 0; }
-    const inp = readInput();
+    let inp = readInput();
+    if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
     if (take('KeyB') || take('act:dance')) nextDance();
     if (take('KeyN') || take('act:neon')) toggleNeon();
     updateDance(dt);
@@ -1282,7 +1287,7 @@
 
     syncView(dt, inp);
     updateEffects(dt);
-    updateCamera(dt);
+    if (freeCam) updateFreeCam(dt); else updateCamera(dt);
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
     // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)
@@ -1378,6 +1383,39 @@
     updateSmoke(dt);
   }
 
+  // ---- свободная камера (ПК): WASD — лететь, Пробел/Shift — вверх/вниз, мышь — смотреть, X — быстрее ----
+  let freeCam = null;
+  function enterFreeCam() {
+    const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+    freeCam = { yaw: e.y, pitch: e.x, pos: camera.position.clone() };
+    try { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); } catch (_) { /* ок */ }
+    toast('Свободная камера · WASD, мышь, Пробел/Shift · Ctrl — к машине');
+  }
+  function exitFreeCam() {
+    freeCam = null;
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* ок */ }
+    camYaw = veh.heading; orbit.yaw = 0; orbit.pitch = 0;
+  }
+  addEventListener('mousemove', (e) => {
+    if (!freeCam) return;
+    if (!document.pointerLockElement && !(e.buttons & 1)) return;   // без захвата мыши — крутим с зажатой кнопкой
+    freeCam.yaw -= e.movementX * 0.0025;
+    freeCam.pitch = clamp(freeCam.pitch - e.movementY * 0.0025, -1.5, 1.5);
+  });
+  addEventListener('mousedown', () => { if (freeCam && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock(); } catch (_) { /* ок */ } } });
+  function updateFreeCam(dt) {
+    const f = freeCam, sp = (keys.has('KeyX') ? 60 : 18) * dt;
+    const fx = -Math.sin(f.yaw) * Math.cos(f.pitch), fy = Math.sin(f.pitch), fz = -Math.cos(f.yaw) * Math.cos(f.pitch);
+    const rx = Math.cos(f.yaw), rz = -Math.sin(f.yaw);
+    const mv = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const up = (keys.has('Space') ? 1 : 0) - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
+    f.pos.x += (fx * mv + rx * st) * sp; f.pos.y += (fy * mv + up) * sp; f.pos.z += (fz * mv + rz * st) * sp;
+    f.pos.y = clamp(f.pos.y, 0.4, 300);
+    camera.position.copy(f.pos);
+    camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
+    sun.position.set(veh.x + 35, 70, veh.z + 22); sun.target.position.set(veh.x, 0, veh.z);
+  }
   function updateCamera(dt) {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
     const portrait = camera.aspect < 0.9;
