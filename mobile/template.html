@@ -260,6 +260,13 @@
   #quick .ibtn.sguBtn svg { stroke: #6d8fff; }
   #quick .ibtn.sguBtn.lit { box-shadow: 0 0 16px rgba(60,110,255,.8); border-color: #6d8fff; }
 
+  /* неон */
+  .chip.swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--sw); box-shadow: 0 0 10px var(--sw); border: 2px solid rgba(255,255,255,.25); }
+  .chip.swatch.sel { border: 3px solid #fff; transform: scale(1.08); }
+  .ncust { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+  .ncust input { width: 44px; height: 30px; border: 0; padding: 0; background: none; border-radius: 8px; }
+  #quick .ibtn.neonBtn svg { stroke: var(--neon, #00ff88); }
+  #quick .ibtn.neonBtn.lit { box-shadow: 0 0 16px var(--neon, #00ff88); border-color: var(--neon, #00ff88); }
   /* ---------- узкий экран (портрет) ---------- */
   @media (max-width: 420px) {
     .arrow { width: 66px; height: 80px; }
@@ -304,6 +311,7 @@
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
   <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
+  <button class="ibtn neonBtn" data-act="neon" aria-label="Неон" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 13h16"/><path d="M6 13l1.5-4h9L18 13"/><path d="M3 18c3-2 15-2 18 0"/></svg></button>
   <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
 </div>
 
@@ -425,6 +433,13 @@
       <div class="card"><h4><i>💨</i>Пневмоподвеска («танцы»)</h4>
         <div class="chips" id="airRow"><button class="chip" data-air="0">Нет</button><button class="chip" data-air="1">Установить</button><span id="airFactory" class="chip sel" style="display:none">Заводская</span></div>
         <div class="chips" id="danceRow" style="margin-top:8px"><button class="chip" id="gDance">Танец: выкл</button></div></div>
+      <div class="card"><h4><i>🟢</i>Неон под машиной</h4>
+        <div class="chips" id="neonRow"><button class="chip" data-neon="0">Нет</button><button class="chip" data-neon="1">Установить</button></div>
+        <div id="neonOpts">
+          <div class="chips" id="neonColors" style="margin-top:8px"></div>
+          <label class="ncust"><span>Свой цвет</span><input type="color" id="neonCustom" value="#00ff88"></label>
+          <div class="chips" id="neonModes" style="margin-top:8px"></div>
+        </div></div>
       <div class="card"><h4><i>🔧</i>Тонкая настройка</h4>
         <div class="chips"><button class="chip bigbtn" id="gTuneAll">Пружины, сцепление, привод…</button></div></div>
     </div>
@@ -461,7 +476,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>

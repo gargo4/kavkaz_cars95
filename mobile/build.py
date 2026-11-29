@@ -30,6 +30,7 @@ parts = [
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
     (root / "mobile" / "fx.js").read_text(encoding="utf-8"),
     (root / "mobile" / "plates.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "neon.js").read_text(encoding="utf-8"),
     (root / "mobile" / "music.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]

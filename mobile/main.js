@@ -303,6 +303,7 @@
     attachStrobes(view);
     attachExhaust(view);
     attachPlates(view);
+    attachNeon(view);
     return true;
   }
 
@@ -403,6 +404,7 @@
     attachStrobes(currentView);
     attachExhaust(currentView);
     attachPlates(currentView);
+    attachNeon(currentView);
     audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
@@ -455,6 +457,25 @@
     const pl = buildPlates(spots, plateState(view.id));
     view.body.add(pl.group); view.plates = pl;
   }
+
+  // ---- неон: ставится в тюнинге, у каждой машины свой ----
+  function neonState(id) {
+    let st = null; try { st = JSON.parse(localStorage.getItem('neon_' + id) || 'null'); } catch (_) { st = null; }
+    return Object.assign({ inst: false, on: true, c: '#00ff88', m: 0 }, st || {});
+  }
+  function saveNeon(id, st) { try { localStorage.setItem('neon_' + id, JSON.stringify(st)); } catch (_) { /* ок */ } }
+  function attachNeon(view) {
+    if (view.neon) [view.neon.ground, view.neon.under, view.neon.light].forEach((o) => o && o.parent && o.parent.remove(o));
+    // лампа есть всегда (с нулевой яркостью) — чтобы при включении неона не пересобирались шейдеры и не было рывка
+    const n = buildNeon(CARS[view.id], quality !== 'low');
+    view.root.add(n.ground); view.body.add(n.under); if (n.light) view.root.add(n.light);
+    view.neon = n; view.neonSt = neonState(view.id);
+  }
+  function tickNeon() {
+    const v = currentView; if (!v || !v.neon) return;
+    const st = v.neonSt; updateNeon(v.neon, { on: st.inst && st.on, c: st.c, m: st.m }, clock);
+  }
+  function neonChanged() { if (currentView) currentView.neonSt = neonState(carId); refreshNeonUi(); }
 
   // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
   function attachExhaust(view) {
@@ -803,6 +824,7 @@
 
   // ---------- вкладка «Тюнинг»: тонировка, подвеска перед/зад, танец ----------
   function refreshTuneTab() {
+    refreshNeonUi();
     const t = tintLevel(carId);
     $('tint').value = t; $('tintOut').textContent = Math.round(t * 100) + '%';
     $('gRideF').value = tune.rideF; $('rideFOut').textContent = tune.rideF.toFixed(2);
@@ -824,6 +846,33 @@
     refreshTuneTab();
   }));
 
+
+  // ---------- неон в тюнинге ----------
+  {
+    const cs = $('neonColors');
+    NEON_COLORS.forEach(([c, name]) => { const b = document.createElement('button'); b.className = 'chip swatch'; b.dataset.c = c; b.title = name; b.style.setProperty('--sw', c); cs.appendChild(b); });
+    const ms = $('neonModes');
+    NEON_MODES.forEach((name, i) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.m = i; b.textContent = name; ms.appendChild(b); });
+    const upd = (fn) => { const st = neonState(carId); fn(st); saveNeon(carId, st); neonChanged(); };
+    document.querySelectorAll('#neonRow [data-neon]').forEach((b) => b.addEventListener('click', () => upd((st) => { st.inst = b.dataset.neon === '1'; st.on = true; })));
+    cs.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) upd((st) => { st.c = b.dataset.c; if (st.m === 2 || st.m === 4) st.m = 0; }); });
+    $('neonCustom').addEventListener('input', (e) => upd((st) => { st.c = e.target.value; if (st.m === 2 || st.m === 4) st.m = 0; }));
+    ms.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) upd((st) => { st.m = +b.dataset.m; }); });
+  }
+  function refreshNeonUi() {
+    const st = neonState(carId);
+    document.querySelectorAll('#neonRow [data-neon]').forEach((b) => b.classList.toggle('sel', b.dataset.neon === (st.inst ? '1' : '0')));
+    $('neonOpts').style.display = st.inst ? '' : 'none';
+    document.querySelectorAll('#neonColors [data-c]').forEach((b) => b.classList.toggle('sel', b.dataset.c === st.c));
+    $('neonCustom').value = st.c;
+    document.querySelectorAll('#neonModes [data-m]').forEach((b) => b.classList.toggle('sel', +b.dataset.m === st.m));
+    const q = document.querySelector('#quick .neonBtn');
+    if (q) { q.style.display = st.inst ? '' : 'none'; q.classList.toggle('lit', st.inst && st.on); q.style.setProperty('--neon', st.c); }
+  }
+  function toggleNeon() {
+    const st = neonState(carId); if (!st.inst) return;
+    st.on = !st.on; saveNeon(carId, st); neonChanged(); toast(st.on ? 'Неон: вкл' : 'Неон: выкл');
+  }
 
   // ---------- вкладка «Номера» ----------
   function refreshPlateUi() {
@@ -1139,6 +1188,7 @@
     if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
     if (take('KeyB') || take('act:dance')) nextDance();
+    if (take('KeyN') || take('act:neon')) toggleNeon();
     updateDance(dt);
     if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
     if (inp.handbrake && !prevHb) audio.click();
@@ -1202,6 +1252,7 @@
       for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
       for (const m of v.tailMats) m.emissiveIntensity = 0.7;
     }
+    tickNeon();
     audio.update(0, 0, 0, { dt, garage: true });
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     // камера: машина в кадре над панелью
@@ -1236,6 +1287,7 @@
     for (const g of v.turnGlows) g.visible = hazOn;
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
+    tickNeon();
   }
 
   function updateEffects(dt) {

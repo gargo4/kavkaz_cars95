@@ -260,6 +260,13 @@
   #quick .ibtn.sguBtn svg { stroke: #6d8fff; }
   #quick .ibtn.sguBtn.lit { box-shadow: 0 0 16px rgba(60,110,255,.8); border-color: #6d8fff; }
 
+  /* неон */
+  .chip.swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--sw); box-shadow: 0 0 10px var(--sw); border: 2px solid rgba(255,255,255,.25); }
+  .chip.swatch.sel { border: 3px solid #fff; transform: scale(1.08); }
+  .ncust { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+  .ncust input { width: 44px; height: 30px; border: 0; padding: 0; background: none; border-radius: 8px; }
+  #quick .ibtn.neonBtn svg { stroke: var(--neon, #00ff88); }
+  #quick .ibtn.neonBtn.lit { box-shadow: 0 0 16px var(--neon, #00ff88); border-color: var(--neon, #00ff88); }
   /* ---------- узкий экран (портрет) ---------- */
   @media (max-width: 420px) {
     .arrow { width: 66px; height: 80px; }
@@ -304,6 +311,7 @@
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
   <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
+  <button class="ibtn neonBtn" data-act="neon" aria-label="Неон" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 13h16"/><path d="M6 13l1.5-4h9L18 13"/><path d="M3 18c3-2 15-2 18 0"/></svg></button>
   <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
 </div>
 
@@ -425,6 +433,13 @@
       <div class="card"><h4><i>💨</i>Пневмоподвеска («танцы»)</h4>
         <div class="chips" id="airRow"><button class="chip" data-air="0">Нет</button><button class="chip" data-air="1">Установить</button><span id="airFactory" class="chip sel" style="display:none">Заводская</span></div>
         <div class="chips" id="danceRow" style="margin-top:8px"><button class="chip" id="gDance">Танец: выкл</button></div></div>
+      <div class="card"><h4><i>🟢</i>Неон под машиной</h4>
+        <div class="chips" id="neonRow"><button class="chip" data-neon="0">Нет</button><button class="chip" data-neon="1">Установить</button></div>
+        <div id="neonOpts">
+          <div class="chips" id="neonColors" style="margin-top:8px"></div>
+          <label class="ncust"><span>Свой цвет</span><input type="color" id="neonCustom" value="#00ff88"></label>
+          <div class="chips" id="neonModes" style="margin-top:8px"></div>
+        </div></div>
       <div class="card"><h4><i>🔧</i>Тонкая настройка</h4>
         <div class="chips"><button class="chip bigbtn" id="gTuneAll">Пружины, сцепление, привод…</button></div></div>
     </div>
@@ -461,7 +476,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>
@@ -1791,6 +1806,76 @@ function defaultPlateSpots(cfg) {
   return { front: [0, cfg.wheelR * 1.05, cfg.length / 2 + 0.01], rear: [0, cfg.wheelR * 1.7, -cfg.length / 2 - 0.01] };
 }
 
+// ===================================================== Неон под машиной
+// Пятно света на асфальте (аддитивная плашка) + светящиеся трубки под порогами + одна лампа снизу,
+// чтобы подсвечивало колёса и низ кузова. Режимы: горит / дышит / перелив / мигает / полиция.
+
+const NEON_COLORS = [['#00ff88', 'Зелёный'], ['#1e6bff', 'Синий'], ['#ff1e3c', 'Красный'], ['#a23cff', 'Фиолетовый'],
+  ['#ff2fd0', 'Розовый'], ['#00e5ff', 'Бирюзовый'], ['#ffffff', 'Белый'], ['#ffb000', 'Жёлтый']];
+const NEON_MODES = ['Горит', 'Дышит', 'Перелив', 'Мигает', 'Полиция'];
+
+let neonTexCache = null;
+function neonTex() {
+  if (neonTexCache) return neonTexCache;
+  const W = 128, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), img = g.createImageData(W, H);
+  // яркость: максимум по контуру машины, мягко гаснет наружу, внутри — ровная подсветка асфальта
+  const bx = 0.30, bz = 0.36;           // полуразмеры «пятна машины» в долях плашки
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = Math.abs((x + 0.5) / W - 0.5), v = Math.abs((y + 0.5) / H - 0.5);
+    const dx = Math.max(0, u - bx), dz = Math.max(0, v - bz);
+    const out = Math.hypot(dx / 0.2, dz / 0.14);                         // 0 на контуре, 1 — край плашки
+    const edge = Math.min(1, Math.max(u / bx, v / bz));                   // 1 на контуре, меньше — внутри
+    let a = out > 0 ? Math.exp(-out * out * 4.2) : 0.45 + 0.55 * Math.pow(edge, 3);
+    a *= Math.max(0, 1 - out);
+    const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
+  }
+  g.putImageData(img, 0, 0);
+  neonTexCache = new THREE.CanvasTexture(cv);
+  return neonTexCache;
+}
+
+function buildNeon(cfg, withLight) {
+  const W = cfg.width || 1.8, L = cfg.length || 4.5;
+  const ground = new THREE.Group(), under = new THREE.Group();
+  // пятно на земле: шире и длиннее машины
+  const gm = new THREE.MeshBasicMaterial({ map: neonTex(), color: 0x00ff88, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W / 0.6, L / 0.72), gm);
+  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.012; plane.renderOrder = 2;
+  ground.add(plane);
+  // трубки под порогами и бамперами
+  const tm = new THREE.MeshBasicMaterial({ color: 0x00ff88, toneMapped: false });
+  const y = (cfg.wheelR || 0.32) * 0.5, r = 0.018;
+  const side = new THREE.CylinderGeometry(r, r, L * 0.5, 6); side.rotateX(Math.PI / 2);
+  const cross = new THREE.CylinderGeometry(r, r, W * 0.6, 6); cross.rotateZ(Math.PI / 2);
+  [[W / 2 - 0.16, 0, side], [-(W / 2 - 0.16), 0, side], [0, L / 2 - 0.5, cross], [0, -(L / 2 - 0.5), cross]].forEach(([x, z, geo]) => {
+    const m = new THREE.Mesh(geo, tm); m.position.set(x, y, z); under.add(m);
+  });
+  let light = null;
+  if (withLight) { light = new THREE.PointLight(0x00ff88, 0, 4.2, 2); light.position.set(0, 0.22, 0); ground.add(light); }
+  return { ground, under, gm, tm, light, col: new THREE.Color() };
+}
+
+// st: {on, c: '#rrggbb', m: индекс режима}; t — время, с
+function updateNeon(n, st, t) {
+  if (!n) return;
+  let f = 0; const col = n.col.set(st.c || '#00ff88');
+  if (st.on) {
+    switch (st.m | 0) {
+      case 1: f = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 2.6)); break;                          // дышит
+      case 2: col.setHSL((t * 0.12) % 1, 1, 0.55); f = 1; break;                                 // перелив
+      case 3: { const p = (t * 1.6) % 1; f = (p < 0.12 || (p > 0.24 && p < 0.36)) ? 1 : 0.06; break; } // мигает (двойная вспышка)
+      case 4: { const p = (t * 2.2) % 1; col.set(p < 0.5 ? '#ff1e3c' : '#1e6bff'); f = (p % 0.5) < 0.36 ? 1 : 0.1; break; } // полиция
+      default: f = 1;
+    }
+  }
+  n.ground.visible = n.under.visible = f > 0;
+  n.gm.color.copy(col).multiplyScalar(0.95 * f);
+  n.tm.color.copy(col).multiplyScalar(0.35 + 0.65 * f);
+  if (n.light) { n.light.color.copy(col); n.light.intensity = 2.4 * f; }
+}
+
 // ===================================================== Музыка
 // Фоновый трек в лобби: идёт через тот же звуковой движок (WebAudio), поэтому громкость работает и на iPhone
 // (у обычного <audio> на iOS громкость из кода не меняется). В заезде плавно уходит, в гараже возвращается.
@@ -2138,6 +2223,7 @@ class Music {
     attachStrobes(view);
     attachExhaust(view);
     attachPlates(view);
+    attachNeon(view);
     return true;
   }
 
@@ -2238,6 +2324,7 @@ class Music {
     attachStrobes(currentView);
     attachExhaust(currentView);
     attachPlates(currentView);
+    attachNeon(currentView);
     audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
@@ -2290,6 +2377,25 @@ class Music {
     const pl = buildPlates(spots, plateState(view.id));
     view.body.add(pl.group); view.plates = pl;
   }
+
+  // ---- неон: ставится в тюнинге, у каждой машины свой ----
+  function neonState(id) {
+    let st = null; try { st = JSON.parse(localStorage.getItem('neon_' + id) || 'null'); } catch (_) { st = null; }
+    return Object.assign({ inst: false, on: true, c: '#00ff88', m: 0 }, st || {});
+  }
+  function saveNeon(id, st) { try { localStorage.setItem('neon_' + id, JSON.stringify(st)); } catch (_) { /* ок */ } }
+  function attachNeon(view) {
+    if (view.neon) [view.neon.ground, view.neon.under, view.neon.light].forEach((o) => o && o.parent && o.parent.remove(o));
+    // лампа есть всегда (с нулевой яркостью) — чтобы при включении неона не пересобирались шейдеры и не было рывка
+    const n = buildNeon(CARS[view.id], quality !== 'low');
+    view.root.add(n.ground); view.body.add(n.under); if (n.light) view.root.add(n.light);
+    view.neon = n; view.neonSt = neonState(view.id);
+  }
+  function tickNeon() {
+    const v = currentView; if (!v || !v.neon) return;
+    const st = v.neonSt; updateNeon(v.neon, { on: st.inst && st.on, c: st.c, m: st.m }, clock);
+  }
+  function neonChanged() { if (currentView) currentView.neonSt = neonState(carId); refreshNeonUi(); }
 
   // отстрелы: огонь из выхлопа только у машин с engine.pops (S63, Гелик, Бумер)
   function attachExhaust(view) {
@@ -2638,6 +2744,7 @@ class Music {
 
   // ---------- вкладка «Тюнинг»: тонировка, подвеска перед/зад, танец ----------
   function refreshTuneTab() {
+    refreshNeonUi();
     const t = tintLevel(carId);
     $('tint').value = t; $('tintOut').textContent = Math.round(t * 100) + '%';
     $('gRideF').value = tune.rideF; $('rideFOut').textContent = tune.rideF.toFixed(2);
@@ -2659,6 +2766,33 @@ class Music {
     refreshTuneTab();
   }));
 
+
+  // ---------- неон в тюнинге ----------
+  {
+    const cs = $('neonColors');
+    NEON_COLORS.forEach(([c, name]) => { const b = document.createElement('button'); b.className = 'chip swatch'; b.dataset.c = c; b.title = name; b.style.setProperty('--sw', c); cs.appendChild(b); });
+    const ms = $('neonModes');
+    NEON_MODES.forEach((name, i) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.m = i; b.textContent = name; ms.appendChild(b); });
+    const upd = (fn) => { const st = neonState(carId); fn(st); saveNeon(carId, st); neonChanged(); };
+    document.querySelectorAll('#neonRow [data-neon]').forEach((b) => b.addEventListener('click', () => upd((st) => { st.inst = b.dataset.neon === '1'; st.on = true; })));
+    cs.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) upd((st) => { st.c = b.dataset.c; if (st.m === 2 || st.m === 4) st.m = 0; }); });
+    $('neonCustom').addEventListener('input', (e) => upd((st) => { st.c = e.target.value; if (st.m === 2 || st.m === 4) st.m = 0; }));
+    ms.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) upd((st) => { st.m = +b.dataset.m; }); });
+  }
+  function refreshNeonUi() {
+    const st = neonState(carId);
+    document.querySelectorAll('#neonRow [data-neon]').forEach((b) => b.classList.toggle('sel', b.dataset.neon === (st.inst ? '1' : '0')));
+    $('neonOpts').style.display = st.inst ? '' : 'none';
+    document.querySelectorAll('#neonColors [data-c]').forEach((b) => b.classList.toggle('sel', b.dataset.c === st.c));
+    $('neonCustom').value = st.c;
+    document.querySelectorAll('#neonModes [data-m]').forEach((b) => b.classList.toggle('sel', +b.dataset.m === st.m));
+    const q = document.querySelector('#quick .neonBtn');
+    if (q) { q.style.display = st.inst ? '' : 'none'; q.classList.toggle('lit', st.inst && st.on); q.style.setProperty('--neon', st.c); }
+  }
+  function toggleNeon() {
+    const st = neonState(carId); if (!st.inst) return;
+    st.on = !st.on; saveNeon(carId, st); neonChanged(); toast(st.on ? 'Неон: вкл' : 'Неон: выкл');
+  }
 
   // ---------- вкладка «Номера» ----------
   function refreshPlateUi() {
@@ -2974,6 +3108,7 @@ class Music {
     if (take('KeyR') || take('act:reset')) { veh.reset(0, 0, 0); skidCount = 0; skidMesh.count = 0; }
     const inp = readInput();
     if (take('KeyB') || take('act:dance')) nextDance();
+    if (take('KeyN') || take('act:neon')) toggleNeon();
     updateDance(dt);
     if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
     if (inp.handbrake && !prevHb) audio.click();
@@ -3037,6 +3172,7 @@ class Music {
       for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
       for (const m of v.tailMats) m.emissiveIntensity = 0.7;
     }
+    tickNeon();
     audio.update(0, 0, 0, { dt, garage: true });
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     // камера: машина в кадре над панелью
@@ -3071,6 +3207,7 @@ class Music {
     for (const g of v.turnGlows) g.visible = hazOn;
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
+    tickNeon();
   }
 
   function updateEffects(dt) {
