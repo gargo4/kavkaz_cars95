@@ -111,6 +111,125 @@ class FlatBatch {
   }
 }
 
+// ---------- знак «Я ❤ ГУДЕРМЕС»: объёмные буквы (несколько слоёв вырезанной текстуры) на постаменте ----------
+function loveSign(x, z, rotY) {
+  const W = 2048, H = 300, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.font = '900 230px Arial Black, Arial, sans-serif'; g.textBaseline = 'alphabetic';
+  const a = 'Я', b = 'ГУДЕРМЕС', wa = g.measureText(a).width, wb = g.measureText(b).width, hw = 250, gap = 40;
+  const total = wa + gap + hw + gap + wb, x0 = (W - total) / 2, base = 250;
+  g.fillStyle = '#ffffff'; g.fillText(a, x0, base); g.fillText(b, x0 + wa + gap + hw + gap, base);
+  // сердце
+  const hx = x0 + wa + gap + hw / 2, hy = 150, r = 62;
+  g.fillStyle = '#e0202e'; g.beginPath();
+  g.moveTo(hx, hy + 95);
+  g.bezierCurveTo(hx - 150, hy + 5, hx - 95, hy - 110, hx, hy - 40);
+  g.bezierCurveTo(hx + 95, hy - 110, hx + 150, hy + 5, hx, hy + 95);
+  g.fill(); void r;
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = rotY;
+  const L = 16, Hh = L * H / W, layers = 9, depth = 0.5;
+  const geo = new THREE.PlaneGeometry(L, Hh);
+  for (let i = 0; i < layers; i++) {
+    const front = i === 0 || i === layers - 1, k = front ? 1 : 0.55;
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide,
+      color: new THREE.Color(k, k, k), emissive: front ? 0x332222 : 0x000000, roughness: 0.35, metalness: front ? 0.1 : 0.3 }));
+    m.position.set(0, 1.0 + Hh / 2, -depth / 2 + (depth * i) / (layers - 1)); m.castShadow = true; grp.add(m);
+  }
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(L + 0.6, 1.0, 1.4), new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.8 }));
+  plinth.position.y = 0.5; plinth.castShadow = plinth.receiveShadow = true; grp.add(plinth);
+  // подсветка снизу — узкие светящиеся полосы
+  const led = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, 0.1), new THREE.MeshBasicMaterial({ color: 0xfff1d8, toneMapped: false }));
+  led.position.set(0, 1.02, 0.66); grp.add(led);
+  return grp;
+}
+
+// ---------- мечеть: подробная — арочные окна, портал, колоннады, барабан с окнами, минареты с балконами, полумесяцы ----------
+function buildMosque(x, z, circles, boxes) {
+  const mg = new THREE.Group(); mg.position.set(x, 0, z);
+  const arch = (() => {   // текстура стены с арочным окном
+    const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+    g.fillStyle = '#f3f1eb'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#d9c58f'; g.beginPath(); g.moveTo(30, 118); g.lineTo(30, 52); g.arc(64, 52, 34, Math.PI, 0); g.lineTo(98, 118); g.closePath(); g.fill();
+    const gr = g.createLinearGradient(0, 20, 0, 118); gr.addColorStop(0, '#5b8db3'); gr.addColorStop(1, '#2c4f6e');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(36, 114); g.lineTo(36, 54); g.arc(64, 54, 28, Math.PI, 0); g.lineTo(92, 114); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 3; g.beginPath(); g.moveTo(64, 26); g.lineTo(64, 114); g.moveTo(36, 76); g.lineTo(92, 76); g.stroke();
+    g.fillStyle = '#e2ddd0'; g.fillRect(0, 0, S, 6);
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+  })();
+  const wallM = (rx, ry) => { const t = arch.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }); };
+  const white = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.6 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0xd8c79a, roughness: 0.5 });
+  const domeM = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.22, metalness: 0.45, envMapIntensity: 1.5 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe2bf5e, roughness: 0.25, metalness: 0.95, envMapIntensity: 1.5 });
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x35607f, roughness: 0.1, metalness: 0.4 });
+  const add = (geo, mat, px, py, pz, ry) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); if (ry) m.rotation.y = ry; m.castShadow = m.receiveShadow = true; mg.add(m); return m; };
+  const crescent = (px, py, pz, s) => {
+    const c = add(new THREE.TorusGeometry(0.55 * s, 0.11 * s, 6, 20, Math.PI * 1.45), gold, px, py, pz); c.rotation.z = Math.PI * 0.27;
+    add(new THREE.SphereGeometry(0.22 * s, 10, 8), gold, px, py - 0.85 * s, pz);
+  };
+  // основной объём с арочными окнами (на длинных сторонах 9 окон, на коротких 6), карниз, цоколь
+  const W = 28, L = 44, H = 13;
+  add(new THREE.BoxGeometry(W, H, L), [wallM(9, 2), wallM(9, 2), white, white, wallM(6, 2), wallM(6, 2)], 0, H / 2, 0);
+  add(new THREE.BoxGeometry(W + 1.2, 0.8, L + 1.2), trim, 0, H + 0.1, 0);
+  add(new THREE.BoxGeometry(W + 1.6, 1.0, L + 1.6), white, 0, 0.5, 0);
+  // зубчатый парапет
+  for (let i = -6; i <= 6; i++) for (const sd of [-1, 1]) { add(new THREE.BoxGeometry(1, 1, 0.4), white, i * 2.1, H + 0.9, sd * (L / 2 + 0.4)); }
+  for (let i = -10; i <= 10; i++) for (const sd of [-1, 1]) { add(new THREE.BoxGeometry(0.4, 1, 1), white, sd * (W / 2 + 0.4), H + 0.9, i * 2.1); }
+  // портал входа (север): высокая арка с золотой рамкой
+  add(new THREE.BoxGeometry(16, 16, 6), [white, white, white, white, wallM(2, 2), white], 0, 8, L / 2 + 3);
+  add(new THREE.BoxGeometry(7, 10, 0.4), glassM, 0, 5.5, L / 2 + 6.05);
+  add(new THREE.TorusGeometry(3.5, 0.35, 8, 20, Math.PI), gold, 0, 10.5, L / 2 + 6.1);
+  for (const sd of [-1, 1]) add(new THREE.BoxGeometry(0.7, 10.5, 0.7), gold, sd * 3.5, 5.25, L / 2 + 6.1);
+  for (const sd of [-1, 1]) add(new THREE.SphereGeometry(1.6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), domeM, sd * 6, 16, L / 2 + 3);
+  // главный купол: восьмигранный барабан с окнами, купол, золотое навершие с полумесяцем
+  const dz = -4;
+  add(new THREE.CylinderGeometry(10, 10.5, 2, 32), trim, 0, H + 1.5, dz);
+  add(new THREE.CylinderGeometry(9.2, 9.2, 4.5, 32), white, 0, H + 4.7, dz);
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; add(new THREE.BoxGeometry(1.2, 2.6, 0.3), glassM, Math.sin(a) * 9.25, H + 4.7, dz + Math.cos(a) * 9.25, a); }
+  add(new THREE.CylinderGeometry(9.6, 9.6, 0.6, 32), trim, 0, H + 7.2, dz);
+  add(new THREE.SphereGeometry(9.3, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2), domeM, 0, H + 7.4, dz).scale.y = 1.15;
+  add(new THREE.CylinderGeometry(0.5, 0.9, 1.6, 12), gold, 0, H + 18.8, dz);
+  add(new THREE.SphereGeometry(0.75, 12, 10), gold, 0, H + 20, dz);
+  add(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6), gold, 0, H + 21.6, dz);
+  crescent(0, H + 23.8, dz, 1.4);
+  // малые купола по углам крыши
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => {
+    add(new THREE.CylinderGeometry(2.8, 2.8, 1.4, 16), white, a * 9.5, H + 1.2, b * 14);
+    add(new THREE.SphereGeometry(2.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM, a * 9.5, H + 1.9, b * 14);
+    add(new THREE.ConeGeometry(0.15, 1.6, 6), gold, a * 9.5, H + 5.4, b * 14);
+  });
+  // колоннады вдоль длинных сторон: колонны + арки-перемычки + крыша галереи
+  const colG = new THREE.CylinderGeometry(0.35, 0.4, 6, 10);
+  for (const sd of [-1, 1]) {
+    for (let i = -6; i <= 6; i++) {
+      add(colG, white, sd * (W / 2 + 4), 3, i * 3.4);
+      if (i < 6) { const ar = add(new THREE.TorusGeometry(1.7, 0.22, 6, 12, Math.PI), trim, sd * (W / 2 + 4), 6, i * 3.4 + 1.7, Math.PI / 2); void ar; }
+    }
+    add(new THREE.BoxGeometry(4.6, 0.6, 44), white, sd * (W / 2 + 2.2), 7.9, 0);
+    add(new THREE.BoxGeometry(0.5, 0.9, 44), trim, sd * (W / 2 + 4.4), 8.2, 0);
+  }
+  // минареты: цоколь, ствол с поясами, два балкона с ограждением, верхний фонарь, конус, полумесяц
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => {
+    const mx = a * 19.5, mz = b * 25.5;
+    add(new THREE.CylinderGeometry(2.2, 2.4, 6, 8), white, mx, 3, mz);
+    add(new THREE.CylinderGeometry(1.25, 1.55, 36, 16), white, mx, 24, mz);
+    for (const ry of [12, 18, 34]) add(new THREE.CylinderGeometry(1.5, 1.5, 0.35, 16), trim, mx, ry, mz);
+    for (const by of [26, 37]) {
+      add(new THREE.CylinderGeometry(2.3, 1.4, 1.4, 16), white, mx, by, mz);
+      add(new THREE.CylinderGeometry(2.35, 2.35, 0.9, 16, 1, true), trim, mx, by + 1.1, mz);
+    }
+    add(new THREE.CylinderGeometry(1.0, 1.1, 3.2, 12), white, mx, 39.6, mz);
+    for (let i = 0; i < 6; i++) { const ang = (i / 6) * Math.PI * 2; add(new THREE.BoxGeometry(0.4, 1.6, 0.1), glassM, mx + Math.sin(ang) * 1.04, 39.8, mz + Math.cos(ang) * 1.04, ang); }
+    add(new THREE.ConeGeometry(1.15, 6, 16), domeM, mx, 44.2, mz);
+    add(new THREE.SphereGeometry(0.35, 10, 8), gold, mx, 47.4, mz);
+    crescent(mx, 48.9, mz, 0.9);
+    circles.push([x + mx, z + mz, 2.4]);
+  });
+  boxes.push([x - W / 2 - 4.5, z - L / 2 - 0.8, x + W / 2 + 4.5, z + L / 2 + 6.5]);
+  return mg;
+}
+
 // Раскладка по спутниковому снимку центра Гудермеса (масштаб ~0.5 м/пиксель, сетка улиц повёрнута ~15°,
 // здесь выпрямлена: проспект идёт с юга на север). Координаты плана: u — на восток, w — на север (метры),
 // в мире: x = -u, z = w. Ноль — перекрёсток проспекта с улицей B.
@@ -222,7 +341,9 @@ function buildGudermes(asphaltMap, lowSpec) {
     yellow: facadeTex('#e8d27a', '#3a4450'),
     shop: facadeTex('#d8d4cc', '#2c4a63', { curtain: false, balcony: 'rgba(40,70,100,.35)' }),
   };
-  const crowns = [], domes = [], hroofs = [];
+  const crowns = [], domes = [], hroofs = [], dishes = [];
+  const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map(() => new BoxBatch());
+  const gateC = [0x2f4a3a, 0x5a3a28, 0x22303f, 0x6b6e70], gates = gateC.map(() => new BoxBatch());
   const batches = {}; Object.keys(styles).forEach((k) => { batches[k] = new BoxBatch(); });
   const tech = new BoxBatch(), fences = new BoxBatch();
   const FL = 3.1;
@@ -244,6 +365,15 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (crown) crowns.push({ x: cx, z: cz, y: h + 0.9, s: Math.min(sx, sz), c: crown });
     if (dome) domes.push({ x: cx, z: cz, y: h + 0.9, s: Math.min(sx, sz) * 0.42, c: dome });
     relief(B, cx, cz, sx, sz, h, floors, style);
+    // кондиционеры на фасадах, козырёк над входом, тарелки на крыше
+    const n = Math.round(floors * 1.4);
+    for (let i = 0; i < n; i++) {
+      const f = 2 + Math.floor(rnd() * (floors - 2)), side = Math.floor(rnd() * 4), t = (rnd() - 0.5) * 0.8, y = 1.2 + f * FL + 0.5;
+      if (side < 2) tech.add(cx + t * sx, y, cz + (side ? 1 : -1) * (sz / 2 + 0.25), 0.9, 0.55, 0.5, [4, 4]);
+      else tech.add(cx + (side === 2 ? 1 : -1) * (sx / 2 + 0.25), y, cz + t * sz, 0.5, 0.55, 0.9, [4, 4]);
+    }
+    tech.add(cx, 3.6, cz - sz / 2 - 2.2, Math.min(8, sx * 0.5), 0.3, 3.2, [4, 4]);
+    for (let i = 0; i < 3; i++) dishes.push([cx + (rnd() - 0.5) * sx * 0.7, h + 0.9, cz + (rnd() - 0.5) * sz * 0.7]);
   }
   function relief(B, cx, cz, w, d, h, floors, style) {
     const city = style === 'cityW' || style === 'cityB';
@@ -288,6 +418,16 @@ function buildGudermes(asphaltMap, lowSpec) {
     batches[style].add(cx, h / 2, cz, sx, h, sz, [3.2, 3.1]);
     hroofs.push({ x: cx, z: cz, y: h, w: sx + 0.9, d: sz + 0.9, p: pitch, c: roof != null ? roof : ROOFC[Math.floor(rnd() * ROOFC.length)] });
     boxes.push([cx - sx / 2, cz - sz / 2, cx + sx / 2, cz + sz / 2]);
+    // вывески и козырьки у магазинов
+    if ((style === 'shop' || style === 'brick' || style === 'yellow' || style === 'white') && floors <= 3) {
+      const long = sx >= sz;
+      for (const sd of [-1, 1]) {
+        if (rnd() < 0.35) continue;
+        const k = Math.floor(rnd() * signs.length), L = (long ? sx : sz) * (0.4 + rnd() * 0.4);
+        if (long) { signs[k].add(cx, 3.6, cz + sd * (sz / 2 + 0.12), L, 0.9, 0.2, [4, 4]); tech.add(cx, 2.9, cz + sd * (sz / 2 + 0.9), L, 0.12, 1.8, [4, 4]); }
+        else { signs[k].add(cx + sd * (sx / 2 + 0.12), 3.6, cz, 0.2, 0.9, L, [4, 4]); tech.add(cx + sd * (sx / 2 + 0.9), 2.9, cz, 1.8, 0.12, L, [4, 4]); }
+      }
+    }
   }
   // забор вдоль линии (в плане), ворота — разрывы
   const FENCEC = ['brick', 'beige', 'grey', 'terra'];
@@ -310,7 +450,14 @@ function buildGudermes(asphaltMap, lowSpec) {
         if (freeAt(-uw, ww, 1)) low(uw, ww, sx, sz, rnd() < 0.6 ? 2 : 1, rnd() < 0.5 ? 'house' : 'house2');
       }
       // забор с воротами
-      for (let u = u0; u < u1; u += plotW) { const e = Math.min(u + plotW - 4, u1); if (e > u + 1) fence(u, edge, e, edge); }
+      for (let u = u0; u < u1; u += plotW) {
+        const e = Math.min(u + plotW - 4, u1); if (e > u + 1) fence(u, edge, e, edge);
+        if (e + 4 <= u1) {   // ворота: высокие металлические, как в частном секторе
+          const [gx, gz] = P(e + 2, edge), k = Math.floor(rnd() * gates.length);
+          gates[k].add(gx, 1.25, gz, 4, 2.5, 0.12, [4, 4]); tech.add(gx, 2.6, gz, 4.4, 0.25, 0.4, [4, 4]);
+          boxes.push([gx - 2, gz - 0.2, gx + 2, gz + 0.2]);
+        }
+      }
     }
     // середина квартала — второй ряд домов в глубине участков
     for (let w = w0 + 26; w < w1 - 26; w += 16) for (let u = u0 + 4; u + 10 < u1; u += 17 + rnd() * 4) {
@@ -410,6 +557,36 @@ function buildGudermes(asphaltMap, lowSpec) {
   { const [x0, z0] = P(-IA + 24, 222), [x1] = P(U1 + 60, 222); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), 256]); }
   for (let u = -IA + 24; u < U1 + 40; u += 30) fence(u, 223, u + 30, 223);
 
+  // остановки вдоль проспекта
+  const stopB = new BoxBatch();
+  for (const [u, w] of [[AVH + 2.6, -60], [-(AVH + 2.6), -30], [AVH + 2.6, 45], [-(AVH + 2.6), 130], [AVH + 2.6, 150]]) {
+    const [x, z] = P(u, w), sx = u > 0 ? -1 : 1;
+    stopB.add(x, 2.7, z, 1.9, 0.12, 5, [4, 4]);                       // крыша
+    batches.glass.add(x + sx * 0.85, 1.4, z, 0.08, 2.4, 4.6, [4.6, 2.4]);   // стекло сзади
+    stopB.add(x - sx * 0.8, 1.35, z - 2.3, 0.1, 2.7, 0.1, [4, 4]); stopB.add(x - sx * 0.8, 1.35, z + 2.3, 0.1, 2.7, 0.1, [4, 4]);
+    stopB.add(x + sx * 0.5, 0.45, z, 0.45, 0.1, 3.5, [4, 4]);           // скамейка
+    boxes.push([x - 0.95, z - 2.5, x + 0.95, z + 2.5]);
+  }
+  stopB.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x3c4a55, roughness: 0.5, metalness: 0.5 })); stopB.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x3c4a55, roughness: 0.5, metalness: 0.5 }));
+  // скамейки в скверах
+  const bench = new BoxBatch();
+  for (let k = 0; k < 30; k++) {
+    const inMosque = k < 14, u = inMosque ? 150 + rnd() * 40 : -160 + rnd() * 135, w = inMosque ? 34 + (k % 2) * 18 + rnd() * 2 : -85 + rnd() * 170;
+    const [x, z] = P(u, w); if (!freeAt(x, z, 1.5)) continue;
+    bench.add(x, 0.45, z, 1.8, 0.08, 0.5, [4, 4]); bench.add(x, 0.75, z + 0.25, 1.8, 0.5, 0.06, [4, 4]); bench.add(x, 0.22, z, 1.6, 0.44, 0.08, [4, 4]);
+  }
+  bench.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 })); bench.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x8a6040, roughness: 0.8 }));
+  signs.forEach((b, i) => { const m = new THREE.MeshStandardMaterial({ color: signC[i], emissive: signC[i], emissiveIntensity: 0.25, roughness: 0.5 }); b.addTo(group, 'w', m, false); b.addTo(group, 'r', m, false); });
+  gates.forEach((b, i) => { const m = new THREE.MeshStandardMaterial({ color: gateC[i], roughness: 0.45, metalness: 0.6 }); b.addTo(group, 'w', m); b.addTo(group, 'r', m); });
+  {
+    const dG = new THREE.SphereGeometry(0.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); dG.rotateX(-Math.PI / 2.4); dG.translate(0, 0.7, 0);
+    const Q3 = new THREE.Quaternion(), V3 = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
+    instancedChunks(group, dG, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, side: THREE.DoubleSide }),
+      dishes.map(([x, y, z]) => ({ x, z, m: new THREE.Matrix4().compose(V3.set(x, y, z), Q3.setFromAxisAngle(UP3, rnd() * 6.28), new THREE.Vector3(1, 1, 1)) })), false);
+  }
+  // знак «Я ❤ ГУДЕРМЕС» у проспекта, в сквере «Гудермес-Сити», лицом к дороге
+  { const [x, z] = P(-(AVH + SW + 7), 20); group.add(loveSign(x, z, Math.PI / 2)); boxes.push([x - 0.9, z - 8, x + 0.9, z + 8]); }
+
   group.add(yard.mesh(new THREE.MeshStandardMaterial({ map: tileTex('#5a5c5f', null, 1), roughness: 0.95 })));
   group.add(parks.mesh(grass));
   group.add(paving.mesh(new THREE.MeshStandardMaterial({ map: tileTex('#c9c3b5', 'rgba(90,80,70,.3)', 4), roughness: 0.9 })));
@@ -433,29 +610,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     const hG = new THREE.ConeGeometry(0.71, 1, 4, 1); hG.rotateY(Math.PI / 4); hG.translate(0, 0.5, 0);
     const hit = hroofs.map((r) => ({ x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.identity(), new THREE.Vector3(r.w, Math.min(r.w, r.d) * r.p, r.d)), c: new THREE.Color(r.c) }));
     instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), hit, true, true);
-    // мечеть: вытянутый белый объём, главный купол, малые купола, 4 минарета
-    if (mosque) {
-      const mg = new THREE.Group(); mg.position.set(mosque.x, 0, mosque.z);
-      const white = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.6 });
-      const domeM = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.25, metalness: 0.4, envMapIntensity: 1.4 });
-      const gold = new THREE.MeshStandardMaterial({ color: 0xd9b860, roughness: 0.3, metalness: 0.9 });
-      const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; mg.add(m); return m; };
-      add(new THREE.BoxGeometry(28, 12, 44), white, 0, 6, 0);
-      add(new THREE.BoxGeometry(18, 7, 10), white, 0, 3.5, 26);       // портал входа
-      add(new THREE.CylinderGeometry(9, 9, 3, 24), white, 0, 13.5, -6);
-      add(new THREE.SphereGeometry(9, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeM, 0, 15, -6);
-      add(new THREE.ConeGeometry(0.45, 3.5, 8), gold, 0, 25.5, -6);
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => {
-        add(new THREE.SphereGeometry(3, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), domeM, a * 9, 12, b * 12 - 2);
-        add(new THREE.CylinderGeometry(1.1, 1.4, 38, 12), white, a * 15.5, 19, b * 23.5);
-        add(new THREE.CylinderGeometry(1.9, 1.9, 1.3, 12), white, a * 15.5, 30, b * 23.5);
-        add(new THREE.CylinderGeometry(1.6, 1.6, 1.0, 12), white, a * 15.5, 35, b * 23.5);
-        add(new THREE.ConeGeometry(1.15, 5.5, 12), domeM, a * 15.5, 40.5, b * 23.5);
-        circles.push([mosque.x + a * 15.5, mosque.z + b * 23.5, 1.6]);
-      });
-      boxes.push([mosque.x - 14.5, mosque.z - 22.5, mosque.x + 14.5, mosque.z + 31.5]);
-      group.add(mg);
-    }
+    if (mosque) { group.add(buildMosque(mosque.x, mosque.z, circles, boxes)); }
     fountains.forEach(([x, z]) => {
       const f = new THREE.Group(); f.position.set(x, 0, z);
       const stone = new THREE.MeshStandardMaterial({ color: 0xd8d2c6, roughness: 0.7 });

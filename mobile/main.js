@@ -261,11 +261,34 @@
 
   // Своя модель .glb, загруженная с телефона/ПК кнопкой в настройках.
   // Узлы колёс: wheel_FL, wheel_FR, wheel_RL, wheel_RR (начало координат — центр колеса).
+  const LENS_RE = /(^trans_|lamp|light|head|tail|fara|фар|фонар|lens|indicator|turn|blink|stop)/i;
   function applyGlb(view, sc) {
     const names = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
     const found = names.map((n) => sc.getObjectByName(n));
     if (found.some((f) => !f)) { toast('В модели нет узлов wheel_FL / FR / RL / RR'); return false; }
     sc.updateMatrixWorld(true);
+    // тонируются только окна: стекло выше середины кузова; линзы фар/фонарей ниже и по краям — не трогаем
+    const carBox = new THREE.Box3().setFromObject(sc), carH = Math.max(0.5, carBox.max.y - carBox.min.y), carL = carBox.max.z - carBox.min.z;
+    // треугольник — окно, если он выше середины кузова и не у самого края невысоко (там фары/фонари)
+    const zMid = (carBox.max.z + carBox.min.z) / 2;
+    const isWinPt = (v) => { const h = (v.y - carBox.min.y) / carH, zr = Math.abs(v.z - zMid) / (carL / 2); return h >= 0.56 && !(zr > 0.88 && h < 0.68); };
+    // делим меш стекла на «окна» (тонируются) и «линзы» (остаются как есть); возвращает false, если окон нет
+    const splitGlass = (o, tintMat) => {
+      const g = o.geometry, pos = g.attributes.position, n = g.index ? g.index.count : pos.count;
+      const idx = g.index ? g.index.array : null, win = [], lens = [], v = new THREE.Vector3(), c = new THREE.Vector3();
+      for (let t = 0; t < n; t += 3) {
+        c.set(0, 0, 0);
+        for (let k = 0; k < 3; k++) { const i = idx ? idx[t + k] : t + k; c.add(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld)); }
+        c.multiplyScalar(1 / 3);
+        const dst = isWinPt(c) ? win : lens;
+        for (let k = 0; k < 3; k++) dst.push(idx ? idx[t + k] : t + k);
+      }
+      if (!win.length) return false;
+      if (!lens.length) { o.material = tintMat; return true; }
+      const g2 = g.clone(); g2.setIndex(win.concat(lens)); g2.clearGroups(); g2.addGroup(0, win.length, 0); g2.addGroup(win.length, lens.length, 1);
+      o.geometry = g2; o.material = [tintMat, o.material];
+      return true;
+    };
     const wp = found.map((n) => n.getWorldPosition(new THREE.Vector3()));
     while (view.body.children.length) view.body.remove(view.body.children[0]);
     view.spins.forEach((s) => { while (s.children.length) s.remove(s.children[0]); });
@@ -299,8 +322,9 @@
         if (mm.transparent && mm.opacity < 0.95) {   // стёкла — зеркальные
           mm.roughness = Math.min(mm.roughness, 0.05); mm.envMapIntensity = 1.6;
           // стекло для тонировки: тёмное полупрозрачное (не линзы фар — у них имена trans_/lamp/light)
-          if (mm.opacity > 0.2 && Math.max(mm.color.r, mm.color.g, mm.color.b) < 0.3 && !/^(trans_|lamp|light)/i.test(mm.name || '') && !view.glassMats.includes(mm)) {
-            o.material = mm.clone(); view.glassMats.push(o.material);
+          if (mm.opacity > 0.2 && Math.max(mm.color.r, mm.color.g, mm.color.b) < 0.3 && !LENS_RE.test(mm.name || '') && !LENS_RE.test(o.name || '') && !view.glassMats.includes(mm)) {
+            const tm = mm.clone();
+            if (splitGlass(o, tm)) view.glassMats.push(tm);
           }
         }
         else if (mm.metalness > 0.85) { mm.roughness = Math.min(mm.roughness, 0.18); mm.envMapIntensity = 1.4; }           // хром
