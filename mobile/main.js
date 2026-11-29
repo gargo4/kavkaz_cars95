@@ -691,6 +691,7 @@
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('sel', x === t));
     document.querySelectorAll('.tabpane').forEach((x) => x.classList.toggle('sel', x.id === 'tab-' + t.dataset.tab));
+    requestAnimationFrame(resize);
   }));
 
   const SLIDERS = [
@@ -950,6 +951,7 @@
   }
 
   // ===================================================== ЦИКЛ
+  let garageFree = 1;   // доля экрана, не закрытая меню гаража (машину отодвигаем, чтобы влезла)
   function resize() {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
@@ -960,8 +962,9 @@
     let covered = h - top;
     if (mode === 'garage') {
       const r = document.querySelector('.gpanel').getBoundingClientRect();
-      if (w / h < 1.2) { camera.setViewOffset(w, h, 0, Math.round(r.height * 0.5), w, h); }
-      else { camera.setViewOffset(w, h, Math.round(r.width * 0.45), 0, w, h); }
+      // машина — по центру свободной от меню области
+      if (w / h < 1.2) { camera.setViewOffset(w, h, 0, Math.round((h - r.top) * 0.5), w, h); garageFree = Math.max(0.4, r.top / h); }
+      else { camera.setViewOffset(w, h, Math.round((w - r.left) * 0.5), 0, w, h); garageFree = Math.max(0.4, r.left / w); }
       camera.updateProjectionMatrix(); return;
     }
     document.documentElement.style.setProperty('--ctrl-h', Math.round(covered) + 'px');
@@ -1100,7 +1103,7 @@
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     // камера: машина в кадре над панелью
     const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
-    const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0);
+    const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0) / Math.pow(garageFree, portrait ? 0.35 : 0.75);
     const k = 1 - Math.exp(-dt * 4);
     camera.position.x += (dist * 0.78 - camera.position.x) * k;
     camera.position.y += ((portrait ? 2.6 : 1.7) - camera.position.y) * k;

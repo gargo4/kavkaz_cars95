@@ -163,6 +163,23 @@
   #playBtn { display: block; width: 100%; margin-top: 10px; padding: 15px; border: 0; border-radius: 14px; font-size: 18px; font-weight: 900; letter-spacing: .14em;
     color: var(--accInk); background: linear-gradient(180deg, var(--acc), var(--acc2)); box-shadow: 0 6px 26px rgba(31,224,138,.35), inset 0 1px 0 rgba(255,255,255,.35); touch-action: manipulation; }
   #gCredits { font-size: 10.5px; opacity: .45; margin-top: 6px; text-align: center; }
+  /* широкий экран (ПК, планшет, телефон боком): меню прижато к правому краю, машина — в свободной левой части */
+  @media (min-aspect-ratio: 6/5) {
+    .gpanel { left: auto; right: calc(16px + var(--sar)); transform: none; width: min(430px, 38vw); top: calc(70px + var(--sat)); bottom: calc(16px + var(--sab));
+      display: flex; flex-direction: column; }
+    .gpanel .tabpane.sel { flex: 1; max-height: none; min-height: 0; }
+  }
+  /* узкий экран (телефон вертикально): меню снизу, компактное, машина над ним */
+  @media (max-aspect-ratio: 6/5) {
+    .gpanel { padding: 9px 10px 10px; border-radius: 18px; bottom: calc(8px + var(--sab)); width: calc(100% - 14px); }
+    .gpanel .tabs { margin: 8px 0 6px; }
+    .gpanel .tab { padding: 7px 2px; font-size: 12px; }
+    .gpanel .tabpane { max-height: 21vh; }
+    #gName { font-size: 18px; }
+    .carsel .nav { width: 40px; height: 40px; }
+    #playBtn { padding: 12px; font-size: 16px; margin-top: 8px; }
+    #gCredits { display: none; }
+  }
   @media (max-height: 520px) {
     .gpanel { left: auto; right: calc(10px + var(--sar)); transform: none; width: min(380px, 46vw); top: calc(10px + var(--sat)); bottom: calc(10px + var(--sab)); display: flex; flex-direction: column; }
     .tabpane { max-height: none; flex: 1; }
