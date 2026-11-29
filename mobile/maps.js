@@ -243,6 +243,78 @@ function buildMosque(x, z, circles, boxes) {
   return mg;
 }
 
+// ---------- дальний фон: нарисованная панорама города по кругу (дома, тополя, высотки, минареты, гора) ----------
+// Цилиндр вокруг камеры на краю дальности прорисовки; сам двигается за камерой, туман на него не действует.
+function skylineMesh(rnd) {
+  const W = 4096, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const base = 430;   // линия горизонта на текстуре
+  const haze = (c, k) => { // смешиваем цвет с дымкой
+    const a = parseInt(c.slice(1), 16), h = [196, 210, 220];
+    const r = ((a >> 16) & 255) * (1 - k) + h[0] * k, gg = ((a >> 8) & 255) * (1 - k) + h[1] * k, b = (a & 255) * (1 - k) + h[2] * k;
+    return `rgb(${r | 0},${gg | 0},${b | 0})`;
+  };
+  // горы: дальний хребет и большая гора за городом (как на фото)
+  const ridge = (y0, amp, col, seed) => {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, base);
+    for (let x = 0; x <= W; x += 16) {
+      const t = x / W * Math.PI * 2;
+      g.lineTo(x, y0 - amp * (0.5 + 0.3 * Math.sin(t * 3 + seed) + 0.2 * Math.sin(t * 7 + seed * 2) + 0.12 * Math.sin(t * 17 + seed)));
+    }
+    g.lineTo(W, base); g.closePath(); g.fill();
+  };
+  ridge(base - 30, 60, haze('#6f7f8a', 0.6), 1.3);
+  g.fillStyle = haze('#6e7d5e', 0.45); g.beginPath(); g.moveTo(W * 0.18, base);
+  g.bezierCurveTo(W * 0.22, base - 120, W * 0.3, base - 150, W * 0.36, base - 120); g.bezierCurveTo(W * 0.4, base - 95, W * 0.44, base - 40, W * 0.48, base); g.fill();
+  // город: три слоя по глубине — дальний светлее (дымка), ближний темнее и крупнее
+  const ROOF = ['#9a3b32', '#7a3e32', '#2f6b55', '#3d5f9e', '#8a3a35', '#a0522d'], WALL = ['#e3d6bd', '#efe4cc', '#d8c7a8', '#c9b49a', '#f0eee8', '#c28a68'];
+  for (const [k, sc] of [[0.62, 0.55], [0.42, 0.8], [0.22, 1.1]]) {
+    for (let x = -40; x < W + 40;) {
+      const r = rnd(), w = (18 + r * 34) * sc;
+      if (r < 0.05) {          // высотка с куполом
+        const hh = (70 + rnd() * 60) * sc, bw = 26 * sc;
+        g.fillStyle = haze(rnd() < 0.5 ? '#3a4f52' : '#e6dcc4', k); g.fillRect(x, base - hh, bw, hh);
+        g.fillStyle = haze('#2fa39a', k); g.beginPath(); g.arc(x + bw / 2, base - hh, bw * 0.28, Math.PI, 0); g.fill();
+        x += bw + 6 * sc; continue;
+      }
+      if (r < 0.09) {          // 5–9 эт.
+        const hh = (30 + rnd() * 25) * sc, bw = (50 + rnd() * 50) * sc;
+        g.fillStyle = haze(WALL[(rnd() * WALL.length) | 0], k); g.fillRect(x, base - hh, bw, hh);
+        g.fillStyle = haze(ROOF[(rnd() * ROOF.length) | 0], k); g.beginPath(); g.moveTo(x - 2, base - hh); g.lineTo(x + 8 * sc, base - hh - 9 * sc); g.lineTo(x + bw - 8 * sc, base - hh - 9 * sc); g.lineTo(x + bw + 2, base - hh); g.fill();
+        x += bw + 4 * sc; continue;
+      }
+      if (r < 0.2) {           // тополь / дерево
+        g.fillStyle = haze(rnd() < 0.5 ? '#3c5a2c' : '#4f6e34', k);
+        if (rnd() < 0.5) { g.beginPath(); g.ellipse(x + 5 * sc, base - 26 * sc, 5 * sc, 26 * sc, 0, 0, Math.PI * 2); g.fill(); }
+        else { g.beginPath(); g.arc(x + 10 * sc, base - 16 * sc, 13 * sc, 0, Math.PI * 2); g.fill(); }
+        x += 12 * sc; continue;
+      }
+      // частный дом с крышей
+      const hh = (12 + rnd() * 10) * sc;
+      g.fillStyle = haze(WALL[(rnd() * WALL.length) | 0], k); g.fillRect(x, base - hh, w, hh);
+      g.fillStyle = haze(ROOF[(rnd() * ROOF.length) | 0], k); g.beginPath(); g.moveTo(x - 3, base - hh); g.lineTo(x + w / 2, base - hh - w * 0.32); g.lineTo(x + w + 3, base - hh); g.fill();
+      x += w + (rnd() < 0.3 ? 0 : 3 * sc);
+    }
+  }
+  // мечеть с четырьмя минаретами вдалеке
+  { const mx = W * 0.62, k = 0.5; g.fillStyle = haze('#f2f0ea', k);
+    g.fillRect(mx, base - 34, 70, 34); g.beginPath(); g.arc(mx + 35, base - 34, 22, Math.PI, 0); g.fill();
+    for (const dx of [-14, 2, 68, 84]) { g.fillRect(mx + dx, base - 110, 6, 110); g.beginPath(); g.moveTo(mx + dx - 1, base - 110); g.lineTo(mx + dx + 3, base - 126); g.lineTo(mx + dx + 7, base - 110); g.fill(); } }
+  // нижняя дымка + прозрачное небо сверху
+  const gr = g.createLinearGradient(0, base - 60, 0, H); gr.addColorStop(0, 'rgba(196,210,220,0)'); gr.addColorStop(0.6, 'rgba(196,210,220,0.55)'); gr.addColorStop(1, 'rgba(160,170,150,1)');
+  g.fillStyle = gr; g.fillRect(0, base - 60, W, H - base + 60);
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = 2; tex.anisotropy = 4;
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true); geo.translate(0, 0.5, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  mesh.frustumCulled = false; mesh.renderOrder = -1;
+  mesh.onBeforeRender = (r, sc, cam) => {
+    const R = cam.far * 0.9;
+    mesh.position.set(cam.position.x, -R * 0.012, cam.position.z); mesh.scale.set(R, R * 0.125, R);
+    mesh.updateMatrixWorld(); mesh.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld); mesh.normalMatrix.getNormalMatrix(mesh.modelViewMatrix);
+  };
+  return mesh;
+}
+
 // Раскладка по спутниковому снимку центра Гудермеса (масштаб ~0.5 м/пиксель, сетка улиц повёрнута ~15°,
 // здесь выпрямлена: проспект идёт с юга на север). Координаты плана: u — на восток, w — на север (метры),
 // в мире: x = -u, z = w. Ноль — перекрёсток проспекта с улицей B.
@@ -855,6 +927,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       const tall = rnd() < 0.15, w = tall ? 18 : 10 + rnd() * 10, h = tall ? 30 + rnd() * 20 : 4 + rnd() * 4, d = tall ? 18 : 10 + rnd() * 8;
       far.add(cxM + Math.sin(a) * rx, h / 2, czM + Math.cos(a) * rz, w, h, d);
     }
+    group.add(skylineMesh(rnd));
     far.addTo(group, 'w', new THREE.MeshStandardMaterial({ map: styles.house, roughness: 0.9 }), false);
     far.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x9a4a3c, roughness: 0.9 }), false);
     // хребет на горизонте (как на фото — гора за городом)
