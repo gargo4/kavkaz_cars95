@@ -81,18 +81,40 @@ function dpsFlash(lights, on, t) {
   lights[0].material.emissiveIntensity = a ? 6 : 0.15; lights[1].material.emissiveIntensity = b ? 6 : 0.15;
 }
 
+// свадебная машина: ленты с капота на крышу, банты, шарики у зеркал
+function decorateWedding(car) {
+  car.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(car), W = b.max.x - b.min.x, H = b.max.y - b.min.y;
+  const pink = new THREE.MeshStandardMaterial({ color: 0xff9ac8, roughness: 0.5 }), white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  const zF = b.max.z - 0.15, yF = b.min.y + H * 0.62, zR = b.min.z + (b.max.z - b.min.z) * 0.55, yR = b.max.y + 0.02;
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Vector3(sx * W * 0.32, yF, zF), c = new THREE.Vector3(0, yR, zR), len = a.distanceTo(c);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, len), sx > 0 ? pink : white);
+    rib.position.copy(a).add(c).multiplyScalar(0.5); rib.lookAt(c); car.add(rib);
+    for (let k = 0; k < 3; k++) {   // шарики
+      const bl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), k % 2 ? white : pink);
+      bl.position.set(sx * (W / 2 + 0.05), yF + 0.75 + k * 0.12, b.min.z + (b.max.z - b.min.z) * 0.62 + (k - 1) * 0.18); car.add(bl);
+    }
+  }
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, 14), pink); bow.position.set(0, yR + 0.12, zR); car.add(bow);
+  const bow2 = bow.clone(); bow2.rotation.y = Math.PI / 2; car.add(bow2);
+}
+
 class Traffic {
   constructor(scene, loadGlb) {
     this.scene = scene; this.loadGlb = loadGlb;
     this.cars = []; this.lanes = null; this.level = 0; this.dps = true; this.templates = null; this.loading = null;
     this.paid = typeof PAID_BUILD !== 'undefined' && PAID_BUILD;
-    this.onEvent = null; this.t = 0; this.chaseLost = 0;
+    this.onEvent = null; this.t = 0; this.chaseLost = 0; this.wanted = 0; this.cd = {}; this.reinfT = 0; this.playerDps = false; this.caughtT = 0;
   }
   // уровень: 0 — выкл, 1 — мало, 2 — много
   configure(level, dps, isTouch) { this.level = level; this.dps = dps; this.max = level === 0 ? 0 : (level === 1 ? 6 : 12) + (isTouch ? 0 : 4); }
   setMap(map) { this.clear(); this.map = map; this.lanes = map && map.lanes ? map.lanes : null; this.graph = null; this.tl = map ? map.tl : null; this.redFlag = -1; }
   clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
   get chasing() { return this.cars.some((c) => c.mode === 'chase'); }
+  get chasers() { return this.cars.filter((c) => c.mode === 'chase'); }
+  // ближайшая погоня (для звука сирены ДПС)
+  nearestChaser(x, z) { let d = Infinity; for (const c of this.cars) if (c.mode === 'chase') d = Math.min(d, Math.hypot(c.x - x, c.z - z)); return d; }
   _load() {
     if (this.loading) return this.loading;
     const list = TRAFFIC_MODELS.slice(); const useDps = !(this.paid && DPS_MODEL.nc);
@@ -259,33 +281,111 @@ class Traffic {
   }
   _startChase(c) {
     if (c.mode === 'chase') return;
-    c.mode = 'chase'; c.wps = null; c.routeT = 0; c.caught = 0; this.chaseLost = 0;
-    if (this.onEvent) this.onEvent('chase');
+    const first = !this.chasing;
+    c.mode = 'chase'; c.wps = null; c.routeT = 0; c.keep = true; this.chaseLost = 0;
+    if (first && this.onEvent) this.onEvent('chase');
   }
-  _endChase(c, why) {
-    c.mode = 'cool'; c.coolT = 3; c.wps = null;
-    if (this.onEvent) this.onEvent(why);
+  // нарушение на глазах у ДПС: растёт розыск (1–3 звезды), ближайшая ДПС гонится
+  violation(kind, pts, veh) {
+    if (this.playerDps) return;
+    const cd = this.cd[kind] || 0; if (this.t - cd < 4) return; this.cd[kind] = this.t;
+    let near = null, nd = 1e9;
+    for (const c of this.cars) if (c.dps && c.mode !== 'cool') { const d = Math.hypot(c.x - veh.x, c.z - veh.z); if (d < nd) { nd = d; near = c; } }
+    if (!this.chasing && (!near || nd > 90)) return;
+    this.wanted = Math.min(3, Math.max(1, this.wanted + pts));
+    if (near && near.mode !== 'chase') this._startChase(near);
+    if (this.onEvent) this.onEvent('v_' + kind);
   }
+  _endAll(why) {
+    for (const c of this.cars) if (c.mode === 'chase') { c.mode = 'cool'; c.coolT = 3; c.wps = null; c.keep = false; }
+    const w = this.wanted; this.wanted = 0; this.chaseLost = 0; this.caughtT = 0;
+    if (this.onEvent) this.onEvent(why, w);
+  }
+  // подкрепление: ещё одна ДПС выезжает с дальней улицы
+  _spawnChaser(px, pz) {
+    if (!this.dpsTpl) return;
+    const sp = this._spawnPos(px, pz); if (!sp) return;
+    const obj = this.dpsTpl.clone(true);
+    const lights = []; obj.traverse((o) => { if (o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.transparent) { o.material = o.material.clone(); lights.push(o); } });
+    lights.sort((a, b) => b.position.x - a.position.x);
+    const [x, z] = this._pt(sp.li, sp.dir, 0, sp.t);
+    const c = { obj, dps: true, extra: true, lights: lights.length >= 2 ? lights : null, li: sp.li, t: sp.t, dir: sp.dir, lane: 0, x, z, h: this._head(sp.li, sp.dir), v: 10, vmax: 12, mode: 'lane', wps: null, wait: 0, done: new Set() };
+    obj.position.set(x, 0, z); obj.rotation.y = c.h; this.scene.add(obj); this.cars.push(c);
+    this._startChase(c);
+  }
+  // ---------- лидер колонны (покатушки, свадебный кортеж) ----------
+  // маршрут: через несколько случайных далёких перекрёстков, по правой полосе, углы срезаны
+  leaderRoute(x, z, legs = 4) {
+    if (!this.graph) this._buildGraph();
+    const nodes = this.graph.nodes; let pts = [], cx = x, cz = z;
+    for (let k = 0; k < legs; k++) {
+      let tgt = null;
+      for (let a = 0; a < 30; a++) { const n = nodes[Math.floor(Math.random() * nodes.length)]; const d = Math.hypot(n[0] - cx, n[1] - cz); if (d > 220 && d < 520) { tgt = n; break; } }
+      if (!tgt) continue;
+      const seg = this._route(cx, cz, tgt[0], tgt[1]); if (pts.length) seg.shift(); pts = pts.concat(seg); [cx, cz] = tgt;
+    }
+    const laneOff = (A, B) => {
+      for (const L of this.lanes) {
+        const on = L.ns ? Math.abs(A[0] - L.c) < 0.6 && Math.abs(B[0] - L.c) < 0.6 : Math.abs(A[1] - L.c) < 0.6 && Math.abs(B[1] - L.c) < 0.6;
+        if (on) return L.offs[L.offs.length - 1] * (L.offs.length > 1 ? 0.75 : 1);
+      }
+      return 2.3;
+    };
+    const out = [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const A = pts[i], B = pts[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 1) continue;
+      const dx = (B[0] - A[0]) / L, dz = (B[1] - A[1]) / L, rx = -dz, rz = dx, off = laneOff(A, B), cut = Math.min(9, L * 0.3);
+      for (let t = cut; t <= L - cut + 0.01; t += Math.max(6, (L - 2 * cut) / 6)) out.push([A[0] + dx * t + rx * off, A[1] + dz * t + rz * off]);
+    }
+    return out;
+  }
+  // поставить лидера: id модели трафика, цвет, украшение
+  spawnLeader(route, modelId, color, wedding) {
+    const tp = this.templates && (this.templates.find((t) => t.m.id === modelId) || this.templates[0]); if (!tp || route.length < 3) return null;
+    const obj = tp.obj.clone(true);
+    obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(color); } });
+    if (wedding) decorateWedding(obj);
+    const [x, z] = route[0], h = Math.atan2(route[1][0] - x, route[1][1] - z);
+    const c = { obj, lead: true, keep: true, li: 0, t: 0, dir: 1, lane: 0, x, z, h, v: 0, vmax: wedding ? 9 : 12, mode: 'lead', wps: route.slice(1), wait: 0, done: new Set(), total: route.length };
+    obj.position.set(x, 0, z); obj.rotation.y = h; this.scene.add(obj); this.cars.push(c);
+    // марка над лидером, чтобы не потерять
+    const mk = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshBasicMaterial({ color: wedding ? 0xff7ab8 : 0x1fe08a, toneMapped: false }));
+    mk.rotation.x = Math.PI; mk.position.y = 3.4; obj.add(mk); c.marker = mk;
+    return c;
+  }
+  removeLeader(c) { if (!c) return; this.scene.remove(c.obj); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); }
   // ---------------- кадр ----------------
-  update(dt, veh, playerOn) {
-    if (!this.lanes || !this.max) { if (this.cars.length) this.clear(); return; }
+  update(dt, veh, playerOn, info = {}) {
+    if (!this.lanes || (!this.max && !this.cars.some((c) => c.lead))) { if (this.cars.length) this.clear(); return; }
     if (!this.templates) { this._load(); return; }
     this.t += dt;
     const px = veh.x, pz = veh.z, pv = Math.hypot(veh.u, veh.v);
-    const chase = this.chasing;
     for (let i = this.cars.length - 1; i >= 0; i--) {
-      const c = this.cars[i]; if (c.mode === 'chase') continue;
+      const c = this.cars[i]; if (c.keep) continue;
       if (Math.hypot(c.x - px, c.z - pz) > 320) { this.scene.remove(c.obj); this.cars.splice(i, 1); }
     }
-    if (this.cars.length < this.max && Math.random() < 0.2) this._add(px, pz);
-    while (this.cars.length > this.max) { const k = this.cars.findIndex((c) => c.mode !== 'chase'); if (k < 0) break; this.scene.remove(this.cars[k].obj); this.cars.splice(k, 1); }
+    if (this.cars.filter((c) => !c.keep).length < this.max && Math.random() < 0.2) this._add(px, pz);
+    while (this.cars.filter((c) => !c.keep).length > this.max) { const k = this.cars.findIndex((c) => !c.keep); if (k < 0) break; this.scene.remove(this.cars[k].obj); this.cars.splice(k, 1); }
 
     if (this.tl) this._redCheck(veh, pv);
+    // нарушения рядом с ДПС
+    if (playerOn && !this.playerDps) {
+      let nd = 1e9; for (const c of this.cars) if (c.dps && c.mode !== 'cool') nd = Math.min(nd, Math.hypot(c.x - px, c.z - pz));
+      if (nd < 45 && pv > 22) this.violation('speed', 1, veh);
+      if (nd < 40 && info.drifting) this.violation('drift', 1, veh);
+      if (nd < 60 && info.siren) this.violation('siren', 1, veh);
+    }
+    // погоня: подкрепление, поймали, ушёл
+    if (this.chasing) {
+      const ch = this.chasers, dmin = Math.min(...ch.map((c) => Math.hypot(c.x - px, c.z - pz)));
+      this.reinfT -= dt;
+      if (ch.length < this.wanted && this.reinfT <= 0) { this._spawnChaser(px, pz); this.reinfT = 6; }
+      if (dmin < 9 && pv < 2) { this.caughtT += dt; if (this.caughtT > 2) this._endAll('caught'); } else this.caughtT = 0;
+      if (dmin > 230) { this.chaseLost += dt; if (this.chaseLost > 5) this._endAll('escaped'); } else this.chaseLost = 0;
+    }
     for (const c of this.cars) {
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
       const dP = Math.hypot(px - c.x, pz - c.z);
-      // ДПС замечает: гонишь (> ~80 км/ч) рядом
-      if (c.dps && c.mode !== 'chase' && c.mode !== 'cool' && playerOn && dP < 45 && pv > 22 && !chase) this._startChase(c);
       // ---- цель для руления ----
       let tx, tz, kmax = 1 / 4.5, vwant = c.vmax;
       if (c.mode === 'chase') {
@@ -299,9 +399,14 @@ class Traffic {
           if (c.wps.length > 1) { const d0 = Math.hypot(tx - c.x, tz - c.z); if (d0 < 25) vwant = Math.min(vwant, 9 + d0 * 0.6); }
         }
         kmax = 1 / 5.5;
-        // поймал: стоишь рядом
-        if (dP < 9 && pv < 2) { c.caught += dt; if (c.caught > 2) { this._endChase(c, 'caught'); continue; } } else c.caught = 0;
-        if (dP > 230) { this.chaseLost += dt; if (this.chaseLost > 4) { this._endChase(c, 'escaped'); continue; } } else this.chaseLost = 0;
+      } else if (c.mode === 'lead') {
+        // лидер: едет по маршруту, ждёт, если игрок отстал; без светофоров
+        while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < 4 + c.v * 0.35) c.wps.shift();
+        [tx, tz] = c.wps[0];
+        vwant = dP > 45 ? 0 : dP > 28 ? c.vmax * 0.55 : c.vmax;
+        if (c.wps.length === 1 && Math.hypot(tx - c.x, tz - c.z) < 6) { c.finished = true; vwant = 0; }
+        kmax = 1 / 5;
+        if (c.marker) c.marker.rotation.y += dt * 2;
       } else if (c.mode === 'cool') {
         vwant = 0; tx = c.x + fx * 5; tz = c.z + fz * 5; c.coolT -= dt;
         if (c.coolT <= 0 && !this._snap(c)) c.coolT = 1;
@@ -385,9 +490,8 @@ class Traffic {
     this.redFlag = inside; if (inside < 0 || pv < 5) return;
     const ns = Math.abs(Math.cos(veh.heading)) > Math.abs(Math.sin(veh.heading));
     if (this.tl.state(inside, ns) !== 'r') return;
-    const d = this.cars.find((c) => c.dps && c.mode !== 'chase' && c.mode !== 'cool' && Math.hypot(c.x - veh.x, c.z - veh.z) < 90);
-    if (this.onEvent) this.onEvent(d ? 'red_dps' : 'red');
-    if (d && !this.chasing) this._startChase(d);
+    const d = this.cars.find((c) => c.dps && c.mode !== 'cool' && Math.hypot(c.x - veh.x, c.z - veh.z) < 90);
+    if (d && !this.playerDps) this.violation('red', 1, veh); else if (this.onEvent) this.onEvent('red');
   }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
   collide(veh, cfg) {
@@ -403,7 +507,7 @@ class Traffic {
           let vx = veh.u * sh + veh.v * ch, vz = veh.u * ch - veh.v * sh; const vn = vx * nx + vz * nz;
           if (vn < 0) { vx -= nx * vn * 1.3; vz -= nz * vn * 1.3; veh.u = vx * sh + vz * ch; veh.v = vx * ch - vz * sh; hit = Math.max(hit, -vn); }
           if (c.mode === 'chase') c.v *= 0.5; else c.v = 0;
-          if (c.dps && c.mode !== 'chase' && -vn > 2 && !this.chasing) this._startChase(c);   // врезался в ДПС — погоня
+          if (c.dps && -vn > 2) this.violation('ram', 2, veh);   // врезался в ДПС — +2 звезды
         }
       }
     }

@@ -406,7 +406,12 @@
   const peds = new Pedestrians(scene); traffic.peds = peds;
   let pedLevel = 1;
   try { const v = localStorage.getItem('peds'); if (v !== null) pedLevel = +v; } catch (_) { /* ок */ }
-  traffic.onEvent = (e) => toast({ chase: '🚨 ДПС: «Водитель, остановитесь!» — за тобой погоня', red: '🚦 Проехал на красный', red_dps: '🚨 Проехал на красный прямо перед ДПС!', caught: '🚓 ДПС догнали. Отпустили с предупреждением', escaped: '😎 Ушёл от ДПС' }[e] || e);
+  traffic.onEvent = (e, w) => {
+    const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
+      caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
+    toast(T[e] || e);
+    if (e === 'escaped') dailyAdd('escape', 1);
+  };
   let trafLevel = 1, dpsOn = true;
   try { const v = localStorage.getItem('traffic'); if (v !== null) trafLevel = +v; dpsOn = localStorage.getItem('dps') !== '0'; } catch (_) { /* ок */ }
   const applyTraffic = () => {
@@ -658,7 +663,7 @@
   // ===================================================== ВВОД
   const keys = new Set(), once = new Set(), act = new Set();
   let padSteer = 0;
-  const HOLD = new Set(['left', 'right', 'gas', 'brake', 'hb', 'rideUp', 'rideDown']);
+  const HOLD = new Set(['left', 'right', 'gas', 'brake', 'hb', 'rideUp', 'rideDown', 'horn']);
   const take = (c) => once.delete(c);
   addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
@@ -853,6 +858,8 @@
 
   // ---------- СГУ: интерфейс ----------
   const siren = new Siren(audio);
+  const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;   // сирена погони ДПС (громкость по расстоянию)
+  const horn = new CarHorn(audio); let hornCounted = false;
   [['0', 'Нет'], ['1', 'Установить']].forEach(([v, name]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.si = v; b.textContent = name;
     b.addEventListener('click', () => {
@@ -1243,6 +1250,7 @@
   let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
+    traffic.wanted = 0; traffic.clear(); horn.set(false);   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
@@ -1283,8 +1291,8 @@
   const MISSIONS = [
     { id: 'race', name: '🏁 Заезд по центру', desc: 'Проехать все контрольные точки как можно быстрее' },
     { id: 'drift', name: '💨 Дрифт-зачёт', desc: 'Набрать 15 000 очков дрифта за 90 секунд' },
-    { id: 'cortege', name: '💍 Свадебный кортеж', desc: 'Скоро: держаться в колонне за машиной невесты', soon: true },
-    { id: 'ride', name: '🚗 Покатушки', desc: 'Скоро: колонной по городу за лидером', soon: true },
+    { id: 'ride', name: '🚗 Покатушки', desc: 'Колонной по Гудермесу: держись за лидером (зелёная метка), не отставай' },
+    { id: 'cortege', name: '💍 Свадебный кортеж', desc: 'За машиной невесты: аварийка включена, сигналь (Y / 📯) в розовых кольцах' },
   ];
   {
     const list = $('mpList');
@@ -1295,7 +1303,46 @@
     $('mrOther').addEventListener('click', () => { $('mResult').classList.remove('show'); showMissionPick(true); });
     $('mrClose').addEventListener('click', () => $('mResult').classList.remove('show'));
   }
-  function showMissionPick(on) { $('missionPick').classList.toggle('show', on); }
+  function showMissionPick(on) { $('missionPick').classList.toggle('show', on); if (on) renderDaily(); }
+  // ---------------- задания дня: 3 штуки, свои на каждый день ----------------
+  const DAILY_POOL = [
+    { id: 'drift', t: (n) => `Набрать ${n.toLocaleString('ru')} очков дрифта`, n: [8000, 15000, 25000] },
+    { id: 'km', t: (n) => `Проехать ${n} км`, n: [3, 5, 8] },
+    { id: 'escape', t: () => 'Уйти от погони ДПС', n: [1] },
+    { id: 'race', t: () => 'Пройти заезд по центру', n: [1] },
+    { id: 'ride', t: () => 'Покатушки: доехать за лидером до конца', n: [1] },
+    { id: 'cortege', t: () => 'Свадебный кортеж: довезти невесту', n: [1] },
+    { id: 'horn', t: (n) => `Посигналить ${n} раз`, n: [10, 25] },
+  ];
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  let daily = null, dailySaveT = 0;
+  function loadDaily() {
+    if (daily && daily.d === today()) return daily;
+    try { daily = JSON.parse(localStorage.getItem('daily') || 'null'); } catch (_) { daily = null; }
+    if (!daily || daily.d !== today()) {
+      const r = mapRand(hashStr(today())), pool = DAILY_POOL.slice(), list = [];
+      while (list.length < 3 && pool.length) { const k = Math.floor(r() * pool.length), t = pool.splice(k, 1)[0]; list.push({ id: t.id, n: t.n[Math.floor(r() * t.n.length)], p: 0 }); }
+      daily = { d: today(), list }; saveDaily();
+    }
+    return daily;
+  }
+  function saveDaily() { try { localStorage.setItem('daily', JSON.stringify(daily)); } catch (_) { /* ок */ } }
+  function dailyAdd(id, amount) {
+    const D = loadDaily(); let changed = false;
+    for (const t of D.list) if (t.id === id && t.p < t.n) {
+      t.p = Math.min(t.n, t.p + amount); changed = true;
+      if (t.p >= t.n) { toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n)); saveDaily(); audio.tick(); }
+    }
+    if (changed && (id !== 'km' || clock - dailySaveT > 3)) { dailySaveT = clock; saveDaily(); }
+  }
+  function renderDaily() {
+    const D = loadDaily(), el = $('mpDaily'); if (!el) return;
+    el.innerHTML = '<b>📅 Задания дня</b>' + D.list.map((t) => {
+      const q = DAILY_POOL.find((x) => x.id === t.id), pc = Math.round((t.p / t.n) * 100), done = t.p >= t.n;
+      const val = t.id === 'km' ? t.p.toFixed(1) + ' / ' + t.n : t.n > 1 ? Math.floor(t.p) + ' / ' + t.n : '';
+      return `<div class="dTask${done ? ' done' : ''}"><span>${done ? '✅' : '▫️'} ${q.t(t.n)}</span><i>${val}</i><div class="dBar"><div style="width:${pc}%"></div></div></div>`;
+    }).join('');
+  }
   // маршруты заезда: точки в координатах мира (Гудермес: x = -u, z = w по плану; Площадка — круг)
   function raceRoute() {
     if (mapId === 'gudermes') {
@@ -1309,8 +1356,11 @@
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x1fe08a, transparent: true, opacity: 0.85, toneMapped: false, side: THREE.DoubleSide });
   const ringMat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, toneMapped: false, side: THREE.DoubleSide });
   const ringGeo = new THREE.TorusGeometry(5.5, 0.3, 8, 40);
+  const ringPink = new THREE.MeshBasicMaterial({ color: 0xff6fb5, transparent: true, opacity: 0.8, toneMapped: false, side: THREE.DoubleSide });
+  const pickArr = (a) => a[Math.floor(Math.random() * a.length)];
   function stopMission() {
     if (M.rings) { M.rings.forEach((r) => scene.remove(r)); M.rings = null; }
+    if (M.leader) { traffic.removeLeader(M.leader); M.leader = null; }
     M.id = null; $('mHud').classList.remove('on');
   }
   function startMission(id) {
@@ -1326,12 +1376,37 @@
       toast('Заезд! Езжай через зелёные кольца');
     } else if (id === 'drift') {
       M.target = 15000; M.startPts = DR.session; toast('Дрифт-зачёт: 15 000 очков за 90 секунд!');
+    } else if (id === 'ride' || id === 'cortege') {
+      if (mapId !== 'gudermes') { toast('Колонна ездит только по Гудермесу — выбери карту «Гудермес»'); M.id = null; return; }
+      const wed = id === 'cortege';
+      M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
+      toast(wed ? '💍 Кортеж! Включи аварийку (H) и держись за машиной невесты' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
+      if (wed) { hazard = true; }
+      traffic._load().then(() => {
+        if (M.id !== id) return;
+        if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
+        const route = traffic.leaderRoute(veh.x, veh.z, wed ? 3 : 4);
+        M.leader = traffic.spawnLeader(route, wed ? 'changan' : pickArr(['changan', 'volga', 'moskvich', 'niva']), wed ? 0xf6f6f4 : pickArr([0x111214, 0xf2f2f0, 0x7a1e1e, 0x23324a]), wed);
+        if (!M.leader) { toast('Не удалось построить маршрут, попробуй ещё раз'); stopMission(); return; }
+        M.route = route;
+        if (wed) {   // розовые кольца: где сигналить
+          M.zones = [0.3, 0.6, 0.85].map((f) => route[Math.floor(route.length * f)]);
+          M.rings = M.zones.map(([x, z]) => { const r = new THREE.Mesh(ringGeo, ringPink); r.position.set(x, 3.2, z); scene.add(r); return r; });
+          M.zoneHit = M.zones.map(() => false);
+        }
+        M.ready = true;
+      });
     }
     $('mHud').classList.add('on');
   }
   const fmtT = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
   function missionResult(title, text) {
     $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
+  }
+  let wantedShown = -1;
+  function updateWanted() {
+    const w = traffic.wanted; if (w === wantedShown) return; wantedShown = w;
+    const el = $('wanted'); el.classList.toggle('on', w > 0); el.textContent = '★'.repeat(w) + '☆'.repeat(3 - w);
   }
   function tickMission(dt) {
     if (!M.id) return;
@@ -1344,7 +1419,7 @@
           const key = 'raceBest_' + mapId; let best = 0; try { best = +localStorage.getItem(key) || 0; } catch (_) { /* ок */ }
           const rec = !best || M.t < best; if (rec) { try { localStorage.setItem(key, M.t.toFixed(2)); } catch (_) { /* ок */ } }
           missionResult(rec ? '🏆 Новый рекорд!' : '🏁 Финиш', 'Время: ' + fmtT(M.t) + (best ? (rec ? '  (было ' + fmtT(best) + ')' : '  · рекорд ' + fmtT(best)) : ''));
-          stopMission(); return;
+          dailyAdd('race', 1); stopMission(); return;
         }
         M.rings.forEach((r, i) => { r.visible = i === M.idx || i === M.idx + 1; r.material = i === M.idx ? ringMat : ringMat2; });
       }
@@ -1354,6 +1429,30 @@
       const ang = Math.atan2(tx - veh.x, tz - veh.z) - camH;
       $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
       $('mText').textContent = '🏁 ' + fmtT(M.t) + ' · точка ' + (M.idx + 1) + '/' + M.cps.length + ' · ' + Math.round(Math.hypot(tx - veh.x, tz - veh.z)) + ' м';
+    } else if ((M.id === 'ride' || M.id === 'cortege') && M.ready && M.leader) {
+      const L = M.leader, wed = M.id === 'cortege', d = Math.hypot(L.x - veh.x, L.z - veh.z);
+      const lo = 5, hi = wed ? 26 : 32;
+      M.total += dt; if (d > lo && d < hi) M.inForm += dt;
+      if (hazard) M.haz += dt;
+      M.lostT = d > 80 ? M.lostT + dt : 0;
+      const hornNow = horn.on;
+      if (wed && M.zones) M.zones.forEach(([x, z], i) => {
+        if (!M.zoneHit[i] && hornNow && Math.hypot(veh.x - x, veh.z - z) < 14) { M.zoneHit[i] = true; M.honks++; M.rings[i].visible = false; toast('📯 Посигналил! ' + M.honks + ' / 3'); audio.tick(); }
+      });
+      if (M.rings) M.rings.forEach((r) => { r.rotation.y += dt * 0.8; });
+      let rem = 0, px = L.x, pz = L.z; for (const w of L.wps) { rem += Math.hypot(w[0] - px, w[1] - pz); px = w[0]; pz = w[1]; }
+      const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(L.x - veh.x, L.z - veh.z) - camH;
+      $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
+      const form = M.total > 0 ? Math.round((M.inForm / M.total) * 100) : 100;
+      $('mText').textContent = (wed ? '💍 ' : '🚗 ') + 'в строю ' + form + '% · ' + Math.round(d) + ' м до лидера · осталось ' + Math.round(rem) + ' м' + (wed ? ' · 📯 ' + M.honks + '/3' : '');
+      if (M.lostT > 12) { missionResult('😕 Потерял колонну', 'Отстал больше чем на 80 м. В строю было ' + form + '%'); stopMission(); return; }
+      if (L.finished && d < 40) {
+        const hz = M.total > 0 ? Math.round((M.haz / M.total) * 100) : 0;
+        const score = wed ? Math.round(form * 0.6 + hz * 0.2 + M.honks * 6.7) : form;
+        const stars = score >= 85 ? '⭐⭐⭐' : score >= 65 ? '⭐⭐' : score >= 40 ? '⭐' : '';
+        missionResult((stars || '🙂') + (wed ? ' Невесту довезли!' : ' Доехали!'), 'В строю ' + form + '%' + (wed ? ' · аварийка ' + hz + '% · посигналил ' + M.honks + '/3' : '') + ' · оценка ' + score + '/100');
+        dailyAdd(M.id, 1); stopMission(); return;
+      }
     } else if (M.id === 'drift') {
       const pts = DR.session - M.startPts + (veh.drift.active ? Math.round(veh.drift.current) : 0), left = Math.max(0, 90 - M.t);
       $('mArrow').style.transform = 'scale(0)';
@@ -1443,7 +1542,7 @@
     }
     if (!D.active && DR.prev && D.last > 0) {                     // занос закончился — начисляем
       const pts = Math.round(D.last * mult);
-      DR.chain += pts; DR.session += pts;
+      DR.chain += pts; DR.session += pts; dailyAdd('drift', pts);
       const lab = pts > 6000 ? 'ЛЕГЕНДА!' : pts > 3000 ? 'Мастер!' : pts > 1200 ? 'Отлично!' : pts > 400 ? 'Хорошо' : '';
       driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : ''), pts > 3000 ? 'gold' : '');
       if (DR.session > getBest()) { try { localStorage.setItem(bestKey(), DR.session); } catch (_) { /* ок */ } }
@@ -1530,6 +1629,13 @@
     if (km !== kbdMan) { kbdMan = km; siren.man(km); }
     if (take('act:sgu')) { $('sgu').classList.toggle('open'); refreshSguUi(); }
     siren.update(dt);
+    {   // клаксон (B / кнопка) и сирена ДПС в погоне
+      horn.set(mode === 'drive' && (keys.has('KeyY') || act.has('horn')), vol);
+      const dch = mode === 'drive' ? traffic.nearestChaser(veh.x, veh.z) : Infinity;
+      if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.55 * Math.pow(Math.max(0, 1 - dch / 400), 1.4); }
+      else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
+      dpsSiren.masterVol = vol; dpsSiren.update(dt);
+    }
     updateStrobes(dt);
     if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') enterGarage(); }
 
@@ -1582,7 +1688,11 @@
       traffic.setMap(curMap); peds.setMap(curMap);
     }
     if (curMap && curMap.tl) curMap.tl.update(dt);
-    traffic.update(dt, veh, true);
+    traffic.playerDps = !!CARS[carId].dps;
+    traffic.update(dt, veh, true, { drifting: veh.drift.active && veh.speed > 6, siren: siren.mode !== 'off' || strobesOn });
+    updateWanted();
+    if (veh.speed > 1) dailyAdd('km', veh.speed * dt / 1000);
+    if (horn.on && !hornCounted) dailyAdd('horn', 1); hornCounted = horn.on;
     peds.update(dt, veh, traffic.cars);
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних

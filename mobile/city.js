@@ -113,7 +113,9 @@ class Pedestrians {
     this.scene = scene; this.peds = []; this.max = 0; this.lanes = null; this.t = 0;
     const N = this.cap = 60;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
+    const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);   // буфер цветов на всех (setColorAt создаёт его по count, а count = 0 → были чёрные)
+      m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
     const leg = new THREE.BoxGeometry(0.15, 0.82, 0.17); leg.translate(0, -0.41, 0);
     const armG = new THREE.BoxGeometry(0.11, 0.66, 0.12); armG.translate(0, -0.33, 0);
     const hair = new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
@@ -126,8 +128,7 @@ class Pedestrians {
       hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt),
     };
     // цвета у инстансов — сразу, до первой отрисовки (иначе шейдер соберётся без них и все будут белыми)
-    const white = new THREE.Color(1, 1, 1);
-    Object.values(this.parts).forEach((m) => { for (let i = 0; i < N; i++) m.setColorAt(i, white); m.instanceColor.needsUpdate = true; });
+
     this.group = new THREE.Group(); Object.values(this.parts).forEach((m) => this.group.add(m)); scene.add(this.group);
     this._tmp = new THREE.Vector3(); this._yAxis = new THREE.Vector3(0, 1, 0); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._e = new THREE.Euler();
   }

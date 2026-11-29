@@ -54,12 +54,18 @@
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
   #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: rgba(5,14,10,.62); border: 1px solid rgba(31,224,138,.5); font-weight: 800; font-size: 14px; pointer-events: none; white-space: nowrap; }
+  #wanted { position: fixed; right: calc(12px + var(--sar, 0px)); top: calc(92px + var(--sat)); display: none; font-size: 26px; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 0 8px rgba(255,60,40,.8), 0 1px 2px #000; pointer-events: none; animation: wantedBlink 1s steps(2) infinite; }
+  #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
+  body.garage #wanted { display: none !important; }
   #mHud.on { display: flex; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
   #missionPick, #mResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(420px, 92vw); padding: 16px; display: none; z-index: 40; text-align: center; }
   #missionPick.show, #mResult.show { display: block; transform: translate(-50%, -50%); }
   #missionPick h3, #mResult h3 { margin: 0 0 10px; color: #1fe08a; }
   #mpList { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
   .mpItem { display: flex; flex-direction: column; text-align: left; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(31,224,138,.4); background: rgba(255,255,255,.05); color: #fff; font-size: 14px; }
+  #mpDaily { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,207,51,.35); text-align: left; font-size: 13px; }
+  #mpDaily > b { color: #ffcf33; display: block; margin-bottom: 6px; } .dTask { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 5px 0; } .dTask i { font-style: normal; opacity: .7; }
+  .dTask.done span { opacity: .6; text-decoration: line-through; } .dBar { grid-column: 1 / -1; height: 4px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; } .dBar div { height: 100%; background: #ffcf33; }
   .mpItem span { font-size: 12px; opacity: .75; } .mpItem.soon { opacity: .45; } .mpItem:not(.soon):active { background: rgba(31,224,138,.25); }
   #mResult p { font-size: 16px; margin: 0 0 12px; } #mResult .chips { justify-content: center; }
   body.garage #mHud, body.garage #missionPick, body.garage #mResult { display: none !important; }
@@ -327,10 +333,11 @@
 <canvas id="c"></canvas>
 
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
-<div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><button class="chip" id="mpFree">Просто покататься</button></div>
+<div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><div id="mpDaily"></div><button class="chip" id="mpFree">Просто покататься</button></div>
 <div id="mResult" class="glass"><h3 id="mrTitle"></h3><p id="mrText"></p><div class="chips"><button class="chip sel" id="mrAgain">Ещё раз</button><button class="chip" id="mrOther">Другое задание</button><button class="chip" id="mrClose">Закрыть</button></div></div>
 <div id="driftBox"><div id="dCur">0</div><div class="dl"><span id="dMul">×1.0</span> · <span id="dAng">0°</span></div></div>
 <div id="driftPop"></div>
+<div id="wanted">☆☆☆</div>
 <div id="tacho" class="glass">
   <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
     <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
@@ -359,6 +366,7 @@
   <button class="ibtn sguBtn" data-act="sgu" aria-label="Пульт СГУ"><svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0v6"/><path d="M4 18h16v2.5H4z"/><path d="M12 2.5v2M4.2 5.8l1.5 1.4M19.8 5.8l-1.5 1.4"/></svg></button>
   <button class="ibtn" data-act="blinkL" aria-label="Левый поворотник"><svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6"/><path d="M4 12h16"/></svg></button>
   <button class="ibtn" data-act="blinkR" aria-label="Правый поворотник"><svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H4"/></svg></button>
+  <button class="ibtn" data-act="horn" aria-label="Клаксон"><svg viewBox="0 0 24 24"><path d="M4 10h4l6-4v12l-6-4H4z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/></svg></button>
   <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
@@ -368,7 +376,7 @@
 </div>
 
 <div id="kbhelp" class="glass">
-  <b>W/S</b> газ/тормоз · <b>A/D</b> руль · <b>Пробел</b> ручник · <b>Q/E</b> высота · <b>F</b> прыжок · <b>H</b> аварийка ·
+  <b>W/S</b> газ/тормоз · <b>A/D</b> руль · <b>Пробел</b> ручник · <b>Q/E</b> высота · <b>F</b> прыжок · <b>H</b> аварийка · <b>Y</b> клаксон ·
   <b>G</b> стробы (<b>Shift+G</b> режим) · <b>J</b> сирена · <b>L</b> MAN · <b>K</b> HORN · <b>Z/X</b> или мышь — камера · <b>B</b> танец (Гелик, Changan) · <b>T</b> меню · <b>Esc</b> гараж
 </div>
 
@@ -561,7 +569,7 @@
     <div class="card"><h3><i>⌨</i>Клавиши на ПК</h3>
     <div class="keys">
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
-      <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
+      <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span><b>Y</b><span>клаксон</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
       <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
     </div></div>

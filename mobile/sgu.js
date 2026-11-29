@@ -185,3 +185,26 @@ function defaultStrobeSpots(cfg) {
   const z = L / 2 + 0.006, y1 = clr + lowH * 0.55, y2 = clr + lowH * 0.25;
   return [[0.22, y1, z, 0, 0, 1], [-0.22, y1, z, 0, 0, 1], [0.32, y2, z + 0.08, 0, 0, 1], [-0.32, y2, z + 0.08, 0, 0, 1]];
 }
+
+// ---- клаксон: два тона (как у обычной машины ~420 + 510 Гц), «рупорная» окраска ----
+class CarHorn {
+  constructor(audio) { this.audio = audio; this.n = null; this.on = false; this.vol = 0.5; }
+  _init() {
+    if (this.n) return true;
+    const ctx = this.audio.ctx; if (!ctx) return false;
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = o2.type = 'square';
+    o1.frequency.value = 418; o2.frequency.value = 512;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 0.9;
+    const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 900; pk.Q.value = 1.2; pk.gain.value = 6;
+    const g = ctx.createGain(); g.gain.value = 0;
+    o1.connect(lp); o2.connect(lp); lp.connect(pk); pk.connect(g); g.connect(ctx.destination);
+    o1.start(); o2.start(); this.n = { g };
+    return true;
+  }
+  set(on, masterVol = 1) {
+    if (on === this.on && this.n) return; this.on = on;
+    try { if (!this._init()) return; } catch (_) { return; }
+    const now = this.audio.ctx.currentTime;
+    this.n.g.gain.setTargetAtTime(on ? 0.09 * this.vol * masterVol : 0, now, on ? 0.008 : 0.03);
+  }
+}
