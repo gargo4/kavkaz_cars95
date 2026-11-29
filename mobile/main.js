@@ -427,6 +427,7 @@
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
       caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
+    if (e === 'honk') { if (w < 120) playHornSeq(audio, Math.random() < 0.5 ? 'double' : 'cucaracha', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
   };
@@ -1405,15 +1406,16 @@
       if (mapId !== 'gudermes') { toast('Колонна ездит только по Гудермесу — выбери карту «Гудермес»'); M.id = null; return; }
       const wed = id === 'cortege';
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
-      toast(wed ? '💍 Кортеж! Включи аварийку (H) и держись за машиной невесты' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
+      toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
       if (wed) { hazard = true; }
       traffic._load().then(() => {
         if (M.id !== id) return;
         if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
         const route = traffic.leaderRoute(veh.x, veh.z, wed ? 3 : 4);
-        M.leader = traffic.spawnLeader(route, wed ? 'changan' : pickArr(['changan', 'volga', 'moskvich', 'niva']), wed ? 0xf6f6f4 : pickArr([0x111214, 0xf2f2f0, 0x7a1e1e, 0x23324a]), wed);
+        M.leader = traffic.spawnLeader(route, wed ? pickArr(['changan', 'gelik', 's63', 'camry']) : pickArr(['changan', 'volga', 'moskvich', 'niva']), wed ? 0xf6f6f4 : pickArr([0x111214, 0xf2f2f0, 0x7a1e1e, 0x23324a]), wed);
         if (!M.leader) { toast('Не удалось построить маршрут, попробуй ещё раз'); stopMission(); return; }
         M.route = route;
+        { const T = M.leader.tail || M.leader; veh.reset(T.x - Math.sin(T.h) * 12, T.z - Math.cos(T.h) * 12, T.h); }   // ставим игрока в хвост колонны
         if (wed) {   // розовые кольца: где сигналить
           M.zones = [0.3, 0.6, 0.85].map((f) => route[Math.floor(route.length * f)]);
           M.rings = M.zones.map(([x, z]) => { const r = new THREE.Mesh(ringGeo, ringPink); r.position.set(x, 3.2, z); scene.add(r); return r; });
@@ -1602,7 +1604,7 @@
       $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
       $('mText').textContent = '🏁 ' + fmtT(M.t) + ' · точка ' + (M.idx + 1) + '/' + M.cps.length + ' · ' + Math.round(Math.hypot(tx - veh.x, tz - veh.z)) + ' м';
     } else if ((M.id === 'ride' || M.id === 'cortege') && M.ready && M.leader) {
-      const L = M.leader, wed = M.id === 'cortege', d = Math.hypot(L.x - veh.x, L.z - veh.z);
+      const L = M.leader, wed = M.id === 'cortege', T = L.tail || L, d = Math.hypot(T.x - veh.x, T.z - veh.z);   // в кортеже — держись за последней машиной колонны
       const lo = 5, hi = wed ? 26 : 32;
       M.total += dt; if (d > lo && d < hi) M.inForm += dt;
       if (hazard) M.haz += dt;
@@ -1613,12 +1615,12 @@
       });
       if (M.rings) M.rings.forEach((r) => { r.rotation.y += dt * 0.8; });
       let rem = 0, px = L.x, pz = L.z; for (const w of L.wps) { rem += Math.hypot(w[0] - px, w[1] - pz); px = w[0]; pz = w[1]; }
-      const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(L.x - veh.x, L.z - veh.z) - camH;
+      const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(T.x - veh.x, T.z - veh.z) - camH;
       $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
       const form = M.total > 0 ? Math.round((M.inForm / M.total) * 100) : 100;
-      $('mText').textContent = (wed ? '💍 ' : '🚗 ') + 'в строю ' + form + '% · ' + Math.round(d) + ' м до лидера · осталось ' + Math.round(rem) + ' м' + (wed ? ' · 📯 ' + M.honks + '/3' : '');
+      $('mText').textContent = (wed ? '💍 ' : '🚗 ') + 'в строю ' + form + '% · ' + Math.round(d) + (wed ? ' м до колонны · осталось ' : ' м до лидера · осталось ') + Math.round(rem) + ' м' + (wed ? ' · 📯 ' + M.honks + '/3' : '');
       if (M.lostT > 12) { missionResult('😕 Потерял колонну', 'Отстал больше чем на 80 м. В строю было ' + form + '%'); stopMission(); return; }
-      if (L.finished && d < 40) {
+      if (L.finished && d < 45) {
         const hz = M.total > 0 ? Math.round((M.haz / M.total) * 100) : 0;
         const score = wed ? Math.round(form * 0.6 + hz * 0.2 + M.honks * 6.7) : form;
         const stars = score >= 85 ? '⭐⭐⭐' : score >= 65 ? '⭐⭐' : score >= 40 ? '⭐' : '';
@@ -1807,7 +1809,7 @@
       else { horn.set(false, vol); if (hp && !hornPrev) hornSeqT = playHornSeq(audio, hornType, vol); hornSeqT -= dt; hornActive = hornSeqT > 0; }
       hornPrev = hp;
       const dch = mode === 'drive' ? traffic.nearestChaser(veh.x, veh.z) : Infinity;
-      if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.55 * Math.pow(Math.max(0, 1 - dch / 400), 1.4); }
+      if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.16 * Math.pow(Math.max(0, 1 - dch / 400), 1.6);   // тише: фоном, не перекрывает мотор }
       else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
       dpsSiren.masterVol = vol; dpsSiren.update(dt);
     }

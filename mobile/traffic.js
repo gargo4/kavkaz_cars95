@@ -11,6 +11,9 @@ const TRAFFIC_MODELS = [
   { id: 'changan', url: 'assets/traffic/changan.glb', w: 2 },
   { id: 'moskvich', url: 'assets/traffic/moskvich.glb', w: 2 },
   { id: 'sprinter', url: 'assets/traffic/sprinter.glb', w: 1 },
+  { id: 'gelik', url: 'assets/traffic/gelik.glb', w: 1 },
+  { id: 's63', url: 'assets/traffic/s63.glb', w: 1 },
+  { id: 'camry', url: 'assets/traffic/camry.glb', w: 1, nc: true },   // CC BY-NC — только бесплатная версия
 ];
 // ДПС: Шкода (лицензия CC-BY-NC — только в бесплатной версии) + мигалка
 const DPS_MODEL = { id: 'skoda', url: 'assets/traffic/skoda.glb', nc: true };
@@ -100,6 +103,53 @@ function decorateWedding(car) {
   const bow2 = bow.clone(); bow2.rotation.y = Math.PI / 2; car.add(bow2);
 }
 
+// воздушные шары на нитках: каждый — точка с «подъёмной силой», нитка держит её у машины (верле-физика)
+class Balloons {
+  constructor(scene) {
+    this.scene = scene; this.list = []; this.N = 64;
+    const geo = new THREE.SphereGeometry(0.24, 12, 9); geo.scale(1, 1.18, 1);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.05 }), this.N);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3).fill(1), 3);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = true; scene.add(this.mesh);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.N * 6), 3));
+    this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xf0f0f0, transparent: true, opacity: 0.8 }));
+    this.lines.frustumCulled = false; scene.add(this.lines);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(1, 1, 1); this._a = new THREE.Vector3();
+  }
+  // привязать к машине: n шаров, точки крепления — у зеркал и на багажнике
+  attach(car, n, colors) {
+    car.obj.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(car.obj), W = b.max.x - b.min.x, L = b.max.z - b.min.z, H = b.max.y - b.min.y;
+    const spots = [[W / 2 - 0.05, b.min.y + H * 0.66, b.min.z + L * 0.66], [-(W / 2 - 0.05), b.min.y + H * 0.66, b.min.z + L * 0.66], [W / 2 - 0.2, b.min.y + H * 0.6, b.min.z + 0.25], [-(W / 2 - 0.2), b.min.y + H * 0.6, b.min.z + 0.25]];
+    for (let i = 0; i < n && this.list.length < this.N; i++) {
+      const sp = spots[i % spots.length], loc = new THREE.Vector3(sp[0], sp[1], sp[2]).applyMatrix4(new THREE.Matrix4().copy(car.obj.matrixWorld).invert());
+      const w = new THREE.Vector3(sp[0], sp[1], sp[2]), len = 1.1 + Math.random() * 0.7;
+      const p = w.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, len, (Math.random() - 0.5) * 0.4));
+      const k = this.list.length; this.mesh.setColorAt(k, new THREE.Color(colors[i % colors.length]));
+      this.list.push({ car, loc, p, pp: p.clone(), len, ph: Math.random() * 6 });
+    }
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+  clear() { this.list = []; this.mesh.count = 0; this.lines.geometry.setDrawRange(0, 0); }
+  update(dt, t) {
+    const a = this._a, P = this.lines.geometry.attributes.position.array, dt2 = Math.min(dt, 0.033) ** 2;
+    this.list.forEach((B, i) => {
+      B.car.obj.updateMatrixWorld(); a.copy(B.loc).applyMatrix4(B.car.obj.matrixWorld);
+      const vx = (B.p.x - B.pp.x) * 0.965, vy = (B.p.y - B.pp.y) * 0.965, vz = (B.p.z - B.pp.z) * 0.965;
+      B.pp.copy(B.p);
+      // вверх (гелий) + лёгкий ветер
+      B.p.x += vx + Math.sin(t * 1.3 + B.ph) * 0.6 * dt2; B.p.y += vy + 6 * dt2; B.p.z += vz + Math.cos(t * 1.1 + B.ph) * 0.6 * dt2;
+      const dx = B.p.x - a.x, dy = B.p.y - a.y, dz = B.p.z - a.z, d = Math.hypot(dx, dy, dz);
+      if (d > B.len) { const k = B.len / d; B.p.set(a.x + dx * k, a.y + dy * k, a.z + dz * k); }
+      if (B.p.y < a.y - 0.2) B.p.y = a.y - 0.2;
+      this._m.compose(B.p, this._q, this._s); this.mesh.setMatrixAt(i, this._m);
+      const j = i * 6; P[j] = a.x; P[j + 1] = a.y; P[j + 2] = a.z; P[j + 3] = B.p.x; P[j + 4] = B.p.y - 0.26; P[j + 5] = B.p.z;
+    });
+    this.mesh.count = this.list.length; this.mesh.instanceMatrix.needsUpdate = true;
+    this.lines.geometry.setDrawRange(0, this.list.length * 2); this.lines.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
 class Traffic {
   constructor(scene, loadGlb) {
     this.scene = scene; this.loadGlb = loadGlb;
@@ -117,7 +167,7 @@ class Traffic {
   nearestChaser(x, z) { let d = Infinity; for (const c of this.cars) if (c.mode === 'chase') d = Math.min(d, Math.hypot(c.x - x, c.z - z)); return d; }
   _load() {
     if (this.loading) return this.loading;
-    const list = TRAFFIC_MODELS.slice(); const useDps = !(this.paid && DPS_MODEL.nc);
+    const list = TRAFFIC_MODELS.filter((m) => !(this.paid && m.nc)); const useDps = !(this.paid && DPS_MODEL.nc);
     this.loading = Promise.all([...list.map((m) => this.loadGlb(m.url)), useDps ? this.loadGlb(DPS_MODEL.url) : null, useDps ? this.loadGlb(SIREN_URL) : null])
       .then((res) => {
         this.templates = list.map((m, i) => ({ m, obj: res[i] })).filter((t) => t.obj);
@@ -317,12 +367,15 @@ class Traffic {
   // маршрут: через несколько случайных далёких перекрёстков, по правой полосе, углы срезаны
   leaderRoute(x, z, legs = 4) {
     if (!this.graph) this._buildGraph();
-    const nodes = this.graph.nodes; let pts = [], cx = x, cz = z;
+    const nodes = this.graph.nodes; let pts = [], cx = x, cz = z; this._rtFail = 0;
     for (let k = 0; k < legs; k++) {
       let tgt = null;
       for (let a = 0; a < 30; a++) { const n = nodes[Math.floor(Math.random() * nodes.length)]; const d = Math.hypot(n[0] - cx, n[1] - cz); if (d > 220 && d < 520) { tgt = n; break; } }
       if (!tgt) continue;
-      const seg = this._route(cx, cz, tgt[0], tgt[1]); if (pts.length) seg.shift(); pts = pts.concat(seg); [cx, cz] = tgt;
+      const seg = this._route(cx, cz, tgt[0], tgt[1]);
+      const s0 = nodes[this._nearNode(cx, cz)];
+      if (seg.length < 2 || seg[0] !== s0) { k--; if (++this._rtFail > 40) break; continue; }   // недостижимо (другой берег железки) — другая цель
+      if (pts.length) seg.shift(); pts = pts.concat(seg); [cx, cz] = tgt;
     }
     const laneOff = (A, B) => {
       for (const L of this.lanes) {
@@ -346,14 +399,54 @@ class Traffic {
     obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(color); } });
     if (wedding) decorateWedding(obj);
     const [x, z] = route[0], h = Math.atan2(route[1][0] - x, route[1][1] - z);
-    const c = { obj, lead: true, keep: true, li: 0, t: 0, dir: 1, lane: 0, x, z, h, v: 0, vmax: wedding ? 9 : 12, mode: 'lead', wps: route.slice(1), wait: 0, done: new Set(), total: route.length };
+    const c = { obj, lead: true, keep: true, li: -1, t: 0, dir: 1, lane: 0, x, z, h, v: 0, vmax: wedding ? 9 : 12, mode: 'lead', wps: route.slice(1), wait: 0, done: new Set(), total: route.length };
     obj.position.set(x, 0, z); obj.rotation.y = h; this.scene.add(obj); this.cars.push(c);
+    c.trail = [[x, z]]; c.convoy = [c];
+    if (wedding) this._weddingConvoy(c, route);
     // марка над лидером, чтобы не потерять
     const mk = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshBasicMaterial({ color: wedding ? 0xff7ab8 : 0x1fe08a, toneMapped: false }));
     mk.rotation.x = Math.PI; mk.position.y = 3.4; obj.add(mk); c.marker = mk;
     return c;
   }
-  removeLeader(c) { if (!c) return; this.scene.remove(c.obj); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); }
+  // свадебная колонна: за машиной невесты 3–5 машин разных марок, у всех шарики
+  _weddingConvoy(lead, route) {
+    if (!this.balloons) this.balloons = new Balloons(this.scene);
+    this.balloons.clear();
+    const ids = ['changan', 'gelik', 's63', 'camry'].filter((id) => this.templates.some((t) => t.m.id === id));
+    const cols = [0x111214, 0x111214, 0xf2f2f0, 0xf2f2f0, 0x1c1c22, 0xb8bcc2];
+    const n = 3 + Math.floor(Math.random() * 3);
+    // ставим машины назад по маршруту (сзади лидера, по 11 м)
+    const back = [[lead.x, lead.z]]; const dx0 = route[1][0] - route[0][0], dz0 = route[1][1] - route[0][1], L0 = Math.hypot(dx0, dz0) || 1;
+    for (let k = 1; k <= n; k++) back.push([lead.x - dx0 / L0 * 11 * k, lead.z - dz0 / L0 * 11 * k]);
+    // след лидера сразу «продлён» назад, чтобы машины колонны знали, куда ехать
+    lead.trail = back.slice().reverse(); lead.trailLen = [];
+    for (let k = 1; k <= n; k++) {
+      const id = ids[Math.floor(Math.random() * ids.length)] || 'changan', tp = this.templates.find((t) => t.m.id === id) || this.templates[0];
+      const obj = tp.obj.clone(true), col = cols[Math.floor(Math.random() * cols.length)];
+      obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
+      const [x, z] = back[k];
+      const f = { obj, follow: lead, slot: k, keep: true, li: -1, t: 0, dir: 1, lane: 0, x, z, h: lead.h, v: 0, vmax: 15, mode: 'follow', wps: null, wait: 0, done: new Set() };
+      obj.position.set(x, 0, z); obj.rotation.y = lead.h; this.scene.add(obj); this.cars.push(f); lead.convoy.push(f);
+    }
+    lead.tail = lead.convoy[lead.convoy.length - 1];
+    const pal = [[0xff9ac8, 0xffffff, 0xffd1e6], [0xffffff, 0xd4a63a, 0xffffff], [0xff4f8b, 0xffffff, 0xff9ac8], [0x8fd3ff, 0xffffff, 0xffd1e6]];
+    lead.convoy.forEach((c, i) => this.balloons.attach(c, i === 0 ? 4 : 2 + Math.floor(Math.random() * 3), pal[Math.floor(Math.random() * pal.length)]));
+  }
+  // точка на следе лидера в D метрах позади него
+  _trailPoint(lead, D) {
+    const T = lead.trail; let acc = 0, px = lead.x, pz = lead.z;
+    for (let i = T.length - 1; i >= 0; i--) {
+      const [x, z] = T[i], seg = Math.hypot(px - x, pz - z);
+      if (acc + seg >= D) { const k = (D - acc) / (seg || 1); return [px + (x - px) * k, pz + (z - pz) * k]; }
+      acc += seg; px = x; pz = z;
+    }
+    return [px, pz];
+  }
+  removeLeader(c) {
+    if (!c) return;
+    for (const m of c.convoy || [c]) { this.scene.remove(m.obj); const i = this.cars.indexOf(m); if (i >= 0) this.cars.splice(i, 1); }
+    if (this.balloons) this.balloons.clear();
+  }
   // ---------------- кадр ----------------
   update(dt, veh, playerOn, info = {}) {
     if (!this.lanes || (!this.max && !this.cars.some((c) => c.lead))) { if (this.cars.length) this.clear(); return; }
@@ -383,6 +476,7 @@ class Traffic {
       if (dmin < 9 && pv < 2) { this.caughtT += dt; if (this.caughtT > 2) this._endAll('caught'); } else this.caughtT = 0;
       if (dmin > 230) { this.chaseLost += dt; if (this.chaseLost > 5) this._endAll('escaped'); } else this.chaseLost = 0;
     }
+    if (this.balloons && this.balloons.list.length) this.balloons.update(dt, this.t);
     for (const c of this.cars) {
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
       const dP = Math.hypot(px - c.x, pz - c.z);
@@ -403,10 +497,21 @@ class Traffic {
         // лидер: едет по маршруту, ждёт, если игрок отстал; без светофоров
         while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < 4 + c.v * 0.35) c.wps.shift();
         [tx, tz] = c.wps[0];
-        vwant = dP > 45 ? 0 : dP > 28 ? c.vmax * 0.55 : c.vmax;
+        const dW = c.tail ? Math.hypot(px - c.tail.x, pz - c.tail.z) : dP;   // ждём игрока по последней машине колонны
+        vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
+        if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 1.5);   // колонна отстала — ждём своих
+        const lt = c.trail[c.trail.length - 1]; if (Math.hypot(lt[0] - c.x, lt[1] - c.z) > 0.8) { c.trail.push([c.x, c.z]); if (c.trail.length > 600) c.trail.shift(); }
         if (c.wps.length === 1 && Math.hypot(tx - c.x, tz - c.z) < 6) { c.finished = true; vwant = 0; }
         kmax = 1 / 5;
         if (c.marker) c.marker.rotation.y += dt * 2;
+      } else if (c.mode === 'follow') {
+        // машина колонны: держит место на следе лидера (по 11 м), руль — на точку чуть впереди своего места
+        const L = c.follow, D = c.slot * 11;
+        [tx, tz] = this._trailPoint(L, Math.max(2, D - 6));
+        const [sx, sz] = this._trailPoint(L, D), err = (sx - c.x) * fx + (sz - c.z) * fz; c.lag = Math.hypot(sx - c.x, sz - c.z);
+        vwant = Math.max(0, Math.min(c.vmax, L.v + err * 0.9));
+        if (L.v > 3 && Math.random() < dt * 0.04 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
+        kmax = 1 / 4.5;
       } else if (c.mode === 'cool') {
         vwant = 0; tx = c.x + fx * 5; tz = c.z + fz * 5; c.coolT -= dt;
         if (c.coolT <= 0 && !this._snap(c)) c.coolT = 1;
@@ -453,7 +558,7 @@ class Traffic {
       let gap = 1e9;
       const cone = (x, z, w) => { const ex = x - c.x, ez = z - c.z, ah = ex * fx + ez * fz; if (ah > 0 && ah < gap && Math.abs(ex * fz - ez * fx) < w) gap = ah; };
       if (c.mode !== 'chase') {
-        for (const o of this.cars) if (o !== c && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) cone(o.x, o.z, 2.2);
+        if (!(c.mode === 'follow' && c.lag > 25)) for (const o of this.cars) if (o !== c && !(c.mode === 'follow' && (o.follow === c.follow || o === c.follow)) && !(c.lead && o.follow === c) && (c.wait < 2.5 || (o.li === c.li && o.dir === c.dir))) cone(o.x, o.z, 2.2);
         if (playerOn) cone(px, pz, 2.6);
         if (this.peds) for (const p of this.peds.inRoad()) cone(p.x, p.z, 2.0);
         // светофор: красный — стоим у стоп-линии; жёлтый — стоим, если ещё далеко

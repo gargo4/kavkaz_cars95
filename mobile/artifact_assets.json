@@ -17,5 +17,8 @@
  "assets/traffic/sprinter.glb": "/_blob/703ea4e58e8e19388c27797e4fca8ddf",
  "assets/traffic/skoda.glb": "/_blob/11754d7be10a4ce35636baffa24011f6",
  "assets/traffic/siren.glb": "/_blob/17dbf105f002c2348684598a73553310",
- "assets/cars/skoda_dps.glb": "/_blob/ea2b09a2d3b6a085e86c120efc3678c2"
+ "assets/cars/skoda_dps.glb": "/_blob/ea2b09a2d3b6a085e86c120efc3678c2",
+ "assets/traffic/gelik.glb": "/_blob/fa6067d506bccb8515a405cd23448d69",
+ "assets/traffic/s63.glb": "/_blob/61d9236b83986339da4094fced1984c0",
+ "assets/traffic/camry.glb": "/_blob/b58a9dc06c3bec31059c80a0b81dbfea"
 }
