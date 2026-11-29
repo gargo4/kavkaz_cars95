@@ -56,22 +56,49 @@ function tileTex(base, line, cell) {
 // Кусками по CHUNK метров: каждый кусок — свой меш, и камера рисует только то, что попало в «конус» обзора
 // (и не дальше дальности прорисовки). Один меш на всю карту рисовался бы всегда.
 const CHUNK = 70;
+const BOX_FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]];
+// сетка прямоугольников для быстрых проверок «свободно ли место» и столкновений
+const GRID = 24;
+function boxGrid() {
+  const cells = new Map(), list = [];
+  const key = (i, j) => i * 100003 + j;
+  list.push = function (...bs) {
+    for (const b of bs) {
+      Array.prototype.push.call(this, b);
+      for (let i = Math.floor(b[0] / GRID); i <= Math.floor(b[2] / GRID); i++) for (let j = Math.floor(b[1] / GRID); j <= Math.floor(b[3] / GRID); j++) {
+        const k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(b);
+      }
+    }
+    return this.length;
+  };
+  list.near = (x, z, r) => {
+    const out = new Set();
+    for (let i = Math.floor((x - r) / GRID); i <= Math.floor((x + r) / GRID); i++) for (let j = Math.floor((z - r) / GRID); j <= Math.floor((z + r) / GRID); j++) {
+      const c = cells.get(key(i, j)); if (c) c.forEach((b) => out.add(b));
+    }
+    return out;
+  };
+  return list;
+}
 const chunkKey = (x, z) => Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
 class BoxBatch {
   constructor() { this.parts = {}; }
   part(key) { return this.parts[key] || (this.parts[key] = { w: { p: [], n: [], u: [] }, r: { p: [], n: [], u: [] } }); }
   add(cx, cy, cz, w, h, d, mod = [3.2, 3.1], vOff = 0) {
     const part = this.part(chunkKey(cx, cz));
-    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-    const P = g.attributes.position.array, N = g.attributes.normal.array;
-    for (let i = 0; i < P.length / 3; i++) {
-      const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
-      if (ny < -0.5) continue;                                          // низ не нужен
-      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const hx = w / 2, hy = h / 2, hz = d / 2;
+    // 5 граней (без низа): +x, -x, +y, +z, -z; по 2 треугольника
+    for (const [nx, ny, nz] of BOX_FACES) {
       const dst = ny > 0.5 ? part.r : part.w;
-      dst.p.push(x + cx, y + cy, z + cz); dst.n.push(nx, ny, nz);
-      if (ny > 0.5) dst.u.push((x + cx) / 4, (z + cz) / 4);
-      else dst.u.push((Math.abs(nx) > 0.5 ? z : x) / mod[0], (y + h / 2) / mod[1] + vOff);
+      // базис грани: t1, t2 — оси в плоскости грани
+      const t1 = nx ? [0, 0, -nx] : nz ? [nz, 0, 0] : [1, 0, 0], t2 = ny ? [0, 0, -1] : [0, 1, 0];
+      const corner = (a, b) => {
+        const x = nx * hx + (t1[0] * a + t2[0] * b) * hx, y = ny * hy + (t1[1] * a + t2[1] * b) * hy, z = nz * hz + (t1[2] * a + t2[2] * b) * hz;
+        dst.p.push(x + cx, y + cy, z + cz); dst.n.push(nx, ny, nz);
+        if (ny > 0.5) dst.u.push((x + cx) / 4, (z + cz) / 4);
+        else dst.u.push((nx ? z : x) / mod[0], (y + hy) / mod[1] + vOff);
+      };
+      corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
     }
   }
   // все куски в группу; shadow=false — без теней (дальний фон)
@@ -319,9 +346,11 @@ function skylineMesh(rnd) {
 // здесь выпрямлена: проспект идёт с юга на север). Координаты плана: u — на восток, w — на север (метры),
 // в мире: x = -u, z = w. Ноль — перекрёсток проспекта с улицей B.
 function buildGudermes(asphaltMap, lowSpec) {
-  const group = new THREE.Group(), boxes = [], circles = [];
+  const group = new THREE.Group(), boxes = boxGrid(), circles = [];
   const rnd = mapRand(95);
-  const U0 = -340, U1 = 255, W0 = -215, W1 = 265;          // границы плана
+  // карта: центр (детально, по крупному снимку) + окрестности по общему снимку города (~1,4 × 1,1 км)
+  const U0 = -720, U1 = 640, W0 = -560, W1 = 540;          // границы плана
+  const WC0 = -241, WC1 = 218;                              // центр: юг — до новой улицы (-250), север — до железной дороги
   const PW = 9.5, MED = 2.5, SW = 5, SR = 4.5, SSW = 3;    // проспект / улицы / тротуары
   const AVH = PW + MED;                                     // полуширина проспекта (12)
   const P = (u, w) => [-u, w];
@@ -329,6 +358,7 @@ function buildGudermes(asphaltMap, lowSpec) {
 
   // ---------------- улицы ----------------
   // ns — вдоль проспекта (с юга на север), ew — поперёк
+  const RAIL0 = 222, RAIL1 = 256;                            // полоса железной дороги (во всю ширину, переезд — только на проспекте)
   const roads = [
     { id: 'AV', ns: true, c: 0, h: AVH, a: W0 - 60, b: W1 + 60, walk: SW },
     { id: 'A', ns: false, c: 92, h: SR, a: U0 - 60, b: 110, walk: SSW },
@@ -336,11 +366,19 @@ function buildGudermes(asphaltMap, lowSpec) {
     { id: 'C', ns: false, c: -97, h: SR, a: U0 - 60, b: U1 + 60, walk: SSW },
     { id: 'D', ns: false, c: -170, h: SR, a: U0 - 60, b: U1 + 60, walk: SSW },
     { id: 'STN', ns: false, c: 185, h: 4, a: 0, b: U1 + 60, walk: SSW },
-    { id: 'W2', ns: true, c: -170, h: SR, a: W0 - 60, b: W1 + 60, walk: SSW },
-    { id: 'W1', ns: true, c: -325, h: SR, a: W0 - 60, b: W1 + 60, walk: SSW },
+    { id: 'W2', ns: true, c: -170, h: SR, a: W0 - 60, b: RAIL0 - 4, walk: SSW },
+    { id: 'W1', ns: true, c: -325, h: SR, a: W0 - 60, b: RAIL0 - 4, walk: SSW },
     { id: 'E1', ns: true, c: 110, h: SR, a: -97, b: 185, walk: SSW },
     { id: 'E2', ns: true, c: 240, h: SR, a: W0 - 60, b: 185, walk: SSW },
+    // трасса Р-217 «Кавказ» — по диагонали через юг города (здесь выпрямлена), 4 полосы
+    { id: 'HW', ns: false, c: -330, h: 7.5, a: U0 - 60, b: U1 + 60, walk: 3, hw: true },
   ];
+  const NS_S = [-640, -555, -470, -400, 330, 420, 510, 600], NS_N = [-600, -480, -360, -240, -120, 140, 280, 420, 560];
+  const EW_S = [-500, -420, -250], EW_N = [300, 380, 460];
+  NS_S.forEach((c) => roads.push({ id: 'ns' + c, ns: true, c, h: SR, a: W0 - 60, b: RAIL0 - 4, walk: SSW }));
+  NS_N.forEach((c) => roads.push({ id: 'nn' + c, ns: true, c, h: SR, a: RAIL1 + 4, b: W1 + 60, walk: SSW }));
+  EW_S.concat(EW_N).forEach((c) => roads.push({ id: 'ew' + c, ns: false, c, h: SR, a: U0 - 60, b: U1 + 60, walk: SSW }));
+
   // прямоугольник проезжей части в координатах плана
   const rUW = (r, pad = 0) => (r.ns ? [r.c - r.h - pad, r.c + r.h + pad, r.a, r.b] : [r.a, r.b, r.c - r.h - pad, r.c + r.h + pad]);
   // отрезки [lo, hi] минус перекрытия другими дорогами (по длинной оси)
@@ -377,7 +415,11 @@ function buildGudermes(asphaltMap, lowSpec) {
       freeSegs(r, r.a, r.b, c0, c1, 0).forEach(([a, b]) => (r.ns ? addUW(walk, c0, c1, a, b) : addUW(walk, a, b, c0, c1)));
     });
     // разметка: двухполосные улицы — прерывистая по оси
-    if (r.id !== 'AV') freeSegs(r, r.a, r.b, r.c - 1, r.c + 1, 6).forEach(([a, b]) => {
+    if (r.hw) freeSegs(r, Math.max(r.a, U0), Math.min(r.b, U1), r.c - 1, r.c + 1, 6).forEach(([a, b]) => {
+      addUW(paint, a, b, r.c - 0.3, r.c - 0.15); addUW(paint, a, b, r.c + 0.15, r.c + 0.3);     // двойная сплошная
+      for (const o of [-3.75, 3.75]) for (let t = a + 2; t + 4 < b; t += 9) addUW(paint, t, t + 4, r.c + o - 0.08, r.c + o + 0.08);
+    });
+    else if (r.id !== 'AV') freeSegs(r, Math.max(r.a, r.ns ? W0 : U0), Math.min(r.b, r.ns ? W1 : U1), r.c - 1, r.c + 1, 6).forEach(([a, b]) => {
       for (let t = a + 2; t + 4 < b; t += 9) (r.ns ? addUW(paint, r.c - 0.08, r.c + 0.08, t, t + 4) : addUW(paint, t, t + 4, r.c - 0.08, r.c + 0.08));
     });
   });
@@ -454,7 +496,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   const tech = new BoxBatch(), fences = new BoxBatch();
   const FL = 3.1;
   const FLAT = [3.2, 30], WALLV = 0.88;
-  const freeAt = (x, z, r) => !boxes.some((b) => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r);
+  const freeAt = (x, z, r) => { for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
 
   // многоэтажка (центр в координатах плана)
   function building(u, w, sx, sz, floors, style, crown, dome) {
@@ -612,7 +654,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     boxes.push([cx - Math.max(lx, 0.25) / 2, cz - Math.max(lz, 0.25) / 2, cx + Math.max(lx, 0.25) / 2, cz + Math.max(lz, 0.25) / 2]);
   }
   // частный сектор: плотные участки по периметру квартала + забор с воротами по улицам
-  function privateSector(u0, u1, w0, w1) {
+  function privateSector(u0, u1, w0, w1, dens = 60) {
     addUW(parks, u0, u1, w0, w1);          // дворы — трава
     // ряды вдоль северной и южной сторон квартала, участки по 12–14 м
     for (const edge of [w1, w0]) {
@@ -644,7 +686,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       if (freeAt(-uw, ww, 1.2)) house(uw, ww, rnd() < 0.5 ? 1 : -1);
     }
     // сады: фруктовые деревья, тополя, кусты
-    for (let k = 0; k < (u1 - u0) * (w1 - w0) / 60; k++) {
+    for (let k = 0; k < (u1 - u0) * (w1 - w0) / dens; k++) {
       const u = u0 + rnd() * (u1 - u0), w = w0 + rnd() * (w1 - w0), [x, z] = P(u, w), t = rnd();
       if (freeAt(x, z, t < 0.75 ? 1.3 : 0.6)) trees.push([x, z, t < 0.5 ? 0 : t < 0.62 ? 1 : t < 0.75 ? 3 : 2]);
     }
@@ -696,19 +738,19 @@ function buildGudermes(asphaltMap, lowSpec) {
   }
 
   // --- севернее улицы A: новые башни (на снимке — стройка) ---
-  addUW(yard, -170 + I, -IA, 92 + I, W1);
+  addUW(yard, -170 + I, -IA, 92 + I, WC1);
   building(-60, 134, 18, 18, 16, 'beige', 0x2a8f7a); building(-30, 137, 16, 16, 16, 'white', 0x2a8f7a);
   building(-120, 150, 18, 30, 12, 'beige'); building(-70, 205, 40, 14, 9, 'panel');
-  fillEdges(-170 + I, -IA, 92 + I, W1);
+  fillEdges(-170 + I, -IA, 92 + I, WC1);
   addUW(yard, -325 + I, -170 - I, 92 + I, 160);
   building(-267, 131, 18, 18, 18, 'white', 0x2f6fa0); building(-226, 132, 18, 18, 18, 'beige', 0x2f6fa0);
-  privateSector(-325 + I, -170 - I, 160, W1);
+  privateSector(-325 + I, -170 - I, 160, WC1);
 
   // --- запад: частный сектор + школа ---
   low(-275, 55, 40, 16, 3, 'brick', 0xb8433a); low(-292, 35, 12, 26, 3, 'brick', 0xb8433a);   // школа (буквой Г)
   privateSector(-325 + I, -170 - I, -97 + I, -I);
   privateSector(-325 + I, -170 - I, -170 + I, -97 - I);
-  privateSector(-325 + I, -170 - I, W0, -170 - I);
+  privateSector(-325 + I, -170 - I, WC0, -170 - I);
   { // у школы — двор и дома по краям
     addUW(yard, -325 + I, -170 - I, I, 92 - I);
     for (let u = -232; u < -185; u += 16) low(u, 75, 11, 10, 2, rnd() < 0.5 ? 'house' : 'house2');
@@ -722,9 +764,9 @@ function buildGudermes(asphaltMap, lowSpec) {
   low(-40, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2); low(-75, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2);
   building(-125, -120, 44, 13, 9, 'panel');
   low(-125, -150, 30, 12, 2, 'shop', 0x8a3a35);
-  addUW(yard, -170 + I, -IA, W0, -170 - I);
+  addUW(yard, -170 + I, -IA, WC0, -170 - I);
   low(-45, -200, 13, 30, 5, 'creamBand', 0x2f6b4f, 0.18); low(-100, -195, 40, 13, 5, 'peachBand', 0x7a3e32, 0.18);
-  fillEdges(-170 + I, -IA, -170 + I, -97 - I); fillEdges(-170 + I, -IA, W0, -170 - I);
+  fillEdges(-170 + I, -IA, -170 + I, -97 - I); fillEdges(-170 + I, -IA, WC0, -170 - I);
 
   // --- восток, A…вокзальная: административные здания, синяя крыша ---
   addUW(yard, IA, 110 - I, 92 + I, 185 - I);
@@ -763,10 +805,10 @@ function buildGudermes(asphaltMap, lowSpec) {
   addUW(yard, IA, 240 - I, -170 + I, -97 - I);
   for (let w = -112; w > -162; w -= 12) low(185, w, 70, 7.5, 1, 'shop', 0x6d5446, 0.12);
   low(45, -130, 30, 24, 3, 'shop', 0x8a3a35); low(95, -150, 34, 14, 2, 'brick', 0xb8433a); low(95, -115, 30, 12, 2, 'white', 0xc0503f);
-  addUW(yard, IA, 240 - I, W0, -170 - I);
+  addUW(yard, IA, 240 - I, WC0, -170 - I);
   for (let w = -185; w > -210; w -= 12) low(185, w, 70, 7.5, 1, 'shop', 0x6d5446, 0.12);
   low(50, -195, 34, 14, 3, 'brick', 0xb8433a);
-  fillEdges(IA, 150, -170 + I, -97 - I); fillEdges(IA, 150, W0, -170 - I);
+  fillEdges(IA, 150, -170 + I, -97 - I); fillEdges(IA, 150, WC0, -170 - I);
 
   // --- северо-восток: вокзал и железная дорога ---
   addUW(yard, IA, 240 - I, 185 + I, 222);
@@ -774,18 +816,97 @@ function buildGudermes(asphaltMap, lowSpec) {
   low(60, 205, 26, 12, 2, 'house2', 0x3d5f9e);
   fillEdges(IA, 240 - I, 185 + I, 220, { st: ['white', 'cream', 'stone', 'shop'] });
   const rails = new FlatBatch(0.03, 4);
-  addUW(rails, -IA + 24, U1 + 60, 226, 252);
+  addUW(rails, U0, -AVH - 1, RAIL0 + 4, RAIL1 - 4); addUW(rails, AVH + 1, U1, RAIL0 + 4, RAIL1 - 4);
   group.add(rails.mesh(new THREE.MeshStandardMaterial({ color: 0x6b6459, roughness: 1 })));
   const railMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.8, roughness: 0.4 });
   const rb = new BoxBatch();
-  for (const tw of [232, 239, 246]) for (const o of [-0.76, 0.76]) { const [x0, z0] = P(-IA + 24, tw + o), [x1] = P(U1 + 60, tw + o); rb.add((x0 + x1) / 2, 0.12, z0, Math.abs(x1 - x0), 0.16, 0.12, [4, 4]); }
+  for (const tw of [232, 239, 246]) for (const o of [-0.76, 0.76]) for (const [ua, ub] of [[U0, -AVH], [-AVH, AVH], [AVH, U1]]) {
+    const [x0, z0] = P(ua, tw + o), [x1] = P(ub, tw + o); rb.add((x0 + x1) / 2, ua === -AVH ? 0.03 : 0.12, z0, Math.abs(x1 - x0), ua === -AVH ? 0.04 : 0.16, 0.12, [4, 4]);
+  }
+  // переезд на проспекте: шлагбаумы (подняты) и светофоры с красными огнями
+  for (const [su, sw] of [[-1, RAIL0 - 1], [1, RAIL1 + 1]]) {
+    const [bx, bz] = P(su * (AVH + 1.2), sw), m = new THREE.Group(); m.position.set(bx, 0, bz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3, 8), new THREE.MeshStandardMaterial({ color: 0xeeeeee })); post.position.y = 1.5; m.add(post);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 7, 0.12), new THREE.MeshStandardMaterial({ color: 0xd8302c })); arm.position.set(0, 4.9, 0); m.add(arm);
+    for (const k of [-0.3, 0.3]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })); l.position.set(k, 2.6, su * 0.15); m.add(l); }
+    group.add(m); circles.push([bx, bz, 0.3]);
+  }
   rb.addTo(group, 'w', railMat, false); rb.addTo(group, 'r', railMat, false);
   // красная электричка на путях
   const train = new BoxBatch();
   for (let i = 0; i < 4; i++) { const [x, z] = P(70 + i * 26, 239); train.add(x, 2.3, z, 25, 3.6, 3.3, [25, 4]); }
   train.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0xc4302b, roughness: 0.5, metalness: 0.2 })); train.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.6 }));
-  { const [x0, z0] = P(-IA + 24, 222), [x1] = P(U1 + 60, 222); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), 256]); }
-  for (let u = -IA + 24; u < U1 + 40; u += 30) fence(u, 223, u + 30, 223);
+  for (const [ua, ub] of [[U0, -AVH - 1], [AVH + 1, U1]]) { const [x0, z0] = P(ua, RAIL0), [x1] = P(ub, RAIL0); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), RAIL1 + 0.3]); }
+  for (const sw of [RAIL0 + 1, RAIL1 - 1]) for (let u = U0; u < U1 - 1; u += 30) {
+    const e = Math.min(u + 30, U1), g0 = -AVH - 2, g1 = AVH + 2;
+    if (e <= g0 || u >= g1) fence(u, sw, e, sw);
+    else { if (u < g0) fence(u, sw, g0, sw); if (e > g1) fence(g1, sw, e, sw); }
+  }
+
+  // ================= окрестности: частный сектор кварталами, трасса, стадион, парк с прудом =================
+  const ROADS_BY = (v, ns) => roads.find((r) => r.ns === ns && r.c === v);
+  const ins = (v, ns) => { const r = ROADS_BY(v, ns); return r ? r.h + r.walk + 1.5 : (v === RAIL0 || v === RAIL1 ? 3 : 3); };
+  function cells(us, ws, fn) {
+    for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < ws.length - 1; j++) {
+      const u0 = us[i] + ins(us[i], true), u1 = us[i + 1] - ins(us[i + 1], true), w0 = ws[j] + ins(ws[j], false), w1 = ws[j + 1] - ins(ws[j + 1], false);
+      if (u1 - u0 > 20 && w1 - w0 > 20) fn(u0, u1, w0, w1, ws[j], ws[j + 1]);
+    }
+  }
+  // вдоль трассы — магазины, шиномонтажи, кафе; дальше — дома
+  function nearHighway(u0, u1, w0, w1, wa, wb) {
+    const top = wb === -330, bot = wa === -330;
+    if (!top && !bot) return [w0, w1];
+    const edge = top ? w1 : w0, s2 = top ? -1 : 1;
+    for (let u = u0 + 1; u + 10 < u1; u += 15 + rnd() * 8) {
+      const len = 11 + rnd() * 9, dep = 9 + rnd() * 5, [x, z] = P(u + len / 2, edge + s2 * (dep / 2 + 4));
+      if (freeAt(x, z, Math.max(len, dep) / 2)) low(u + len / 2, edge + s2 * (dep / 2 + 4), len, dep, 1 + (rnd() < 0.4 ? 1 : 0), pick(['shop', 'white', 'cream', 'stone', 'brickL']), pick(ROOFC), 0.15, rnd() < 0.6 ? 'flat' : 'gable');
+    }
+    addUW(yard, u0, u1, top ? edge - 22 : edge, top ? edge : edge + 22);
+    return top ? [w0, w1 - 24] : [w0 + 24, w1];
+  }
+  const fillCell = (u0, u1, w0, w1, wa, wb) => { const [a, b] = nearHighway(u0, u1, w0, w1, wa, wb); if (b - a > 20) privateSector(u0, u1, a, b, 110); };
+  // запад и восток от центра (между железной дорогой и улицей -250)
+  cells([U0, -640, -555, -470, -400, -325], [-250, -170, -97, 0, 92, RAIL0], fillCell);
+  cells([240, 330, 420, 510, 600, U1], [-250, -170, -97, 0, 185], fillCell);
+  // юг: от улицы -250 до края, через трассу
+  cells([U0, -640, -555, -470, -400, -325, -170, 0, 240, 330, 420, 510, 600, U1], [W0, -500, -420, -330, -250], (u0, u1, w0, w1, wa, wb) => {
+    if (u0 > 0 && u0 < 40 && wb === -330) {   // АЗС у трассы
+      const [x, z] = P(70, -352); const az = new THREE.Group(); az.position.set(x, 0, z);
+      const wm = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }), gm = new THREE.MeshStandardMaterial({ color: 0x1f8a4c, roughness: 0.4 });
+      const cnp = new THREE.Mesh(new THREE.BoxGeometry(22, 1.2, 12), wm); cnp.position.y = 5.6; az.add(cnp);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(22.2, 0.5, 12.2), gm); band.position.y = 5.2; az.add(band);
+      for (const [dx, dz] of [[-8, -4], [8, -4], [-8, 4], [8, 4]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5, 0.6), wm); c.position.set(dx, 2.5, dz); az.add(c); circles.push([x + dx, z + dz, 0.5]); }
+      for (const dx of [-4, 4]) { const pmp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.8), gm); pmp.position.set(dx, 0.9, 0); az.add(pmp); circles.push([x + dx, z, 0.8]); }
+      const sg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 2.6), gm); sg.position.set(14, 4.5, 8); az.add(sg); circles.push([x + 14, z + 8, 1.4]);
+      az.traverse((o) => { o.castShadow = true; }); group.add(az);
+      addUW(yard, u0, u1, w1 - 40, w1);
+      low(130, -365, 16, 10, 1, 'white', 0x1f8a4c, 0.1, 'flat');
+      privateSector(u0, u1, w0, w1 - 44, 110); return;
+    }
+    fillCell(u0, u1, w0, w1, wa, wb);
+  });
+  // за железной дорогой: частный сектор, стадион, парк с прудом и аквапарком (как на снимке)
+  cells([U0, -600, -480, -360, -240, -120, 0, 140, 280, 420, 560, U1], [RAIL1, 300, 380, 460, W1], (u0, u1, w0, w1, wa, wb) => {
+    if (u0 > 140 && u1 < 290 && wa === 300) {             // стадион
+      addUW(parks, u0, u1, w0, w1);
+      const [x, z] = P((u0 + u1) / 2, (w0 + w1) / 2), st = new THREE.Group(); st.position.set(x, 0, z);
+      const track = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.06, 40), new THREE.MeshStandardMaterial({ color: 0xa44a3c, roughness: 0.9 })); track.scale.set(28, 1, 48); track.position.y = 0.04; st.add(track);
+      const field = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.08, 40), new THREE.MeshStandardMaterial({ color: 0x3f8a3a, roughness: 1 })); field.scale.set(22, 1, 42); field.position.y = 0.06; st.add(field);
+      for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(6, 5, 60), new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.8 })); tr.position.set(sd * 33, 2.5, 0); tr.castShadow = true; st.add(tr); boxes.push([x + sd * 33 - 3, z - 30, x + sd * 33 + 3, z + 30]); }
+      group.add(st); return;
+    }
+    if (u1 < -350 && wa >= 300 && wb <= 460) {          // парк с прудом
+      addUW(parks, u0, u1, w0, w1);
+      const [x, z] = P((u0 + u1) / 2, (w0 + w1) / 2);
+      const pond = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.1, 36), new THREE.MeshStandardMaterial({ color: 0x3f7f98, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.5 }));
+      pond.scale.set((u1 - u0) * 0.3, 1, (w1 - w0) * 0.3); pond.position.set(x, 0.05, z); group.add(pond);
+      boxes.push([x - (u1 - u0) * 0.27, z - (w1 - w0) * 0.27, x + (u1 - u0) * 0.27, z + (w1 - w0) * 0.27]);
+      for (let k = 0; k < 40; k++) { const a = rnd() * 6.28, rr = 0.33 + rnd() * 0.12; const tx = x + Math.cos(a) * (u1 - u0) * rr, tz = z + Math.sin(a) * (w1 - w0) * rr; if (freeAt(tx, tz, 1.5)) trees.push([tx, tz, rnd() < 0.7 ? 0 : 1]); }
+      if (wa === 300) { low((u0 + u1) / 2 - 20, w0 + 12, 26, 14, 2, 'white', 0x2456b8, 0.1, 'flat'); low((u0 + u1) / 2 + 15, w0 + 12, 14, 14, 1, 'mint', 0x2fa39a); }   // аквапарк
+      return;
+    }
+    privateSector(u0, u1, w0, w1, 110);
+  });
 
   // остановки вдоль проспекта
   const stopB = new BoxBatch();
@@ -1002,19 +1123,28 @@ function buildGudermes(asphaltMap, lowSpec) {
 
   // старт: на проспекте у «Гудермес-Сити», по правой стороне, лицом на север
   const sp = P(MED + PW / 2, -45);
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 560 };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600 };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов
 function collideMap(veh, map, cfg) {
   if (!map) return 0;
+  if (!map.cgrid) {   // круги (столбы, деревья) — по ячейкам с запасом на радиус машины
+    map.cgrid = new Map();
+    for (const c of map.circles) {
+      const R = c[2] + 3;
+      for (let i = Math.floor((c[0] - R) / GRID); i <= Math.floor((c[0] + R) / GRID); i++) for (let j = Math.floor((c[1] - R) / GRID); j <= Math.floor((c[1] + R) / GRID); j++) {
+        const k = i * 100003 + j; let a = map.cgrid.get(k); if (!a) map.cgrid.set(k, a = []); a.push(c);
+      }
+    }
+  }
   const r = (cfg.width || 1.8) * 0.5, half = (cfg.length || 4.5) * 0.5 - r;
   const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
   let hit = 0;
   for (const off of [half, 0, -half]) {
     const px = veh.x + sh * off, pz = veh.z + ch * off;
     let nx = 0, nz = 0, pen = 0;
-    for (const b of map.boxes) {
+    for (const b of (map.boxes.near ? map.boxes.near(px, pz, r + 1) : map.boxes)) {
       if (px < b[0] - r || px > b[2] + r || pz < b[1] - r || pz > b[3] + r) continue;
       const qx = Math.min(Math.max(px, b[0]), b[2]), qz = Math.min(Math.max(pz, b[1]), b[3]);
       let dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz);
@@ -1024,7 +1154,7 @@ function collideMap(veh, map, cfg) {
       } else { dx /= d; dz /= d; }
       if (d < r) { const p = r - d; if (p > pen) { pen = p; nx = dx; nz = dz; } }
     }
-    for (const c of map.circles) {
+    for (const c of (map.cgrid ? (map.cgrid.get(Math.floor(px / GRID) * 100003 + Math.floor(pz / GRID)) || []) : map.circles)) {
       const dx = px - c[0], dz = pz - c[1], d = Math.hypot(dx, dz), rr = r * 0.8 + c[2];
       if (d < rr && d > 1e-6 && rr - d > pen) { pen = rr - d; nx = dx / d; nz = dz / d; }
     }
