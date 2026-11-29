@@ -880,7 +880,11 @@
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;
   const wedSiren = new Siren(audio); wedSiren.vol = 0; let wedSgu = { t: 0, act: null };   // СГУ колонны: кряки, вой, «пульсар»
   let wedMusic = null;   // трек на фон кортежа
-  const CORTEGE_TRACK = 'assets/music/cortege.mp3';   // свой трек (если файла нет — тишина)   // сирена погони ДПС (громкость по расстоянию)
+  // трек кортежа — файл с устройства игрока, хранится у него в браузере (IndexedDB) и никуда не загружается
+  let cortegeBlob = null;
+  const idb = (fn) => new Promise((res) => { try { const rq = indexedDB.open('kavkaz_cars', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('files'); rq.onsuccess = () => fn(rq.result.transaction('files', 'readwrite').objectStore('files'), res); rq.onerror = () => res(null); } catch (_) { res(null); } });
+  idb((st, res) => { const g = st.get('cortege'); g.onsuccess = () => { cortegeBlob = g.result || null; res(); refreshCortegeUi(); }; g.onerror = () => res(); });
+  function refreshCortegeUi() { const el = $('cortegeName'); if (el) el.textContent = cortegeBlob ? '🎵 ' + (cortegeBlob.name || 'свой трек') : 'не выбран — в кортеже играет «Кавказ FM»'; }   // сирена погони ДПС (громкость по расстоянию)
   const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
   let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
   if (hornType !== 'std' && hornType !== 'train') hornType = 'std';   // остались только обычный и паровоз
@@ -1449,6 +1453,12 @@
     RADIO_ST.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.st = id; b.textContent = n; row.appendChild(b); });
     row.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; startAudio(); radioSt = b.dataset.st; try { localStorage.setItem('radio', radioSt); } catch (_) { /* ок */ } if (mode === 'drive') radio.set(radioSt); refreshRadioUi(); });
     $('radioFiles').addEventListener('change', (e) => { radio.addFiles(e.target.files); toast('🎵 Треков: ' + radio.files.length + ' — станция «Мои треки»'); radioSt = 'mine'; if (mode === 'drive') radio.set('mine'); refreshRadioUi(); });
+    $('cortegeFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      cortegeBlob = f; idb((st, res) => { st.put(f, 'cortege'); res(); }); refreshCortegeUi(); toast('💍 Трек для кортежа: ' + f.name);
+    });
+    $('cortegeClear').addEventListener('click', () => { cortegeBlob = null; idb((st, res) => { st.delete('cortege'); res(); }); refreshCortegeUi(); });
+    refreshCortegeUi();
     $('radioVol').value = radioVol; $('radioOut').textContent = Math.round(radioVol * 100) + '%';
     $('radioVol').addEventListener('input', (e) => { radioVol = parseFloat(e.target.value); $('radioOut').textContent = Math.round(radioVol * 100) + '%'; try { localStorage.setItem('radioVol', radioVol); } catch (_) { /* ок */ } });
     refreshRadioUi();
@@ -1837,8 +1847,11 @@
       } else if (wedSiren.mode !== 'off' || wedSgu.act) { wedSiren.setMode('off'); wedSiren.quack(false); wedSgu.act = null; }
       wedSiren.masterVol = vol; wedSiren.update(dt);
       // трек кортежа
-      if (wedOn && !wedMusic) { try { wedMusic = new Audio(CORTEGE_TRACK); wedMusic.loop = true; wedMusic.play().catch(() => {}); } catch (_) { wedMusic = null; } }
-      if (wedMusic) { if (!wedOn) { wedMusic.pause(); wedMusic = null; } else wedMusic.volume = Math.min(1, 0.55 * radioVol * vol); }
+      if (wedOn && !wedMusic) {
+        if (cortegeBlob) { try { wedMusic = new Audio(URL.createObjectURL(cortegeBlob)); wedMusic.loop = true; wedMusic.play().catch(() => {}); radio.set('off'); } catch (_) { wedMusic = null; } }
+        else { wedMusic = { synth: true, pause() {} }; radio.set('kavkaz'); }   // своего трека нет — «Кавказ FM»
+      }
+      if (wedMusic) { if (!wedOn) { wedMusic.pause(); if (wedMusic.src) URL.revokeObjectURL(wedMusic.src); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else if (!wedMusic.synth) wedMusic.volume = Math.min(1, 0.6 * radioVol * vol); }
     }
     {   // дождь и магнитола
       sky.rainT = rainOn ? 1 : 0;
