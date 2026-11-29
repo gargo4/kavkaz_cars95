@@ -427,7 +427,7 @@
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
       dps_join: '🚓 ДПС присоединились к кортежу — едут с мигалками!', caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
-    if (e === 'honk') { if (wedHornsOk) return; if (w < 160) playHornSeq(audio, pickArr(['double', 'beep3', 'long', 'tata', 'double']), vol * 0.55 * Math.max(0.12, 1 - w / 160)); return; }   // колонна сигналит (если нет записи гудков)
+    if (e === 'honk') return;   // гудки колонны — запись + HORN/MAN СГУ, отдельные синтезированные гудки не нужны
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
   };
@@ -880,6 +880,18 @@
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;
   const wedSiren = new Siren(audio); wedSiren.vol = 0; let wedSgu = { t: 0, act: null };   // СГУ колонны: кряки, вой, «пульсар»
   let wedMusic = null;   // трек на фон кортежа
+  // зацикленный звук через Web Audio: url или файл (Blob); возвращает { vol(v), stop() }
+  function loopSound(src) {
+    const ctx = audio.ctx; const h = { g: null, s: null, dead: false, v: 0, vol(v) { this.v = v; if (this.g) this.g.gain.setTargetAtTime(v, ctx.currentTime, 0.15); }, stop() { this.dead = true; try { if (this.s) this.s.stop(); } catch (_) { /* ок */ } } };
+    if (!ctx) return h;
+    const data = typeof src === 'string' ? fetch(src).then((r) => { if (!r.ok) throw new Error('нет файла'); return r.arrayBuffer(); }) : src.arrayBuffer();
+    data.then((buf) => new Promise((res, rej) => ctx.decodeAudioData(buf, res, rej))).then((ab) => {
+      if (h.dead) return;
+      const s = ctx.createBufferSource(); s.buffer = ab; s.loop = true; const g = ctx.createGain(); g.gain.value = h.v;
+      s.connect(g); g.connect(ctx.destination); s.start(); h.s = s; h.g = g;
+    }).catch(() => { toast('Не удалось загрузить звук кортежа'); });
+    return h;
+  }
   let wedHorns = null; const wedHornsOk = !!CORTEGE_HORNS && !IS_ARTIFACT;   // запись гудков колонны
   // трек кортежа — файл с устройства игрока, хранится у него в браузере (IndexedDB) и никуда не загружается
   let cortegeBlob = null;
@@ -1834,30 +1846,29 @@
       const wedOn = mode === 'drive' && M.id === 'cortege' && M.leader;
       const dW = wedOn ? Math.min(...M.leader.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z))) : Infinity;
       const near = Math.pow(Math.max(0, 1 - dW / 220), 1.2);   // звук идёт от колонны: рядом громко, отстал — тише
-      // гудки колонны — запись (вместо синтезированных сигналов и СГУ)
-      if (wedOn && wedHornsOk && !wedHorns) { try { wedHorns = new Audio(CORTEGE_HORNS); wedHorns.loop = true; wedHorns.play().catch(() => {}); } catch (_) { wedHorns = null; } }
-      if (wedHorns) { if (!wedOn) { wedHorns.pause(); wedHorns = null; } else wedHorns.volume = Math.min(1, 0.85 * near * vol); }
-      if (wedOn && !wedHornsOk) {
-        wedSiren.vol = 0.3 * Math.pow(Math.max(0, 1 - dW / 180), 1.3);
+      // гудки колонны — запись; играет через Web Audio (телефоны не блокируют, звук уже «разбужен» касанием)
+      if (wedOn && wedHornsOk && !wedHorns) wedHorns = loopSound(CORTEGE_HORNS);
+      if (wedHorns) { if (!wedOn) { wedHorns.stop(); wedHorns = null; } else wedHorns.vol(0.85 * near * vol); }
+      // СГУ колонны: только HORN (кряк) и MAN (ручной вой), редко и коротко
+      if (wedOn) {
+        wedSiren.vol = 0.22 * Math.pow(Math.max(0, 1 - dW / 180), 1.3);
         wedSgu.t -= dt;
         if (wedSgu.t <= 0) {
-          const r = Math.random();
-          if (wedSgu.act === 'quack') wedSiren.quack(false);
-          if (r < 0.35) { wedSiren.setMode('off'); wedSgu.act = 'quack'; wedSiren.quack(true); wedSgu.t = 0.12 + Math.random() * 0.25; }
-          else if (r < 0.55) { wedSiren.setMode('wail'); wedSgu.act = 'wail'; wedSgu.t = 1.5 + Math.random() * 2.5; }
-          else if (r < 0.72) { wedSiren.setMode('yelp'); wedSgu.act = 'yelp'; wedSgu.t = 1 + Math.random() * 2; }
-          else if (r < 0.82) { wedSiren.setMode('pulsar'); wedSgu.act = 'pulsar'; wedSgu.t = 1 + Math.random() * 2; }
-          else { wedSiren.setMode('off'); wedSgu.act = null; wedSgu.t = 0.3 + Math.random() * 1.5; }
+          if (wedSgu.act === 'horn') wedSiren.quack(false);
+          if (wedSgu.act === 'man') wedSiren.man(false);
+          if (wedSgu.act) { wedSgu.act = null; wedSgu.t = 2.5 + Math.random() * 6; }   // пауза
+          else if (Math.random() < 0.6) { wedSgu.act = 'horn'; wedSiren.quack(true); wedSgu.t = 0.15 + Math.random() * 0.35; }
+          else { wedSgu.act = 'man'; wedSiren.man(true); wedSgu.t = 0.6 + Math.random() * 1.2; }
         }
-      } else if (wedSiren.mode !== 'off' || wedSgu.act) { wedSiren.setMode('off'); wedSiren.quack(false); wedSgu.act = null; }
+      } else if (wedSgu.act) { wedSiren.quack(false); wedSiren.man(false); wedSgu.act = null; }
       wedSiren.masterVol = vol; wedSiren.update(dt);
-      // трек кортежа
+      // трек кортежа (Web Audio, звучит от колонны)
       if (wedOn && !wedMusic) {
-        if (cortegeBlob) { try { wedMusic = new Audio(URL.createObjectURL(cortegeBlob)); wedMusic.loop = true; wedMusic.play().catch(() => {}); radio.set('off'); } catch (_) { wedMusic = null; } }
-        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { try { wedMusic = new Audio(CORTEGE_DEFAULT); wedMusic.loop = true; wedMusic.play().catch(() => {}); radio.set('off'); } catch (_) { wedMusic = null; } }   // трек по умолчанию
-        else { wedMusic = { synth: true, pause() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
+        if (cortegeBlob) { wedMusic = loopSound(cortegeBlob); radio.set('off'); }
+        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { wedMusic = loopSound(CORTEGE_DEFAULT); radio.set('off'); }   // трек по умолчанию
+        else { wedMusic = { synth: true, stop() {}, vol() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
       }
-      if (wedMusic) { if (!wedOn) { wedMusic.pause(); if (wedMusic.src && wedMusic.src.startsWith('blob:')) URL.revokeObjectURL(wedMusic.src); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else if (!wedMusic.synth) wedMusic.volume = Math.min(1, 0.75 * radioVol * vol * Math.max(0.06, near)); }
+      if (wedMusic) { if (!wedOn) { wedMusic.stop(); wedMusic = null; if (mode === 'drive') radio.set(radioSt); } else wedMusic.vol(0.75 * radioVol * vol * Math.max(0.06, near)); }
     }
     {   // дождь и магнитола
       sky.rainT = rainOn ? 1 : 0;
