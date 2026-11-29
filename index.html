@@ -4103,7 +4103,7 @@ class Rain {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.4;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;   // мягче, без шипения
     const g = ctx.createGain(); g.gain.value = 0;
     src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(ctx.destination); src.start();
     this.snd = g; return g;
@@ -4111,7 +4111,7 @@ class Rain {
   update(dt, cam, k, vol) {
     this.k = k;
     const on = k > 0.02; this.mesh.visible = on;
-    try { const g = this._sound(); if (g) g.gain.setTargetAtTime(0.09 * k * vol, this.audio.ctx.currentTime, 0.3); } catch (_) { /* без звука */ }
+    try { const g = this._sound(); if (g) g.gain.setTargetAtTime(0.022 * k * vol, this.audio.ctx.currentTime, 0.3); } catch (_) { /* без звука */ }
     if (!on) return;
     this.mesh.material.opacity = 0.42 * k;
     const p = this.mesh.geometry.attributes.position.array, D = this.drops, [bx, by, bz] = this.box;
