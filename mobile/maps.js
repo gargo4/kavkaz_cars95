@@ -454,7 +454,7 @@ function skylineMesh(rnd) {
 // здесь выпрямлена: проспект идёт с юга на север). Координаты плана: u — на восток, w — на север (метры),
 // в мире: x = -u, z = w. Ноль — перекрёсток проспекта с улицей B.
 function buildGudermes(asphaltMap, lowSpec) {
-  const group = new THREE.Group(), boxes = boxGrid(), circles = [];
+  const group = new THREE.Group(), boxes = boxGrid(), circles = []; let skyline = null;
   const rnd = mapRand(95);
   // карта: центр (детально, по крупному снимку) + окрестности по общему снимку города (~1,4 × 1,1 км)
   const U0 = -720, U1 = 640, W0 = -560, W1 = 540;          // границы плана
@@ -1167,7 +1167,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       const tall = rnd() < 0.15, w = tall ? 18 : 10 + rnd() * 10, h = tall ? 30 + rnd() * 20 : 4 + rnd() * 4, d = tall ? 18 : 10 + rnd() * 8;
       far.add(cxM + Math.sin(a) * rx, h / 2, czM + Math.cos(a) * rz, w, h, d);
     }
-    group.add(skylineMesh(rnd));
+    skyline = skylineMesh(rnd); group.add(skyline);
     // все коробки собраны — строим атлас и меши кусками
     atlas.build();
     const mainMat = atlas.material({ roughness: 0.85, envMapIntensity: 0.6 });
@@ -1240,6 +1240,16 @@ function buildGudermes(asphaltMap, lowSpec) {
   const armIt = arms.map(([x, z, a]) => ({ x, z, m: mat4(x, z, a) }));
   instancedChunks(group, armG, pole, armIt, true, false, 220);
   instancedChunks(group, headG, head, armIt, false, false, 280);
+  // ночью под фонарями — тёплые пятна света на асфальте (днём скрыты)
+  const poolTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.06, 0);
+  const pools = arms.map(([x, z, a]) => { const px = x + Math.sin(a) * 2.5, pz = z + Math.cos(a) * 2.5; return { x: px, z: pz, m: new THREE.Matrix4().makeTranslation(px, 0, pz) }; });
+  const poolStart = group.children.length;
+  instancedChunks(group, poolG, poolMat, pools, false, false, 200);
+  const poolMeshes = group.children.slice(poolStart);
 
   // деревья трёх видов: лиственное (0), тополь (1), куст (2)
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
@@ -1278,7 +1288,15 @@ function buildGudermes(asphaltMap, lowSpec) {
     const px = cam.position.x, pz = cam.position.z, far = cam.far;
     for (const e of cullList) { const d = Math.hypot(e.x - px, e.z - pz) - e.r; e.o.visible = d < (e.d < far ? e.d : far); }
   };
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update };
+  let lastNight = -1;
+  const setNight = (n) => {
+    if (Math.abs(n - lastNight) < 0.01) return; lastNight = n;
+    head.emissiveIntensity = 0.6 + n * 3.5;
+    poolMat.opacity = Math.max(0, n - 0.2) * 0.9; poolMeshes.forEach((m) => { m.userData.night = n > 0.25; });
+    if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
+  };
+  const update2 = (cam) => { update(cam); if (lastNight < 0.25) poolMeshes.forEach((m) => { m.visible = false; }); };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов

@@ -55,7 +55,7 @@
     pm.dispose();
   }
 
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4a4338, 0.7));
+  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x4a4338, 0.7); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d6, 1.5);
   sun.castShadow = true;
   const sh = isTouch ? 1024 : 2048;
@@ -63,6 +63,31 @@
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 });
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
+
+  // ---------- небо: день / вечер / ночь, облака ----------
+  const sky = new Sky(scene, renderer, sun, hemi);
+  // отражения под время суток: небо-градиент + «софтбоксы», яркость по пресету
+  function makeEnv(p) {
+    const es = new THREE.Scene();
+    es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ map: gradientTexture([[0, p.top], [0.5, p.hor], [0.52, '#4a4846'], [1, '#1c1b1a']]), side: THREE.BackSide })));
+    const k = 5 * p.env;
+    for (const [x, y, z, w, h] of [[-30, 28, 20, 26, 8], [30, 22, -20, 20, 6], [0, 40, 0, 20, 20]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m);
+    }
+    const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(es, 0.02).texture; pm.dispose(); return tex;
+  }
+  let skyMode = 'day';
+  try { const v = localStorage.getItem('sky'); if (SKY_PRESETS[v]) skyMode = v; } catch (_) { /* ок */ }
+  function setSky(mode, instant) {
+    skyMode = mode; sky.set(mode, instant);
+    scene.environment = sky.envFor(mode, makeEnv);
+    try { localStorage.setItem('sky', mode); } catch (_) { /* ок */ }
+    document.querySelectorAll('#skyModes [data-sky]').forEach((b) => b.classList.toggle('sel', b.dataset.sky === mode));
+  }
+  // фары светят ночью: прожектор перед машиной (есть всегда, днём выключен — без пересборки шейдеров)
+  const headSpot = new THREE.SpotLight(0xfff1d8, 0, 70, 0.55, 0.55, 1.2);
+  scene.add(headSpot, headSpot.target);
 
   // ---------- земля ----------
   function asphaltTexture() {
@@ -1289,6 +1314,7 @@
     if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
     if (take('KeyB') || take('act:dance')) nextDance();
     if (take('KeyN') || take('act:neon')) toggleNeon();
+    if (take('KeyJ')) { const i = SKY_MODES.findIndex(([m]) => m === skyMode); const nm = SKY_MODES[(i + 1) % SKY_MODES.length]; setSky(nm[0]); toast('Небо: ' + nm[1]); }
     updateDance(dt);
     if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
     if (inp.handbrake && !prevHb) audio.click();
@@ -1313,6 +1339,15 @@
     updateEffects(dt);
     if (freeCam) updateFreeCam(dt); else updateCamera(dt);
     if (curMap && curMap.update) curMap.update(camera);   // карта: прячем далёкое
+    sky.update(dt, camera);
+    { // ночь: фонари, фары, свет фар на дороге
+      const n = sky.night;
+      if (curMap && curMap.setNight) curMap.setNight(n);
+      const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
+      headSpot.intensity = n * 3.2;
+      headSpot.position.set(veh.x + sh * 2.2, 0.9, veh.z + ch * 2.2); headSpot.target.position.set(veh.x + sh * 22, 0, veh.z + ch * 22);
+      if (currentView) currentView.headMats.forEach((m) => { m.emissiveIntensity = 0.5 + n * 5; });
+    }
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
     // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)
@@ -1439,7 +1474,7 @@
     f.pos.y = clamp(f.pos.y, 0.4, 300);
     camera.position.copy(f.pos);
     camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
-    sun.position.set(veh.x + 35, 70, veh.z + 22); sun.target.position.set(veh.x, 0, veh.z);
+    sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z)); sun.target.position.set(veh.x, 0, veh.z);
   }
   function updateCamera(dt) {
     camYaw += angDiff(veh.heading, camYaw) * Math.min(1, dt * 5.5);
@@ -1464,13 +1499,19 @@
     camera.lookAt(veh.x + Math.sin(camYaw) * look, 1.0 + veh.h, veh.z + Math.cos(camYaw) * look);
     const fov = (portrait ? 74 : 62) + clamp(veh.speed * 0.28, 0, 14);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
-    sun.position.set(veh.x + 35, 70, veh.z + 22);
+    sky.sunOffset(sun.position).add(sun.target.position.set(veh.x, 0, veh.z));
     sun.target.position.set(veh.x, 0, veh.z);
   }
 
   selectCar(carId);
   refreshUI();
   setCtlMode(ctlMode);
+  {
+    const row = $('skyModes');
+    SKY_MODES.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.sky = id; b.textContent = name; row.appendChild(b); });
+    row.addEventListener('click', (e) => { const b = e.target.closest('[data-sky]'); if (b) setSky(b.dataset.sky); });
+    setSky(skyMode, true);
+  }
   applyLayout();
   applyQuality(); applyVolume();
   enterGarage();
