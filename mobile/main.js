@@ -427,7 +427,7 @@
   traffic.onEvent = (e, w) => {
     const T = { chase: '🚨 ДПС: «Водитель, остановитесь!» — погоня', red: '🚦 Проехал на красный', v_red: '🚨 Красный на глазах у ДПС!', v_speed: '🚨 Превышение скорости рядом с ДПС', v_drift: '🚨 Дрифт перед ДПС — нарушение', v_siren: '🚨 Мигалки без права — ДПС заметили', v_ram: '🚨 Таран ДПС! Розыск растёт',
       dps_join: '🚓 ДПС присоединились к кортежу — едут с мигалками!', caught: '🚓 Остановили. Штраф ' + ((w || 1) * 500) + ' ₽ — отпустили с предупреждением', escaped: '😎 Ушёл от погони' + (w ? ' (' + '★'.repeat(w) + ')' : '') };
-    if (e === 'honk') { if (w < 120) playHornSeq(audio, 'double', vol * 0.5 * Math.max(0.1, 1 - w / 120)); return; }   // колонна сигналит
+    if (e === 'honk') { if (w < 160) playHornSeq(audio, pickArr(['double', 'beep3', 'long', 'tata', 'double']), vol * 0.55 * Math.max(0.12, 1 - w / 160)); return; }   // колонна сигналит
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
   };
@@ -877,7 +877,10 @@
 
   // ---------- СГУ: интерфейс ----------
   const siren = new Siren(audio);
-  const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;   // сирена погони ДПС (громкость по расстоянию)
+  const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;
+  const wedSiren = new Siren(audio); wedSiren.vol = 0; let wedSgu = { t: 0, act: null };   // СГУ колонны: кряки, вой, «пульсар»
+  let wedMusic = null;   // трек на фон кортежа
+  const CORTEGE_TRACK = 'assets/music/cortege.mp3';   // свой трек (если файла нет — тишина)   // сирена погони ДПС (громкость по расстоянию)
   const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
   let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
   if (hornType !== 'std' && hornType !== 'train') hornType = 'std';   // остались только обычный и паровоз
@@ -1606,8 +1609,10 @@
       $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
       $('mText').textContent = '🏁 ' + fmtT(M.t) + ' · точка ' + (M.idx + 1) + '/' + M.cps.length + ' · ' + Math.round(Math.hypot(tx - veh.x, tz - veh.z)) + ' м';
     } else if ((M.id === 'ride' || M.id === 'cortege') && M.ready && M.leader) {
-      const L = M.leader, wed = M.id === 'cortege', T = L.tail || L, d = Math.hypot(T.x - veh.x, T.z - veh.z);   // в кортеже — держись за последней машиной колонны
-      const lo = 5, hi = wed ? 26 : 32;
+      const L = M.leader, wed = M.id === 'cortege';
+      // «в строю» — рядом с любой машиной колонны (можно обгонять, ехать внутри колонны)
+      let T = L, d = 1e9; for (const cc of (L.convoy || [L])) { const dd = Math.hypot(cc.x - veh.x, cc.z - veh.z); if (dd < d) { d = dd; T = cc; } }
+      const lo = wed ? 0 : 5, hi = wed ? 22 : 32;
       M.total += dt; if (d > lo && d < hi) M.inForm += dt;
       if (hazard) M.haz += dt;
       M.lostT = d > 80 ? M.lostT + dt : 0;
@@ -1814,6 +1819,26 @@
       if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.16 * Math.pow(Math.max(0, 1 - dch / 400), 1.6); }   // тише: фоном, не перекрывает мотор
       else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
       dpsSiren.masterVol = vol; dpsSiren.update(dt);
+      // кортеж: колонна «играет» спецсигналами — кряки, короткий вой, Yelp; громкость — по ближайшей машине колонны
+      const wedOn = mode === 'drive' && M.id === 'cortege' && M.leader;
+      if (wedOn) {
+        const dW = Math.min(...M.leader.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z)));
+        wedSiren.vol = 0.3 * Math.pow(Math.max(0, 1 - dW / 180), 1.3);
+        wedSgu.t -= dt;
+        if (wedSgu.t <= 0) {
+          const r = Math.random();
+          if (wedSgu.act === 'quack') wedSiren.quack(false);
+          if (r < 0.35) { wedSiren.setMode('off'); wedSgu.act = 'quack'; wedSiren.quack(true); wedSgu.t = 0.12 + Math.random() * 0.25; }
+          else if (r < 0.55) { wedSiren.setMode('wail'); wedSgu.act = 'wail'; wedSgu.t = 1.5 + Math.random() * 2.5; }
+          else if (r < 0.72) { wedSiren.setMode('yelp'); wedSgu.act = 'yelp'; wedSgu.t = 1 + Math.random() * 2; }
+          else if (r < 0.82) { wedSiren.setMode('pulsar'); wedSgu.act = 'pulsar'; wedSgu.t = 1 + Math.random() * 2; }
+          else { wedSiren.setMode('off'); wedSgu.act = null; wedSgu.t = 0.3 + Math.random() * 1.5; }
+        }
+      } else if (wedSiren.mode !== 'off' || wedSgu.act) { wedSiren.setMode('off'); wedSiren.quack(false); wedSgu.act = null; }
+      wedSiren.masterVol = vol; wedSiren.update(dt);
+      // трек кортежа
+      if (wedOn && !wedMusic) { try { wedMusic = new Audio(CORTEGE_TRACK); wedMusic.loop = true; wedMusic.play().catch(() => {}); } catch (_) { wedMusic = null; } }
+      if (wedMusic) { if (!wedOn) { wedMusic.pause(); wedMusic = null; } else wedMusic.volume = Math.min(1, 0.55 * radioVol * vol); }
     }
     {   // дождь и магнитола
       sky.rainT = rainOn ? 1 : 0;

@@ -211,7 +211,8 @@ class Traffic {
     this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, base));
     this.lampMat.visible = this.beamMat.visible = false;
     this.hazMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffa21a }, base));      // аварийка (видна и днём)
-    this.strbMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xdfefff }, base));     // стробоскопы
+    this.strbMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xff2a20 }, base));     // стробоскопы: красный
+    this.strbMatB = new THREE.MeshBasicMaterial(Object.assign({ color: 0x2a5cff }, base));    // и синий
   }
   _addLamps(obj) {
     this._lampMats();
@@ -238,7 +239,10 @@ class Traffic {
     };
     const xc = W / 2 - 0.1;
     mkQ([[xc, yF, b.max.z + 0.05, 0.5, 0.4, 1], [-xc, yF, b.max.z + 0.05, 0.5, 0.4, 1], [xc, yR, b.min.z - 0.05, 0.5, 0.4, -1], [-xc, yR, b.min.z - 0.05, 0.5, 0.4, -1]], this.hazMat, 'haz');
-    mkQ([[0.38, yF - 0.06, b.max.z + 0.06, 0.55, 0.45, 1], [-0.38, yF - 0.06, b.max.z + 0.06, 0.55, 0.45, 1]], this.strbMat, 'strb');
+    // красно-синие вспышки: в решётке и под лобовым стеклом (как у свадебных машин)
+    const yW = b.min.y + H * 0.7, zW = b.min.z + (b.max.z - b.min.z) * 0.66;
+    mkQ([[0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [0.32, yW, zW + 0.02, 0.5, 0.18, 1], [0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMat, 'strb');
+    mkQ([[-0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [-0.32, yW, zW + 0.02, 0.5, 0.18, 1], [-0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMatB, 'strbB');
     const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
     const beam = new THREE.Mesh(bg, this.beamMat); beam.userData.fx = true; beam.castShadow = false; obj.add(beam);
   }
@@ -580,7 +584,7 @@ class Traffic {
         // лидер: едет по маршруту, ждёт, если игрок отстал; без светофоров
         while (c.wps.length > 1 && Math.hypot(c.wps[0][0] - c.x, c.wps[0][1] - c.z) < 4 + c.v * 0.35) c.wps.shift();
         [tx, tz] = c.wps[0];
-        const dW = c.tail ? Math.hypot(px - c.tail.x, pz - c.tail.z) : dP;   // ждём игрока по последней машине колонны
+        let dW = dP; if (c.convoy) for (const q of c.convoy) dW = Math.min(dW, Math.hypot(px - q.x, pz - q.z));   // ждём игрока, если он далеко от всей колонны
         vwant = dW > 45 ? 0 : dW > 28 ? c.vmax * 0.55 : c.vmax;
         if (c.convoy && c.convoy.some((f) => (f.lag || 0) > 30)) vwant = Math.min(vwant, 4);   // колонна отстала — притормаживаем, но не встаём
         if (c.dpsJoinT != null) { c.dpsJoinT -= dt; if (c.dpsJoinT <= 0) { c.dpsJoinT = null; this._dpsJoin(c); } }
@@ -589,7 +593,7 @@ class Traffic {
           for (const f of c.convoy) {
             if (f.escort) continue;
             f.hazard = true;
-            if (!(f.strobeT > 0) && Math.random() < dt / 14) f.strobeT = 3 + Math.random() * 4;
+            if (!(f.strobeT > 0) && Math.random() < dt / 1.5) f.strobeT = 8 + Math.random() * 14;   // мигалки почти всё время
             if (f !== c && !(f.weaveT > 0) && !f.latT && Math.random() < dt / 16) f.weaveT = 2.5 + Math.random() * 3;
           }
         }
@@ -638,7 +642,7 @@ class Traffic {
         }
         vwant = Math.max(err > -12 && L.v > 2 ? L.v * 0.6 : 0, Math.min(c.vmax + (c.latT ? 5 : 0), L.v + err * 0.9));   // не встаёт посреди дороги, пока колонна едет
         kmax = 1 / 4;
-        if (L.v > 3 && Math.random() < dt * 0.04 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
+        if (Math.random() < dt * 0.12 && this.onEvent) this.onEvent('honk', dP);   // свадьба сигналит
       } else if (c.mode === 'cool') {
         vwant = 0; tx = c.x + fx * 5; tz = c.z + fz * 5; c.coolT -= dt;
         if (c.coolT <= 0 && !this._snap(c)) c.coolT = 1;
@@ -740,7 +744,7 @@ class Traffic {
     if (!c.anim) {
       c.anim = { wheels: [], acc: 0, lat: 0, vPrev: c.v, ph: Math.random() * 6 };
       o.rotation.order = 'YXZ';
-      o.traverse((n) => { if (/^wheel_\d/.test(n.name)) { n.rotation.order = 'YXZ'; c.anim.wheels.push(n); } else if (n.name === 'haz') c.anim.haz = n; else if (n.name === 'strb') c.anim.strb = n; });
+      o.traverse((n) => { if (/^wheel_\d/.test(n.name)) { n.rotation.order = 'YXZ'; c.anim.wheels.push(n); } else if (n.name === 'haz') c.anim.haz = n; else if (n.name === 'strb') c.anim.strb = n; else if (n.name === 'strbB') c.anim.strbB = n; });
     }
     const A = c.anim, a = (c.v - A.vPrev) / Math.max(dt, 1e-3); A.vPrev = c.v;
     A.acc += (Math.max(-8, Math.min(5, a)) - A.acc) * Math.min(1, dt * 4);
@@ -752,7 +756,10 @@ class Traffic {
     const steer = Math.max(-0.5, Math.min(0.5, Math.atan(k * 2.7)));
     for (const w of A.wheels) { w.rotation.x += (c.v / 0.34) * dt; if (w.position.z > 0) w.rotation.y = steer; }
     if (A.haz) A.haz.visible = !!c.hazard && Math.floor(this.t * 2.9 + (A.ph % 1)) % 2 === 0;
-    if (A.strb) { if (c.strobeT > 0) c.strobeT -= dt; const ph = Math.floor(this.t * 16) % 6; A.strb.visible = c.strobeT > 0 && (ph === 0 || ph === 2); }
+    if (A.strb) {   // красный дважды — синий дважды
+      if (c.strobeT > 0) c.strobeT -= dt; const on = c.strobeT > 0, ph = Math.floor(this.t * 14 + (A.ph % 1) * 4) % 8;
+      A.strb.visible = on && (ph === 0 || ph === 2); if (A.strbB) A.strbB.visible = on && (ph === 4 || ph === 6);
+    }
   }
   // столкновения машины игрока с трафиком: машину игрока отталкиваем, трафик останавливается
   collide(veh, cfg) {
