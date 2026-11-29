@@ -53,6 +53,15 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
+  #driftBox { position: fixed; left: 50%; top: calc(14px + var(--sat)); transform: translateX(-50%) scale(.9); text-align: center; pointer-events: none; opacity: 0; transition: opacity .2s, transform .2s; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  #driftBox.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  #dCur { font-size: 40px; font-weight: 900; color: #fff; letter-spacing: 1px; line-height: 1; }
+  #driftBox .dl { font-size: 14px; font-weight: 800; color: #1fe08a; margin-top: 2px; }
+  #driftPop { position: fixed; left: 50%; top: calc(78px + var(--sat)); transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #1fe08a; pointer-events: none; opacity: 0; text-shadow: 0 2px 10px rgba(0,0,0,.7); white-space: nowrap; }
+  #driftPop.show { animation: dpop 1.6s ease-out forwards; }
+  #driftPop.gold { color: #ffd23a; } #driftPop.bad { color: #ff4d3a; }
+  @keyframes dpop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -18px) scale(1); } }
+  body.garage #driftBox, body.garage #driftPop { display: none; }
   #tacho { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--sab)); width: 118px; height: 118px; border-radius: 50%; padding: 0; pointer-events: none; }
   #tacho svg { width: 100%; height: 100%; }
   #tacho.shift circle:first-child { stroke: #ff3b30; stroke-width: 3; animation: shiftBlink .18s steps(2) infinite; }
@@ -306,6 +315,8 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="driftBox"><div id="dCur">0</div><div class="dl"><span id="dMul">×1.0</span> · <span id="dAng">0°</span></div></div>
+<div id="driftPop"></div>
 <div id="tacho" class="glass">
   <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
     <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
@@ -332,6 +343,8 @@
 
 <div id="quick">
   <button class="ibtn sguBtn" data-act="sgu" aria-label="Пульт СГУ"><svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0v6"/><path d="M4 18h16v2.5H4z"/><path d="M12 2.5v2M4.2 5.8l1.5 1.4M19.8 5.8l-1.5 1.4"/></svg></button>
+  <button class="ibtn" data-act="blinkL" aria-label="Левый поворотник"><svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6"/><path d="M4 12h16"/></svg></button>
+  <button class="ibtn" data-act="blinkR" aria-label="Правый поворотник"><svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H4"/></svg></button>
   <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
@@ -514,7 +527,7 @@
     <div class="row"><label><span>Спецсигнал «Хазард»</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div></div>
     <div class="card"><h3><i>🌤</i>Небо и время суток</h3>
     <div class="chips" id="skyModes"></div>
-    <div style="font-size:12px;opacity:.75;margin-top:8px">Облака плывут по ветру. Вечером — закат, ночью — звёзды, фонари и фары. Клавиша <b>J</b> — переключить.</div></div>
+    <div style="font-size:12px;opacity:.75;margin-top:8px">Облака плывут по ветру. Вечером — закат, ночью — звёзды, фонари и фары. Клавиша <b>U</b> — переключить.</div></div>
     <div class="card"><h3><i>🖥</i>Графика</h3>
     <div class="chips" id="quality">
       <button class="chip" data-q="auto">Авто</button>
@@ -526,7 +539,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>

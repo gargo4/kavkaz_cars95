@@ -327,6 +327,7 @@
       if (tag) {
         o.material = o.material.clone();
         o.material.emissive = new THREE.Color(tag === view.turnMats ? 0xff8c00 : tag === view.tailMats ? 0xff1000 : 0xfff2cc);
+        if (tag === view.turnMats) { const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); o.material.userData.side = c.x > 0 ? 1 : -1; }   // x>0 — левый борт
         tag.push(o.material);
       }
     });
@@ -454,7 +455,7 @@
   try { const bp = localStorage.getItem('strobePat'); if (bp && STROBE_PATTERNS.some((p) => p[0] === bp)) strobePat = bp; } catch (_) { /* ок */ }
   const activeScene = () => (mode === 'garage' ? turntable : scene);
   const veh = new Vehicle(CARS[carId], tune);
-  let currentView = null, hazard = false, hazOn = false, camMode = 0;
+  let currentView = null, hazard = false, hazOn = false, camMode = 0, blinkSide = 0, blinkHead = 0;
 
   function selectCar(id) {
     carId = id;
@@ -574,7 +575,7 @@
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
   })();
-  const SMOKE_N = isTouch ? 32 : 56;
+  const SMOKE_N = isTouch ? 70 : 130;
   const smoke = [];
   for (let i = 0; i < SMOKE_N; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdfe3e8 }));
@@ -584,9 +585,10 @@
   let smokeIdx = 0;
   function spawnSmoke(x, z, vx, vz, strength) {
     const p = smoke[smokeIdx++ % SMOKE_N];
-    p.age = 0; p.life = 0.55 + Math.random() * 0.45; p.size = 0.5 + strength * 0.4;
-    p.vx = vx * 0.2 + (Math.random() - 0.5) * 0.6; p.vz = vz * 0.2 + (Math.random() - 0.5) * 0.6; p.vy = 0.3 + Math.random() * 0.5;
-    p.o = 0.22 * strength; p.s.position.set(x, 0.2, z); p.s.visible = true; p.s.material.opacity = p.o;
+    const s = Math.min(1.6, strength);
+    p.age = 0; p.life = 0.9 + Math.random() * 0.9 + s * 0.5; p.size = 0.7 + s * 0.7;
+    p.vx = vx * 0.15 + (Math.random() - 0.5) * 0.9; p.vz = vz * 0.15 + (Math.random() - 0.5) * 0.9; p.vy = 0.4 + Math.random() * 0.7;
+    p.o = Math.min(0.5, 0.2 + 0.18 * s); p.s.position.set(x, 0.2, z); p.s.visible = true; p.s.material.opacity = p.o;
   }
   function updateSmoke(dt) {
     for (const p of smoke) {
@@ -595,12 +597,13 @@
       if (p.age >= p.life) { p.s.visible = false; continue; }
       const k = p.age / p.life;
       p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
-      p.s.scale.setScalar(p.size * (1 + k * 2.2));
+      p.s.scale.setScalar(p.size * (1 + k * 3.2));
+      p.vx *= 1 - dt * 0.6; p.vz *= 1 - dt * 0.6;
       p.s.material.opacity = p.o * (1 - k);
     }
   }
 
-  const SKID_N = isTouch ? 1200 : 2200;
+  const SKID_N = isTouch ? 2500 : 4500;
   const skidGeo = new THREE.PlaneGeometry(0.22, 1); skidGeo.rotateX(-Math.PI / 2);
   const skidMesh = new THREE.InstancedMesh(skidGeo,
     new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKID_N);
@@ -1301,7 +1304,39 @@
   }
 
   // ===================================================== ЦИКЛ
-  let lastHit = 0;
+  let lastHit = 0, hitNow = 0, burnT = 0;
+  // ---- очки за дрифт: комбо из связок, множитель, рекорд карты, удар — сгорает текущий ----
+  const DR = { prev: false, gap: 9, combo: 0, chain: 0, session: 0, popT: 0 };
+  const bestKey = () => 'driftBest_' + (typeof mapId !== 'undefined' ? mapId : 'yard');
+  const getBest = () => { try { return +localStorage.getItem(bestKey()) || 0; } catch (_) { return 0; } };
+  function driftPop(txt, cls) { const e = $('driftPop'); e.textContent = txt; e.className = cls || ''; void e.offsetWidth; e.classList.add('show'); DR.popT = 1.6; }
+  function driftTick(dt, hit) {
+    const D = veh.drift;
+    if (D.active && !DR.prev) { DR.combo = DR.gap < 1.6 ? DR.combo + 1 : 0; }      // связка: новый занос сразу после прошлого
+    if (!D.active) DR.gap += dt; else DR.gap = 0;
+    const mult = 1 + DR.combo * 0.5;
+    if (hit && (D.active || D.hold < 0.8) && D.current > 0) {
+      driftPop('Врезался! −' + Math.round(D.current * mult), 'bad');
+      D.current = 0; D.time = 0; D.active = false; D.last = 0; DR.combo = 0; DR.chain = 0;
+    }
+    if (!D.active && DR.prev && D.last > 0) {                     // занос закончился — начисляем
+      const pts = Math.round(D.last * mult);
+      DR.chain += pts; DR.session += pts;
+      const lab = pts > 6000 ? 'ЛЕГЕНДА!' : pts > 3000 ? 'Мастер!' : pts > 1200 ? 'Отлично!' : pts > 400 ? 'Хорошо' : '';
+      driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : ''), pts > 3000 ? 'gold' : '');
+      if (DR.session > getBest()) { try { localStorage.setItem(bestKey(), DR.session); } catch (_) { /* ок */ } }
+      D.last = 0;
+    }
+    DR.prev = D.active;
+    DR.popT -= dt; if (DR.popT <= 0) $('driftPop').classList.remove('show');
+    const box = $('driftBox');
+    if (D.active) {
+      box.classList.add('on');
+      $('dCur').textContent = Math.round(D.current * mult);
+      $('dMul').textContent = '×' + mult.toFixed(1);
+      $('dAng').textContent = Math.round(Math.abs(veh.beta) * 57.3) + '°';
+    } else box.classList.remove('on');
+  }
   let garageFree = 1;   // доля экрана, не закрытая меню гаража (машину отодвигаем, чтобы влезла)
   function resize() {
     const w = innerWidth, h = innerHeight;
@@ -1389,7 +1424,8 @@
     if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
     if (take('KeyB') || take('act:dance')) nextDance();
     if (take('KeyN') || take('act:neon')) toggleNeon();
-    if (take('KeyJ')) { const i = SKY_MODES.findIndex(([m]) => m === skyMode); const nm = SKY_MODES[(i + 1) % SKY_MODES.length]; setSky(nm[0]); toast('Небо: ' + nm[1]); }
+    for (const [code, a, sd] of [['Comma', 'act:blinkL', 1], ['Period', 'act:blinkR', -1]]) if (take(code) || take(a)) { blinkSide = blinkSide === sd ? 0 : sd; blinkHead = veh.heading; audio.tick(); }
+    if (take('KeyU')) { const i = SKY_MODES.findIndex(([m]) => m === skyMode); const nm = SKY_MODES[(i + 1) % SKY_MODES.length]; setSky(nm[0]); toast('Небо: ' + nm[1]); }
     updateDance(dt);
     if (take('KeyF') || take('act:hop')) { if (veh.grounded) audio.thump(0.8); veh.hop(-inp.steer * 0.6); }
     if (inp.handbrake && !prevHb) audio.click();
@@ -1413,8 +1449,22 @@
       veh.step(STEP, inp); acc -= STEP;
       const hit = collideMap(veh, curMap, CARS[carId]);
       if (hit > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, hit / 8)); }
+      if (hit > 3) hitNow = Math.max(hitNow, hit);
     }
-    if (Math.hypot(veh.x, veh.z) > 600) spawnAt();
+    if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
+    // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
+    const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
+    if (burn) {
+      const drv = tune.drive || CARS[carId].drive, spinIdx = drv === 'FWD' ? [0, 1] : [2, 3];
+      veh.u *= 0.9; veh.v *= 0.9;
+      veh.r += (inp.steer * 1.6 - veh.r) * Math.min(1, dt * 3);
+      const L = (CARS[carId].a || 1.3);           // поворот вокруг передней оси: центр масс съезжает вбок
+      veh.x -= Math.cos(veh.heading) * veh.r * L * dt; veh.z += Math.sin(veh.heading) * veh.r * L * dt;
+      for (const i of spinIdx) { const w = veh.wheels[i]; w.omega = 60; w.slide = 1.2; }
+      burnT += dt; inp.gas = 1;
+    } else burnT = 0;
+    driftTick(dt, hitNow);
+    hitNow = 0;
 
     syncView(dt, inp);
     updateEffects(dt);
@@ -1452,7 +1502,7 @@
       $('speed').firstChild.nodeValue = Math.round(veh.kmh);
       $('gear').textContent = audio.gear;
       const D = veh.drift;
-      $('drift').textContent = D.active ? 'Дрифт: ' + Math.round(D.current) + ' ×' + (1 + D.time * 0.3).toFixed(1) : 'Дрифт: ' + D.total + (D.last ? '  (+' + D.last + ')' : '');
+      void D; $('drift').textContent = 'Дрифт: ' + DR.session + ' · рекорд ' + Math.max(getBest(), DR.session);
       $('lowwarn').style.display = tune.rideHeight < -0.85 ? 'block' : 'none';
       $('haz').classList.toggle('blink', hazard && hazOn);
     }
@@ -1510,11 +1560,17 @@
       if (i < 2) v.pivots[i].rotation.y = veh.steer * 1.3;  // чуть преувеличено, чтобы поворот передних колёс был виден
       v.spins[i].rotation.x += veh.wheels[i].omega * dt;
     }
-    const blinkOn = hazard && Math.floor(clock * 2.9) % 2 === 0;
-    if (hazard && blinkOn !== hazOn) audio.tick();
+    // поворотники: левый/правый (аварийка важнее); сами выключаются после поворота
+    const blinking = hazard || blinkSide !== 0;
+    const blinkOn = blinking && Math.floor(clock * 2.9) % 2 === 0;
+    if (blinking && blinkOn !== hazOn) audio.tick();
     hazOn = blinkOn;
-    for (const m of v.turnMats) m.emissiveIntensity = hazOn ? 4.5 : 0.05;
+    for (const m of v.turnMats) { const sd = m.userData.side || 0; m.emissiveIntensity = hazOn && (hazard || sd === blinkSide || !sd) ? 4.5 : 0.05; }
     for (const g of v.turnGlows) g.visible = hazOn;
+    if (blinkSide && !hazard) {
+      let dh = veh.heading - blinkHead; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      if (Math.abs(dh) > 1.1 && Math.abs(veh.steer) < 0.05) blinkSide = 0;
+    }
     const braking = inp.brake > 0 && veh.u > 0.8;
     for (const m of v.tailMats) m.emissiveIntensity = braking ? 4 : 0.7;
     tickNeon();
@@ -1526,7 +1582,7 @@
     veh.wheels.forEach((w, i) => {
       addSkid(i, w);
       if (w.slide > 0.65 && veh.grounded) {
-        w._acc = (w._acc || 0) + dt * (4 + 9 * w.slide);
+        w._acc = (w._acc || 0) + dt * (6 + 15 * w.slide);
         while (w._acc > 1) { w._acc -= 1; spawnSmoke(w.worldX, w.worldZ, vx, vz, w.slide); }
       }
     });
