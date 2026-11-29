@@ -40,29 +40,55 @@ function tileTex(base, line, cell) {
 }
 
 // склейка коробок: стены и крыши отдельно, UV в метрах / модуль (окна не растягиваются)
+// Кусками по CHUNK метров: каждый кусок — свой меш, и камера рисует только то, что попало в «конус» обзора
+// (и не дальше дальности прорисовки). Один меш на всю карту рисовался бы всегда.
+const CHUNK = 70;
+const chunkKey = (x, z) => Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
 class BoxBatch {
-  constructor() { this.w = { p: [], n: [], u: [] }; this.r = { p: [], n: [], u: [] }; }
+  constructor() { this.parts = {}; }
+  part(key) { return this.parts[key] || (this.parts[key] = { w: { p: [], n: [], u: [] }, r: { p: [], n: [], u: [] } }); }
   add(cx, cy, cz, w, h, d, mod = [3.2, 3.1], vOff = 0) {
+    const part = this.part(chunkKey(cx, cz));
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
     const P = g.attributes.position.array, N = g.attributes.normal.array;
     for (let i = 0; i < P.length / 3; i++) {
       const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
       if (ny < -0.5) continue;                                          // низ не нужен
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-      const dst = ny > 0.5 ? this.r : this.w;
+      const dst = ny > 0.5 ? part.r : part.w;
       dst.p.push(x + cx, y + cy, z + cz); dst.n.push(nx, ny, nz);
       if (ny > 0.5) dst.u.push((x + cx) / 4, (z + cz) / 4);
       else dst.u.push((Math.abs(nx) > 0.5 ? z : x) / mod[0], (y + h / 2) / mod[1] + vOff);
     }
   }
-  mesh(which, mat) {
-    const s = this[which]; if (!s.p.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(s.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(s.u, 2));
-    g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
+  // все куски в группу; shadow=false — без теней (дальний фон)
+  addTo(group, which, mat, shadow = true) {
+    for (const part of Object.values(this.parts)) {
+      const s = part[which]; if (!s.p.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(s.n, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(s.u, 2));
+      g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m);
+    }
+  }
+}
+
+// одинаковые предметы (фонари, деревья) — InstancedMesh, тоже кусками; у r128 отсечение у InstancedMesh
+// идёт по сфере исходной геометрии, поэтому каждому куску — своя копия геометрии с правильной сферой
+function instancedChunks(group, geo, mat, items, shadow, setColor) {
+  const byKey = {};
+  items.forEach((it) => { (byKey[chunkKey(it.x, it.z)] = byKey[chunkKey(it.x, it.z)] || []).push(it); });
+  geo.computeBoundingSphere(); const bc = geo.boundingSphere.center, r0 = geo.boundingSphere.radius + Math.hypot(bc.x, bc.y, bc.z);
+  for (const list of Object.values(byKey)) {
+    const g = geo.clone(); let cx = 0, cz = 0;
+    list.forEach((it) => { cx += it.x; cz += it.z; }); cx /= list.length; cz /= list.length;
+    let rr = 0; list.forEach((it) => { rr = Math.max(rr, Math.hypot(it.x - cx, it.z - cz)); });
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 4, cz), rr + r0 * 1.6 + 4);
+    const im = new THREE.InstancedMesh(g, mat, list.length);
+    list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (setColor) im.setColorAt(i, it.c); });
+    im.castShadow = shadow; group.add(im);
   }
 }
 
@@ -203,11 +229,10 @@ function buildGudermes(asphaltMap, lowSpec) {
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x5c5e60, roughness: 0.95 });
   Object.entries(batches).forEach(([k, B]) => {
     const glass = k === 'glass';
-    const m = B.mesh('w', new THREE.MeshStandardMaterial({ map: styles[k], roughness: glass ? 0.15 : 0.85, metalness: glass ? 0.5 : 0, envMapIntensity: glass ? 1.4 : 0.6 }));
-    if (m) group.add(m);
-    const r = B.mesh('r', roofMat); if (r) group.add(r);
+    B.addTo(group, 'w', new THREE.MeshStandardMaterial({ map: styles[k], roughness: glass ? 0.15 : 0.85, metalness: glass ? 0.5 : 0, envMapIntensity: glass ? 1.4 : 0.6 }));
+    B.addTo(group, 'r', roofMat);
   });
-  { const m = tech.mesh('w', new THREE.MeshStandardMaterial({ color: 0x8d9093, roughness: 0.9 })); if (m) group.add(m); const r = tech.mesh('r', roofMat); if (r) group.add(r); }
+  tech.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x8d9093, roughness: 0.9 })); tech.addTo(group, 'r', roofMat);
 
   // фон за краем карты: силуэты домов, чтобы не было «края света»
   {
@@ -217,8 +242,8 @@ function buildGudermes(asphaltMap, lowSpec) {
       const w = 20 + rnd() * 26, h = 12 + rnd() * 34, d = 14 + rnd() * 12;
       far.add(Math.sin(a) * rx, h / 2, Math.cos(a) * rz, w, h, d);
     }
-    const m = far.mesh('w', new THREE.MeshStandardMaterial({ map: styles.panel, roughness: 0.9 })); if (m) { m.castShadow = false; group.add(m); }
-    const r = far.mesh('r', roofMat); if (r) { r.castShadow = false; group.add(r); }
+    far.addTo(group, 'w', new THREE.MeshStandardMaterial({ map: styles.panel, roughness: 0.9 }), false);
+    far.addTo(group, 'r', roofMat, false);
   }
 
   // --- фонари: вдоль проспекта (на разделительной двойные) и улиц ---
@@ -238,28 +263,24 @@ function buildGudermes(asphaltMap, lowSpec) {
     const dirs = dir === 2 ? [Math.PI / 2, -Math.PI / 2] : dir === 0 ? [Math.PI] : [dir > 0 ? Math.PI / 2 : -Math.PI / 2];
     dirs.forEach((a) => arms.push([x, z, a]));
   });
-  const iPole = new THREE.InstancedMesh(poleG, pole, lamps.length), iArm = new THREE.InstancedMesh(armG, pole, arms.length), iHead = new THREE.InstancedMesh(headG, head, arms.length);
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
-  lamps.forEach(([x, z], i) => iPole.setMatrixAt(i, M.compose(V.set(x, 0, z), Q.identity(), S1)));
-  arms.forEach(([x, z, a], i) => { M.compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, a), S1); iArm.setMatrixAt(i, M); iHead.setMatrixAt(i, M); });
-  iPole.castShadow = iArm.castShadow = true;
-  group.add(iPole, iArm, iHead);
+  const Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+  const mat4 = (x, z, a, s) => new THREE.Matrix4().compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, a), s || S1);
+  const poles = lamps.map(([x, z]) => ({ x, z, m: mat4(x, z, 0) }));
+  const armIt = arms.map(([x, z, a]) => ({ x, z, m: mat4(x, z, a) }));
+  instancedChunks(group, poleG, pole, poles, true);
+  instancedChunks(group, armG, pole, armIt, true);
+  instancedChunks(group, headG, head, armIt, false);
 
   // деревья: ствол + две «шапки»
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
   const crownG = new THREE.IcosahedronGeometry(1.7, lowSpec ? 0 : 1); crownG.translate(0, 3.6, 0);
-  const iTrunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), trees.length);
-  const iCrown = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: 0x4f7a34, roughness: 0.9, flatShading: true }), trees.length);
-  const tint = new THREE.Color();
-  trees.forEach(([x, z], i) => {
+  const treeIt = trees.map(([x, z]) => {
     const s = 0.8 + rnd() * 0.5;
-    M.compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, rnd() * 6.28), new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s));
-    iTrunk.setMatrixAt(i, M); iCrown.setMatrixAt(i, M);
-    iCrown.setColorAt(i, tint.setHSL(0.24 + rnd() * 0.06, 0.45, 0.28 + rnd() * 0.08));
     circles.push([x, z, 0.35 * s]);
+    return { x, z, m: mat4(x, z, rnd() * 6.28, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s)), c: new THREE.Color().setHSL(0.24 + rnd() * 0.06, 0.45, 0.28 + rnd() * 0.08) };
   });
-  iTrunk.castShadow = iCrown.castShadow = true;
-  group.add(iTrunk, iCrown);
+  instancedChunks(group, trunkG, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), treeIt, true);
+  instancedChunks(group, crownG, new THREE.MeshStandardMaterial({ color: 0x4f7a34, roughness: 0.9, flatShading: true }), treeIt, true, true);
 
   // невидимые стены по краю карты
   boxes.push([-X - 50, -Z - 50, -X, Z + 50], [X, -Z - 50, X + 50, Z + 50], [-X, -Z - 50, X, -Z], [-X, Z, X, Z + 50]);

@@ -158,9 +158,9 @@
   function applyMap() {
     mapYard.visible = mapId === 'yard';
     Object.values(mapCache).forEach((m) => { m.group.visible = false; });
-    if (mapId === 'yard') { curMap = null; scene.fog.far = 480; return; }
+    if (mapId === 'yard') { curMap = null; if (typeof applyFar === 'function') applyFar(); return; }
     if (!mapCache[mapId]) { mapCache[mapId] = buildGudermes(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
-    curMap = mapCache[mapId]; curMap.group.visible = true; scene.fog.far = curMap.fogFar || 480;
+    curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   const spawnAt = () => { const s = curMap ? curMap.spawn : [0, 0, 0]; veh.reset(s[0], s[1], s[2]); };
 
@@ -926,11 +926,63 @@
   // ---------- настройки: громкость, графика ----------
   let quality = 'auto', vol = 0.8;
   try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
-  function applyQuality() {
-    pixelRatio = quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : (isTouch ? 1.75 : 2));
+  // ---- уровни графики: разрешение, тени, дальность прорисовки ----
+  // «Авто» сам меряет FPS в поездке и двигает уровень: тормозит — ниже, стабильно 60 — пробует выше.
+  // Уровень запоминается, следующий запуск начинается с него.
+  const DPR = window.devicePixelRatio || 1;
+  const LEVELS = [
+    { pr: 0.7, shadows: false, far: 170, name: 'минимум' },
+    { pr: 0.85, shadows: false, far: 230, name: 'низкий' },
+    { pr: 1.0, shadows: true, sm: 1024, far: 300, shEvery: 2, name: 'средний' },
+    { pr: 1.3, shadows: true, sm: 1024, far: 400, name: 'хороший' },
+    { pr: isTouch ? 1.75 : 2.0, shadows: true, sm: isTouch ? 1024 : 2048, far: 560, name: 'максимум' },
+  ];
+  let autoLvl = isTouch ? 3 : 4;
+  try { const v = parseInt(localStorage.getItem('autoLvl'), 10); if (v >= 0 && v < LEVELS.length) autoLvl = v; } catch (_) { /* ок */ }
+  let lvl = autoLvl, shadowTick = 0, viewFar = 560;
+  const curLevel = () => (quality === 'low' ? 0 : quality === 'high' ? LEVELS.length - 1 : autoLvl);
+  function applyLevel() {
+    const L = LEVELS[lvl = curLevel()];
+    pixelRatio = Math.min(DPR, L.pr);
     renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
+    if (renderer.shadowMap.enabled !== L.shadows) {
+      renderer.shadowMap.enabled = L.shadows; sun.castShadow = L.shadows;
+      [scene, garage].forEach((sc) => sc.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }));
+    }
+    if (L.shadows && sun.shadow.mapSize.x !== L.sm) {
+      sun.shadow.mapSize.set(L.sm, L.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    renderer.shadowMap.autoUpdate = !L.shEvery;
+    viewFar = L.far; applyFar();
+    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = lvl >= 2; });
+    $('qInfo').textContent = (quality === 'auto' ? 'Авто сейчас: ' : 'Уровень: ') + L.name + ' · дальность ' + L.far + ' м · ' + Math.round(pixelRatio * 100) + '% резкости';
+  }
+  // дальность: дальше camera.far ничего не рисуется, туман прячет край
+  function applyFar() {
+    const mapFar = curMap ? (curMap.fogFar || 480) : 480;
+    camera.far = Math.min(viewFar, mapFar + 40); camera.updateProjectionMatrix();
+    scene.fog.far = Math.min(mapFar, viewFar * 0.95); scene.fog.near = scene.fog.far * 0.22;
+  }
+  // замер FPS (только в поездке; первые секунды после загрузки не считаем)
+  const perf = { t: 0, n: 0, skip: 3, good: 0 };
+  function autoTune(dt) {
+    if (quality !== 'auto' || mode !== 'drive' || document.hidden) { perf.t = perf.n = 0; perf.skip = 3; return; }
+    if (perf.skip > 0) { perf.skip -= dt; return; }
+    perf.t += dt; perf.n++;
+    if (perf.t < 2.5) return;
+    const fps = perf.n / perf.t; perf.t = perf.n = 0;
+    let next = autoLvl;
+    if (fps < 40 && autoLvl > 0) { next = autoLvl - 1; perf.good = 0; }
+    else if (fps > 56) { perf.good += 2.5; if (perf.good >= 12 && autoLvl < LEVELS.length - 1) { next = autoLvl + 1; perf.good = -20; } }  // выше — осторожно и редко
+    else perf.good = 0;
+    if (next !== autoLvl) {
+      autoLvl = next; try { localStorage.setItem('autoLvl', autoLvl); } catch (_) { /* ок */ }
+      applyLevel(); perf.skip = 2;
+    }
+  }
+  function applyQuality() {
     document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === quality));
-    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = quality !== 'low'; });
+    applyLevel();
   }
   function applyVolume() {
     $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
@@ -1182,12 +1234,9 @@
     if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 10); if (Math.abs(wheelRot) < 0.003) wheelRot = 0; }
     if (ctlMode === 'wheel') $('wheelimg').style.transform = 'rotate(' + wheelRot + 'rad)';
 
-    // автоподбор качества: если телефон не тянет, снижаем разрешение
-    frames++; if (dt > 0.03) slowFrames++;
-    if (frames >= 90) {
-      if (slowFrames > 45 && pixelRatio > 0.8) { pixelRatio = Math.max(0.8, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); }
-      frames = 0; slowFrames = 0;
-    }
+    // автоподбор графики под устройство
+    autoTune(dt);
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = (shadowTick++ & 1) === 0;   // тени через кадр
 
     // СГУ (работает и в гараже, и в поездке)
     const shiftG = keys.has('ShiftLeft') || keys.has('ShiftRight');
