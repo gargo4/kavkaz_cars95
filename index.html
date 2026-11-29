@@ -2007,11 +2007,98 @@ class BoxBatch {
   }
 }
 
+// ---------- атлас фасадов: все текстуры зданий в одной картинке ----------
+// Благодаря этому все дома одного куска карты рисуются ОДНИМ вызовом (а не по одному на каждый цвет/стиль).
+// Каждая клетка 128×128 содержит текстуру 64×64, повторённую 2×2; шейдер берёт её центр через fract(),
+// поэтому окна повторяются по фасаду без швов, как и раньше.
+class Atlas {
+  constructor() { this.list = []; this.idx = {}; }
+  tile(name, src) {
+    if (this.idx[name] != null) return this.idx[name];
+    this.list.push({ name, src }); return (this.idx[name] = this.list.length - 1);
+  }
+  build() {
+    const S = 128, C = 8, R = Math.ceil(this.list.length / C), cv = document.createElement('canvas');
+    cv.width = S * C; cv.height = S * Math.max(1, R);
+    const g = cv.getContext('2d');
+    this.list.forEach((t, i) => {
+      const x = (i % C) * S, y = Math.floor(i / C) * S;
+      if (typeof t.src === 'string') { g.fillStyle = t.src; g.fillRect(x, y, S, S); }
+      else { const im = t.src.image || t.src; for (const dx of [0, 64]) for (const dy of [0, 64]) g.drawImage(im, x + dx, y + dy, 64, 64); }
+    });
+    this.W = cv.width; this.H = cv.height; this.C = C;
+    this.off = this.list.map((t, i) => [((i % C) * S) / this.W, 1 - (Math.floor(i / C) + 1) * S / this.H]);
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex = tex; this.ts = [S / this.W, S / this.H];
+    return tex;
+  }
+  material(opts) {
+    const m = new THREE.MeshStandardMaterial(Object.assign({ map: this.tex }, opts));
+    const ts = this.ts;
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec2 tileOff;\nvarying vec2 vTile;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTile = tileOff;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vTile;')
+        .replace('#include <map_fragment>', `
+          vec2 TS = vec2(${ts[0].toFixed(6)}, ${ts[1].toFixed(6)});
+          vec2 auv = vTile + (0.25 + fract(vUv) * 0.5) * TS;
+          #if __VERSION__ >= 300
+            vec4 texelColor = textureGrad(map, auv, dFdx(vUv) * 0.5 * TS, dFdy(vUv) * 0.5 * TS);
+          #else
+            vec4 texelColor = texture2D(map, auv);
+          #endif
+          texelColor = mapTexelToLinear(texelColor);
+          diffuseColor *= texelColor;`);
+    };
+    m.customProgramCacheKey = () => 'atlas' + ts.join();
+    return m;
+  }
+}
+// склеенные коробки кусками по CHUNK м, с номером клетки атласа на каждой вершине
+class AtlasStore {
+  constructor(atlas) { this.atlas = atlas; this.parts = {}; }
+  add(tw, tr, cx, cy, cz, w, h, d, mod = [3.2, 3.1], vOff = 0) {
+    const key = chunkKey(cx, cz), part = this.parts[key] || (this.parts[key] = { p: [], n: [], u: [], t: [] });
+    const hx = w / 2, hy = h / 2, hz = d / 2;
+    for (const [nx, ny, nz] of BOX_FACES) {
+      const tile = ny > 0.5 ? tr : tw;
+      const t1 = nx ? [0, 0, -nx] : nz ? [nz, 0, 0] : [1, 0, 0], t2 = ny ? [0, 0, -1] : [0, 1, 0];
+      const corner = (a, b) => {
+        const x = nx * hx + (t1[0] * a + t2[0] * b) * hx, y = ny * hy + (t1[1] * a + t2[1] * b) * hy, z = nz * hz + (t1[2] * a + t2[2] * b) * hz;
+        part.p.push(x + cx, y + cy, z + cz); part.n.push(nx, ny, nz); part.t.push(tile, 0);
+        if (ny > 0.5) part.u.push((x + cx) / 4, (z + cz) / 4);
+        else part.u.push((nx ? z : x) / mod[0], (y + hy) / mod[1] + vOff);
+      };
+      corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
+    }
+  }
+  // в группу; maxD — дальше этого куска не рисуем (cull — список для отсечения по дальности)
+  addTo(group, mat, cull, maxD, shadow = true) {
+    const off = this.atlas.off;
+    for (const part of Object.values(this.parts)) {
+      if (!part.p.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(part.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(part.n, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(part.u, 2));
+      const to = new Float32Array(part.t.length);
+      for (let i = 0; i < part.t.length; i += 2) { const o = off[part.t[i]]; to[i] = o[0]; to[i + 1] = o[1]; }
+      g.setAttribute('tileOff', new THREE.BufferAttribute(to, 2));
+      g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m);
+      if (cull) { const bs = g.boundingSphere; cull.push({ o: m, x: bs.center.x, z: bs.center.z, r: bs.radius, d: maxD }); }
+    }
+  }
+}
+
 // одинаковые предметы (фонари, деревья) — InstancedMesh, тоже кусками; у r128 отсечение у InstancedMesh
 // идёт по сфере исходной геометрии, поэтому каждому куску — своя копия геометрии с правильной сферой
-function instancedChunks(group, geo, mat, items, shadow, setColor) {
+let CULL = null;          // текущий список отсечения по дальности (заполняется при сборке карты)
+const IKEY = (x, z) => Math.floor(x / 140) + ',' + Math.floor(z / 140);    // для мелочей куски крупнее — меньше вызовов
+function instancedChunks(group, geo, mat, items, shadow, setColor, maxD = Infinity) {
   const byKey = {};
-  items.forEach((it) => { (byKey[chunkKey(it.x, it.z)] = byKey[chunkKey(it.x, it.z)] || []).push(it); });
+  items.forEach((it) => { (byKey[IKEY(it.x, it.z)] = byKey[IKEY(it.x, it.z)] || []).push(it); });
   geo.computeBoundingSphere(); const bc = geo.boundingSphere.center, r0 = geo.boundingSphere.radius + Math.hypot(bc.x, bc.y, bc.z);
   for (const list of Object.values(byKey)) {
     const g = geo.clone(); let cx = 0, cz = 0;
@@ -2021,6 +2108,7 @@ function instancedChunks(group, geo, mat, items, shadow, setColor) {
     const im = new THREE.InstancedMesh(g, mat, list.length);
     list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (setColor) im.setColorAt(i, it.c); });
     im.castShadow = shadow; group.add(im);
+    if (CULL) CULL.push({ o: im, x: cx, z: cz, r: rr + r0, d: maxD });
   }
 }
 
@@ -2337,7 +2425,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   });
   const curbG = new THREE.BoxGeometry(0.3, 0.18, 1.2); curbG.translate(0, 0.09, 0);
   [0xc8302c, 0xf2f2ee].forEach((c, i) => instancedChunks(group, curbG, new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }),
-    curbIt[i].map((q) => ({ x: q.x, z: q.z, m: new THREE.Matrix4().makeTranslation(q.x, 0, q.z) })), false));
+    curbIt[i].map((q) => ({ x: q.x, z: q.z, m: new THREE.Matrix4().makeTranslation(q.x, 0, q.z) })), false, false, 150));
   group.add(kerb.mesh(new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8 })));
   [-1, 1].forEach((s) => {
     const segs = freeSegs(AV, AV.a, AV.b, s > 0 ? MED : -AVH, s > 0 ? AVH : -MED, 4);
@@ -2394,16 +2482,26 @@ function buildGudermes(asphaltMap, lowSpec) {
   const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white'];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const crowns = [], domes = [], hroofs = [], groofs = [], dishes = [], flowers = [], archs = [], pergolas = [], rotundas = [];
-  const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map(() => new BoxBatch());
-  const gateC = [0x2f4a3a, 0x5a3a28, 0x22303f, 0x6b6e70], gates = gateC.map(() => new BoxBatch());
-  const batches = {}; Object.keys(styles).forEach((k) => { batches[k] = new BoxBatch(); });
-  const tech = new BoxBatch(), fences = new BoxBatch();
+  // все коробки — в атлас: низкие (дома, заборы, мелочи) отдельно от высоких (видны издалека), стекло отдельно
+  CULL = []; const cull = CULL;
+  const atlas = new Atlas();
+  const lowS = new AtlasStore(atlas), tallS = new AtlasStore(atlas), glassS = new AtlasStore(atlas), farS = new AtlasStore(atlas);
+  let cur = lowS;
+  const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+  const roofT = atlas.tile('roof', '#5c5e60'), techT = atlas.tile('tech', '#8d9093');
+  const view = (tw, tr = roofT, store = null) => ({ add: (...a) => (store || cur).add(tw, tr, ...a) });
+  const solid = (c, store) => { const t = atlas.tile('c' + c, hex(c)); return view(t, t, store); };
+  const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map((c) => solid(c));
+  const gateC = [0x2f4a3a, 0x5a3a28, 0x22303f, 0x6b6e70], gates = gateC.map((c) => solid(c));
+  const batches = {}; Object.keys(styles).forEach((k) => { batches[k] = view(atlas.tile(k, styles[k]), roofT, k === 'glass' ? glassS : null); });
+  const tech = view(techT, techT);
   const FL = 3.1;
   const FLAT = [3.2, 30], WALLV = 0.88;
   const freeAt = (x, z, r) => { for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
 
   // многоэтажка (центр в координатах плана)
   function building(u, w, sx, sz, floors, style, crown, dome) {
+    const prevStore = cur; cur = tallS;
     const [cx, cz] = P(u, w);
     const h = floors * FL + 1.2, B = batches[style];
     B.add(cx, h / 2, cz, sx, h, sz);
@@ -2437,6 +2535,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       }
     }
     for (let i = 0; i < 3; i++) dishes.push([cx + (rnd() - 0.5) * sx * 0.7, h + 0.9, cz + (rnd() - 0.5) * sz * 0.7]);
+    cur = prevStore;
   }
   function relief(B, cx, cz, w, d, h, floors, style) {
     const city = style === 'cityW' || style === 'cityB';
@@ -2730,7 +2829,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   addUW(rails, U0, -AVH - 1, RAIL0 + 4, RAIL1 - 4); addUW(rails, AVH + 1, U1, RAIL0 + 4, RAIL1 - 4);
   group.add(rails.mesh(new THREE.MeshStandardMaterial({ color: 0x6b6459, roughness: 1 })));
   const railMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.8, roughness: 0.4 });
-  const rb = new BoxBatch();
+  const rb = solid(0x8a8d90);
   for (const tw of [232, 239, 246]) for (const o of [-0.76, 0.76]) for (const [ua, ub] of [[U0, -AVH], [-AVH, AVH], [AVH, U1]]) {
     const [x0, z0] = P(ua, tw + o), [x1] = P(ub, tw + o); rb.add((x0 + x1) / 2, ua === -AVH ? 0.03 : 0.12, z0, Math.abs(x1 - x0), ua === -AVH ? 0.04 : 0.16, 0.12, [4, 4]);
   }
@@ -2742,11 +2841,10 @@ function buildGudermes(asphaltMap, lowSpec) {
     for (const k of [-0.3, 0.3]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })); l.position.set(k, 2.6, su * 0.15); m.add(l); }
     group.add(m); circles.push([bx, bz, 0.3]);
   }
-  rb.addTo(group, 'w', railMat, false); rb.addTo(group, 'r', railMat, false);
+  void railMat;
   // красная электричка на путях
-  const train = new BoxBatch();
+  const train = view(atlas.tile('c' + 0xc4302b, '#c4302b'), atlas.tile('c' + 0x9a9da0, '#9a9da0'), tallS);
   for (let i = 0; i < 4; i++) { const [x, z] = P(70 + i * 26, 239); train.add(x, 2.3, z, 25, 3.6, 3.3, [25, 4]); }
-  train.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0xc4302b, roughness: 0.5, metalness: 0.2 })); train.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.6 }));
   for (const [ua, ub] of [[U0, -AVH - 1], [AVH + 1, U1]]) { const [x0, z0] = P(ua, RAIL0), [x1] = P(ub, RAIL0); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), RAIL1 + 0.3]); }
   for (const sw of [RAIL0 + 1, RAIL1 - 1]) for (let u = U0; u < U1 - 1; u += 30) {
     const e = Math.min(u + 30, U1), g0 = -AVH - 2, g1 = AVH + 2;
@@ -2820,7 +2918,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   });
 
   // остановки вдоль проспекта
-  const stopB = new BoxBatch();
+  const stopB = solid(0x3c4a55);
   for (const [u, w] of [[AVH + 2.6, -60], [-(AVH + 2.6), -30], [AVH + 2.6, 45], [-(AVH + 2.6), 130], [AVH + 2.6, 150]]) {
     const [x, z] = P(u, w), sx = u > 0 ? -1 : 1;
     stopB.add(x, 2.7, z, 1.9, 0.12, 5, [4, 4]);                       // крыша
@@ -2829,29 +2927,25 @@ function buildGudermes(asphaltMap, lowSpec) {
     stopB.add(x + sx * 0.5, 0.45, z, 0.45, 0.1, 3.5, [4, 4]);           // скамейка
     boxes.push([x - 0.95, z - 2.5, x + 0.95, z + 2.5]);
   }
-  stopB.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x3c4a55, roughness: 0.5, metalness: 0.5 })); stopB.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x3c4a55, roughness: 0.5, metalness: 0.5 }));
   // скамейки в скверах
-  const bench = new BoxBatch();
+  const bench = solid(0x7a5232);
   for (let k = 0; k < 30; k++) {
     const inMosque = k < 14, u = inMosque ? 150 + rnd() * 40 : -160 + rnd() * 135, w = inMosque ? 34 + (k % 2) * 18 + rnd() * 2 : -85 + rnd() * 170;
     const [x, z] = P(u, w); if (!freeAt(x, z, 1.5)) continue;
     bench.add(x, 0.45, z, 1.8, 0.08, 0.5, [4, 4]); bench.add(x, 0.75, z + 0.25, 1.8, 0.5, 0.06, [4, 4]); bench.add(x, 0.22, z, 1.6, 0.44, 0.08, [4, 4]);
   }
-  bench.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 })); bench.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x8a6040, roughness: 0.8 }));
-  signs.forEach((b, i) => { const m = new THREE.MeshStandardMaterial({ color: signC[i], emissive: signC[i], emissiveIntensity: 0.25, roughness: 0.5 }); b.addTo(group, 'w', m, false); b.addTo(group, 'r', m, false); });
-  gates.forEach((b, i) => { const m = new THREE.MeshStandardMaterial({ color: gateC[i], roughness: 0.45, metalness: 0.6 }); b.addTo(group, 'w', m); b.addTo(group, 'r', m); });
   {
     const dG = new THREE.SphereGeometry(0.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); dG.rotateX(-Math.PI / 2.4); dG.translate(0, 0.7, 0);
     const Q3 = new THREE.Quaternion(), V3 = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
     instancedChunks(group, dG, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, side: THREE.DoubleSide }),
-      dishes.map(([x, y, z]) => ({ x, z, m: new THREE.Matrix4().compose(V3.set(x, y, z), Q3.setFromAxisAngle(UP3, rnd() * 6.28), new THREE.Vector3(1, 1, 1)) })), false);
+      dishes.map(([x, y, z]) => ({ x, z, m: new THREE.Matrix4().compose(V3.set(x, y, z), Q3.setFromAxisAngle(UP3, rnd() * 6.28), new THREE.Vector3(1, 1, 1)) })), false, false, 110);
   }
   // живая изгородь вдоль проспекта за тротуаром
   const hedge = [];
   [-1, 1].forEach((s2) => freeSegs(AV, W0, W1, s2 > 0 ? AVH + SW : -AVH - SW - 1.2, s2 > 0 ? AVH + SW + 1.2 : -AVH - SW, 4).forEach(([a, b]) => {
     for (let t = a + 1; t < b - 3; t += 3.2) { if (rnd() < 0.15) continue; const [x, z] = P(s2 * (AVH + SW + 0.6), t + 1.5); hedge.push({ x, z, m: new THREE.Matrix4().makeTranslation(x, 0, z), c: new THREE.Color().setHSL(0.27, 0.45, 0.2 + rnd() * 0.05) }); }
   }));
-  { const hG = new THREE.BoxGeometry(0.8, 0.9, 3.0); hG.translate(0, 0.45, 0); instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), hedge, false, true); }
+  { const hG = new THREE.BoxGeometry(0.8, 0.9, 3.0); hG.translate(0, 0.45, 0); instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), hedge, false, true, 170); }
   // стела с часами на разделительной у улицы A
   {
     const [x, z] = P(0, 108), st = new THREE.Group(); st.position.set(x, 0, z);
@@ -2887,7 +2981,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     // вальмовые крыши невысоких домов
     const hG = new THREE.ConeGeometry(0.71, 1, 4, 1); hG.rotateY(Math.PI / 4); hG.translate(0, 0.5, 0);
     const hit = hroofs.map((r) => ({ x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.identity(), new THREE.Vector3(r.w, Math.min(r.w, r.d) * r.p, r.d)), c: new THREE.Color(r.c) }));
-    instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), hit, true, true);
+    instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), hit, true, true, 330);
     // двускатные крыши: призма, конёк вдоль длинной стороны
     const pg = new THREE.BufferGeometry();
     const pv = [-0.5, 0, -0.5, 0.5, 0, -0.5, 0, 1, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, 0, 1, 0.5,
@@ -2899,7 +2993,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       const along = r.d >= r.w;       // конёк вдоль z
       return { x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.setFromAxisAngle(UPg, along ? 0 : Math.PI / 2), along ? new THREE.Vector3(r.w, r.h, r.d) : new THREE.Vector3(r.d, r.h, r.w)), c: new THREE.Color(r.c) };
     });
-    instancedChunks(group, pg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, side: THREE.DoubleSide }), git, true, true);
+    instancedChunks(group, pg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, side: THREE.DoubleSide }), git, true, true, 330);
     // белые арки на фасаде бизнес-центра
     const archG = new THREE.TorusGeometry(1, 0.05, 6, 24, Math.PI);
     instancedChunks(group, archG, new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.5 }),
@@ -2922,15 +3016,15 @@ function buildGudermes(asphaltMap, lowSpec) {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.9, 0.3, 24), creamM); base.position.y = 0.15; rg.add(base);
       rg.traverse((o) => { o.castShadow = true; }); group.add(rg); circles.push([rx, rz, 3.9]);
     });
-    instancedChunks(group, colG2, creamM, cols, true);
-    instancedChunks(group, pArchG, creamM, arcs, true);
+    instancedChunks(group, colG2, creamM, cols, true, false, 200);
+    instancedChunks(group, pArchG, creamM, arcs, true, false, 200);
     // клумбы: каменный бортик + цветы
     const fbG = new THREE.CylinderGeometry(1, 1, 0.35, 16); fbG.translate(0, 0.17, 0);
     const flG = new THREE.CylinderGeometry(0.9, 0.95, 0.12, 16); flG.translate(0, 0.38, 0);
     const FLC = [0xd8344a, 0xf0c02a, 0xc04fb0, 0xf2f2f2, 0xff7a2a];
     const fit = flowers.map(([fx, fz, fr]) => ({ x: fx, z: fz, m: new THREE.Matrix4().compose(V2.set(fx, 0, fz), Q2.identity(), new THREE.Vector3(fr, 1, fr)), c: new THREE.Color(FLC[Math.floor(rnd() * FLC.length)]) }));
-    instancedChunks(group, fbG, new THREE.MeshStandardMaterial({ color: 0xcfc8bb, roughness: 0.8 }), fit, false);
-    instancedChunks(group, flG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), fit, false, true);
+    instancedChunks(group, fbG, new THREE.MeshStandardMaterial({ color: 0xcfc8bb, roughness: 0.8 }), fit, false, false, 110);
+    instancedChunks(group, flG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), fit, false, true, 110);
     if (mosque) { group.add(buildMosque(mosque.x, mosque.z, circles, boxes)); }
     fountains.forEach(([x, z]) => {
       const f = new THREE.Group(); f.position.set(x, 0, z);
@@ -2942,26 +3036,25 @@ function buildGudermes(asphaltMap, lowSpec) {
       f.add(m1, m2, m3); group.add(f); circles.push([x, z, 5.3]);
     });
   }
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x5c5e60, roughness: 0.95 });
-  Object.entries(batches).forEach(([k, B]) => {
-    const glass = k === 'glass';
-    B.addTo(group, 'w', new THREE.MeshStandardMaterial({ map: styles[k], roughness: glass ? 0.15 : 0.85, metalness: glass ? 0.5 : 0, envMapIntensity: glass ? 1.4 : 0.6 }));
-    B.addTo(group, 'r', roofMat);
-  });
-  tech.addTo(group, 'w', new THREE.MeshStandardMaterial({ color: 0x8d9093, roughness: 0.9 })); tech.addTo(group, 'r', roofMat);
+
 
   // фон за краем: частный сектор и пара высоток, дальше — горы
   const [cxM, czM] = P((U0 + U1) / 2, (W0 + W1) / 2), RX = (U1 - U0) / 2, RZ = (W1 - W0) / 2;
   {
-    const far = new BoxBatch();
+    const far = view(atlas.tile('house', styles.house), atlas.tile('c' + 0x9a4a3c, '#9a4a3c'), farS);
     for (let i = 0; i < 70; i++) {
       const a = (i / 70) * Math.PI * 2, rx = RX + 40 + rnd() * 90, rz = RZ + 40 + rnd() * 90;
       const tall = rnd() < 0.15, w = tall ? 18 : 10 + rnd() * 10, h = tall ? 30 + rnd() * 20 : 4 + rnd() * 4, d = tall ? 18 : 10 + rnd() * 8;
       far.add(cxM + Math.sin(a) * rx, h / 2, czM + Math.cos(a) * rz, w, h, d);
     }
     group.add(skylineMesh(rnd));
-    far.addTo(group, 'w', new THREE.MeshStandardMaterial({ map: styles.house, roughness: 0.9 }), false);
-    far.addTo(group, 'r', new THREE.MeshStandardMaterial({ color: 0x9a4a3c, roughness: 0.9 }), false);
+    // все коробки собраны — строим атлас и меши кусками
+    atlas.build();
+    const mainMat = atlas.material({ roughness: 0.85, envMapIntensity: 0.6 });
+    lowS.addTo(group, mainMat, cull, 330);           // невысокие дома дальше ~330 м всё равно закрыты другими домами и дымкой
+    tallS.addTo(group, mainMat, cull, Infinity);    // высотки видно далеко
+    glassS.addTo(group, atlas.material({ roughness: 0.15, metalness: 0.5, envMapIntensity: 1.4 }), cull, Infinity);
+    farS.addTo(group, mainMat, null, 0, false);
     // хребет на горизонте (как на фото — гора за городом)
     const hillM = new THREE.MeshStandardMaterial({ color: 0x6f7f68, roughness: 1, flatShading: true, fog: false });
     for (let i = 0; i < 7; i++) {
@@ -3001,7 +3094,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     const Qp = new THREE.Quaternion(), Vp = new THREE.Vector3(), UPp = new THREE.Vector3(0, 1, 0), Sp = new THREE.Vector3(1, 1, 1);
     const it = poles.map((q) => ({ x: q.x, z: q.z, m: new THREE.Matrix4().compose(Vp.set(q.x, 0, q.z), Qp.setFromAxisAngle(UPp, q.ns ? 0 : Math.PI / 2), Sp) }));
     const pm = new THREE.MeshStandardMaterial({ color: 0x8b8f92, roughness: 0.8 });
-    instancedChunks(group, pG, pm, it, true); instancedChunks(group, xG, pm, it, false);
+    instancedChunks(group, pG, pm, it, true, false, 230); instancedChunks(group, xG, pm, it, false, false, 160);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
     const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2a2a2a })); wl.frustumCulled = false; group.add(wl);
   }
@@ -3028,10 +3121,10 @@ function buildGudermes(asphaltMap, lowSpec) {
   });
   const Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
   const mat4 = (x, z, a, s) => new THREE.Matrix4().compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, a), s || S1);
-  instancedChunks(group, poleG, pole, lamps.map(([x, z]) => ({ x, z, m: mat4(x, z, 0) })), true);
+  instancedChunks(group, poleG, pole, lamps.map(([x, z]) => ({ x, z, m: mat4(x, z, 0) })), true, false, 280);
   const armIt = arms.map(([x, z, a]) => ({ x, z, m: mat4(x, z, a) }));
-  instancedChunks(group, armG, pole, armIt, true);
-  instancedChunks(group, headG, head, armIt, false);
+  instancedChunks(group, armG, pole, armIt, true, false, 220);
+  instancedChunks(group, headG, head, armIt, false, false, 280);
 
   // деревья трёх видов: лиственное (0), тополь (1), куст (2)
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
@@ -3048,13 +3141,13 @@ function buildGudermes(asphaltMap, lowSpec) {
     tByType[ty].push({ x, z, m: mat4(x, z, rnd() * 6.28, new THREE.Vector3(s, s * (0.85 + rnd() * 0.35), s)), c: new THREE.Color().setHSL(0.2 + rnd() * 0.1, 0.42 + rnd() * 0.15, ty === 1 || ty === 3 ? 0.2 + rnd() * 0.06 : 0.25 + rnd() * 0.12) });
   });
   const barkM = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-  instancedChunks(group, trunkG, barkM, tByType[0], true);
-  instancedChunks(group, crownG, leafM, tByType[0], true, true);
-  instancedChunks(group, popTrunkG, barkM, tByType[1], true);
-  instancedChunks(group, popG, leafM, tByType[1], true, true);
-  instancedChunks(group, bushG, leafM, tByType[2], false, true);
-  instancedChunks(group, cypG, leafM, tByType[3], true, true);
-  instancedChunks(group, sleeveG, new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.9 }), tByType[0].concat(tByType[1]), false);
+  instancedChunks(group, trunkG, barkM, tByType[0], true, false, 300);
+  instancedChunks(group, crownG, leafM, tByType[0], true, true, 330);
+  instancedChunks(group, popTrunkG, barkM, tByType[1], true, false, 330);
+  instancedChunks(group, popG, leafM, tByType[1], true, true, 360);
+  instancedChunks(group, bushG, leafM, tByType[2], false, true, 140);
+  instancedChunks(group, cypG, leafM, tByType[3], true, true, 260);
+  instancedChunks(group, sleeveG, new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.9 }), tByType[0].concat(tByType[1]), false, false, 120);
 
   // невидимые стены по краю плана
   const [bx0, bz0, bx1, bz1] = rectUW(U0, U1, W0, W1);
@@ -3062,7 +3155,15 @@ function buildGudermes(asphaltMap, lowSpec) {
 
   // старт: на проспекте у «Гудермес-Сити», по правой стороне, лицом на север
   const sp = P(MED + PW / 2, -45);
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600 };
+  // отсечение по дальности: раз в 4 кадра прячем куски дальше их предела (и дальше дальности прорисовки камеры);
+  // то, что вне «конуса» камеры, three.js отбрасывает сам
+  const cullList = cull; CULL = null; let tick = 0;
+  const update = (cam) => {
+    if ((tick++ & 3) !== 0) return;
+    const px = cam.position.x, pz = cam.position.z, far = cam.far;
+    for (const e of cullList) { const d = Math.hypot(e.x - px, e.z - pz) - e.r; e.o.visible = d < (e.d < far ? e.d : far); }
+  };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов
@@ -4468,6 +4569,7 @@ class Music {
     syncView(dt, inp);
     updateEffects(dt);
     if (freeCam) updateFreeCam(dt); else updateCamera(dt);
+    if (curMap && curMap.update) curMap.update(camera);   // карта: прячем далёкое
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
     // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)

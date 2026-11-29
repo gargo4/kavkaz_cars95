@@ -1312,6 +1312,7 @@
     syncView(dt, inp);
     updateEffects(dt);
     if (freeCam) updateFreeCam(dt); else updateCamera(dt);
+    if (curMap && curMap.update) curMap.update(camera);   // карта: прячем далёкое
 
     let maxSlide = 0; for (const w of veh.wheels) if (w.slide > maxSlide) maxSlide = w.slide;
     // обороты считаем по ведущим колёсам (при пробуксовке мотор раскручивается)
