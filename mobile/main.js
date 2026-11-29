@@ -1274,7 +1274,7 @@
   let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
-    traffic.wanted = 0; traffic.clear(); horn.set(false); radio.set('off'); photoMode(false);   // погоня и трафик — заново при следующем выезде
+    traffic.wanted = 0; traffic.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
@@ -1512,6 +1512,68 @@
         toast('📸 Снимок сохранён');
       }, 'image/png');
     });
+  }
+  // ---------- повтор: последние 25 секунд, кинокамера ----------
+  const RP_HZ = 30, RP_LEN = RP_HZ * 25, RP_F = 12;   // кадров в секунду, всего кадров, чисел в кадре
+  const rpBuf = new Float32Array(RP_LEN * RP_F); let rpCount = 0, rpHead = 0, rpAcc = 0;
+  let replay = null;    // { t, speed, play, snap }
+  function rpRecord(dt) {
+    rpAcc += dt; if (rpAcc < 1 / RP_HZ) return; rpAcc = 0;
+    const o = rpHead * RP_F, w = veh.wheels;
+    rpBuf.set([veh.x, veh.z, veh.heading, veh.h, veh.pitch, veh.roll, veh.steer, w[0].omega, w[1].omega, w[2].omega, w[3].omega, veh.u], o);
+    rpHead = (rpHead + 1) % RP_LEN; rpCount = Math.min(RP_LEN, rpCount + 1);
+  }
+  function rpFrame(t) {   // t — секунды от начала записи; плавно между кадрами
+    const f = Math.max(0, Math.min(rpCount - 1.001, t * RP_HZ)), i0 = Math.floor(f), k = f - i0;
+    const idx = (i) => ((rpHead - rpCount + i + RP_LEN) % RP_LEN) * RP_F;
+    const a = idx(i0), b = idx(Math.min(rpCount - 1, i0 + 1)), out = [];
+    for (let j = 0; j < RP_F; j++) { let va = rpBuf[a + j], vb = rpBuf[b + j]; if (j === 2) { let d = vb - va; d = Math.atan2(Math.sin(d), Math.cos(d)); vb = va + d; } out.push(va + (vb - va) * k); }
+    return out;
+  }
+  function replayMode(on) {
+    if (!!replay === on) return;
+    if (on) {
+      if (rpCount < RP_HZ * 2) { toast('Повтор пока пустой — покатайся немного'); return; }
+      const snap = {}; for (const k of Object.keys(veh)) if (typeof veh[k] === 'number') snap[k] = veh[k];
+      snap.wheels = veh.wheels.map((w) => Object.assign({}, w));
+      replay = { t: 0, speed: 1, play: true, snap, shot: 0, shotT: 0 };
+      traffic.cars.forEach((c) => { c.obj.visible = false; }); peds.group.visible = false;
+      document.body.classList.add('replay'); $('rpPlay').textContent = '⏸';
+    } else {
+      const s0 = replay.snap; for (const k of Object.keys(s0)) if (k !== 'wheels') veh[k] = s0[k];
+      veh.wheels.forEach((w, i) => Object.assign(w, s0.wheels[i]));
+      traffic.cars.forEach((c) => { c.obj.visible = true; }); peds.group.visible = true;
+      replay = null; document.body.classList.remove('replay');
+    }
+  }
+  function replayTick(dt) {
+    const R = replay, dur = rpCount / RP_HZ;
+    if (R.play) R.t += dt * R.speed;
+    if (R.t >= dur) R.t = 0;   // по кругу
+    const f = rpFrame(R.t);
+    veh.x = f[0]; veh.z = f[1]; veh.heading = f[2]; veh.h = f[3]; veh.pitch = f[4]; veh.roll = f[5]; veh.steer = f[6];
+    for (let i = 0; i < 4; i++) veh.wheels[i].omega = R.play ? f[7 + i] * R.speed : 0;
+    veh.u = f[11];
+    $('rpBarIn').style.width = (100 * R.t / dur).toFixed(1) + '%';
+    R.shotT -= dt; if (R.shotT <= 0) { R.shot = (R.shot + 1) % 4; R.shotT = 3.5; R.fix = null; }
+  }
+  const _rpLook = new THREE.Vector3();
+  function replayCam() {
+    const R = replay, sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
+    _rpLook.set(veh.x, 0.9, veh.z);
+    if (R.shot === 0) camera.position.set(veh.x - sh * 6.5, 2.0, veh.z - ch * 6.5);                    // сзади
+    else if (R.shot === 1) camera.position.set(veh.x + ch * 5.5 + sh * 1.5, 1.1, veh.z - sh * 5.5 + ch * 1.5);   // сбоку
+    else if (R.shot === 2) {   // с обочины: камера стоит, машина проезжает мимо
+      if (!R.fix) { const ft = rpFrame(R.t + 1.6 * R.speed); R.fix = [ft[0] + Math.cos(ft[2]) * 7, ft[1] - Math.sin(ft[2]) * 7]; }
+      camera.position.set(R.fix[0], 1.3, R.fix[1]);
+    } else camera.position.set(veh.x + sh * 7, 3.2, veh.z + ch * 7);                                          // спереди сверху
+    camera.lookAt(_rpLook);
+  }
+  {
+    $('rpPlay').addEventListener('click', () => { if (!replay) return; replay.play = !replay.play; $('rpPlay').textContent = replay.play ? '⏸' : '▶'; });
+    $('rpSlow').addEventListener('click', () => { if (!replay) return; replay.speed = replay.speed === 1 ? 0.35 : 1; $('rpSlow').textContent = replay.speed === 1 ? '🐢 Замедлить' : '⏩ Обычно'; });
+    $('rpShot').addEventListener('click', () => { if (replay) { replay.shotT = 0; } });
+    $('rpExit').addEventListener('click', () => replayMode(false));
   }
   let wantedShown = -1;
   function updateWanted() {
@@ -1764,6 +1826,7 @@
 
     if (take('KeyM') || take('act:radio')) { radioSt = radioCycle(); }
     if (take('KeyP') || take('act:photo')) photoMode(true);
+    if (take('KeyO') || take('act:replay')) replayMode(!replay);
     if (take('KeyH') || take('act:hazard')) { hazard = !hazard; if (!hazard) hazOn = false; audio.tick(); }
     if (take('KeyT')) setSheet(!$('sheet').classList.contains('open'));
     // свободная камера: V — отлететь, Ctrl — назад к машине
@@ -1795,7 +1858,8 @@
       const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
       inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
     }
-    acc += photo ? 0 : dt;   // фото-режим — пауза
+    if (replay) replayTick(dt); else if (!photo) rpRecord(dt);
+    acc += photo || replay ? 0 : dt;   // фото-режим и повтор — пауза
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
       const hit = collideMap(veh, curMap, CARS[carId]);
@@ -1812,11 +1876,11 @@
     }
     if (curMap && curMap.tl) curMap.tl.update(dt);
     traffic.playerDps = !!CARS[carId].dps;
-    if (!photo) traffic.update(dt, veh, true, { drifting: veh.drift.active && veh.speed > 6, siren: siren.mode !== 'off' || strobesOn });
+    if (!photo && !replay) traffic.update(dt, veh, true, { drifting: veh.drift.active && veh.speed > 6, siren: siren.mode !== 'off' || strobesOn });
     updateWanted();
     if (veh.speed > 1) dailyAdd('km', veh.speed * dt / 1000);
     if (hornActive && !hornCounted) dailyAdd('horn', 1); hornCounted = hornActive;
-    if (!photo) peds.update(dt, veh, traffic.cars);
+    if (!photo && !replay) peds.update(dt, veh, traffic.cars);
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
@@ -1830,12 +1894,12 @@
       burnT += dt; inp.gas = 1;
     } else burnT = 0;
     driftTick(dt, hitNow);
-    if (!photo) tickMission(dt);
+    if (!photo && !replay) tickMission(dt);
     hitNow = 0;
 
     syncView(dt, inp);
     updateEffects(dt);
-    if (freeCam) updateFreeCam(dt); else updateCamera(dt);
+    if (replay) replayCam(); else if (freeCam) updateFreeCam(dt); else updateCamera(dt);
     if (curMap && curMap.update) curMap.update(camera);   // карта: прячем далёкое
     sky.update(dt, camera);
     { // ночь: фонари, фары, свет фар на дороге
