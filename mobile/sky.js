@@ -115,6 +115,14 @@ class Sky {
       if (!isFinite(c[key].r + c[key].g + c[key].b)) c[key].copy(t[key]);       // страховка от «чёрного экрана»
     }
     for (const key of ['sunEl', 'sunAz', 'sunI', 'hemiI', 'exp', 'cloudA', 'stars', 'night', 'env']) { c[key] = L(f[key], t[key]); if (!isFinite(c[key])) c[key] = t[key]; }
+    // дождь: небо и облака серые и плотные, солнце почти пропадает
+    const r = this.rain || 0;
+    if (r > 0.001) {
+      const gk = 1 - 0.78 * c.night, grey = new THREE.Color(0x7f8792).multiplyScalar(gk), dark = new THREE.Color(0x5a616b).multiplyScalar(gk);
+      c.top.lerp(dark, r * 0.85); c.hor.lerp(grey, r * 0.85); c.fog.lerp(grey, r * 0.8);
+      c.cloud.lerp(grey, r); c.cloudShade.lerp(dark.clone().multiplyScalar(0.7), r); c.cloudA = c.cloudA + (1 - c.cloudA) * r;
+      c.sunI *= 1 - 0.72 * r; c.hemiI *= 1 - 0.15 * r; c.stars *= 1 - r; c.exp *= 1 - 0.08 * r;
+    }
     const u = this.dome.material.uniforms;
     u.top.value.copy(c.top); u.hor.value.copy(c.hor); u.bot.value.copy(c.bot); u.disc.value.copy(c.disc); u.stars.value = c.stars; u.night.value = c.night;
     const el = (c.sunEl * Math.PI) / 180, az = (c.sunAz * Math.PI) / 180;
@@ -130,7 +138,9 @@ class Sky {
   sunOffset(out) { const d = this.sunDir || new THREE.Vector3(0.4, 0.8, 0.45); return out.copy(d).multiplyScalar(80); }
   update(dt, cam) {
     this.time += dt;
-    if (this.k < 1) { this.k = Math.min(1, this.k + dt / 2.5); this.apply(this.k * this.k * (3 - 2 * this.k)); }
+    const rt = this.rainT || 0, rn = this.rain || 0, rch = Math.abs(rt - rn) > 0.001;
+    if (rch) this.rain = rn + Math.sign(rt - rn) * Math.min(Math.abs(rt - rn), dt / 3);   // дождь начинается/кончается за ~3 с
+    if (this.k < 1 || rch) { if (this.k < 1) this.k = Math.min(1, this.k + dt / 2.5); this.apply(this.k * this.k * (3 - 2 * this.k)); }
     this.wind.addScaledVector(this.windVel, dt);
     const cu = this.clouds.material.uniforms, R = Math.max(400, cam.far * 1.6);
     this.clouds.position.set(cam.position.x, Math.min(320, cam.far * 0.5), cam.position.z); this.clouds.scale.set(R * 2, R * 2, 1);

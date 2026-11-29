@@ -170,7 +170,7 @@ export class Vehicle {
       const vt = -vwx * sdw + vwy * cdw;         // поперёк колеса
 
       const loadSens = clamp(1 - 0.12 * (fz / fz0 - 1), 0.7, 1.15);
-      let mu = c.mu * (front ? t.gripF : t.gripR) * loadSens;
+      let mu = c.mu * (front ? t.gripF : t.gripR) * loadSens * (this.gripMul || 1);   // gripMul < 1 — мокрый асфальт
       const maxF = mu * fz;
 
       // продольная сила: тяга - тормоз

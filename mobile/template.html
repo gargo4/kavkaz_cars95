@@ -55,6 +55,8 @@
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
   #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: rgba(5,14,10,.62); border: 1px solid rgba(31,224,138,.5); font-weight: 800; font-size: 14px; pointer-events: none; white-space: nowrap; }
   #wanted { position: fixed; right: calc(12px + var(--sar, 0px)); top: calc(92px + var(--sat)); display: none; font-size: 26px; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 0 8px rgba(255,60,40,.8), 0 1px 2px #000; pointer-events: none; animation: wantedBlink 1s steps(2) infinite; }
+  #photoBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; text-align: center; }
+  body.photo #photoBar { display: block; } body.photo #hud, body.photo #quick, body.photo #steer, body.photo #pedals, body.photo #tacho, body.photo #shifter, body.photo #mHud, body.photo #wanted, body.photo #driftBox, body.photo #topbtns, body.photo #toasts { display: none !important; }
   #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
   body.garage #wanted { display: none !important; }
   #mHud.on { display: flex; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
@@ -338,6 +340,7 @@
 <div id="driftBox"><div id="dCur">0</div><div class="dl"><span id="dMul">×1.0</span> · <span id="dAng">0°</span></div></div>
 <div id="driftPop"></div>
 <div id="wanted">☆☆☆</div>
+<div id="photoBar" class="glass"><div class="chips" id="phFx"></div><div class="chips"><button class="chip sel" id="phShot">📸 Снимок</button><button class="chip" id="phExit">✖ Выйти</button></div></div>
 <div id="tacho" class="glass">
   <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
     <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
@@ -366,6 +369,8 @@
   <button class="ibtn sguBtn" data-act="sgu" aria-label="Пульт СГУ"><svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0v6"/><path d="M4 18h16v2.5H4z"/><path d="M12 2.5v2M4.2 5.8l1.5 1.4M19.8 5.8l-1.5 1.4"/></svg></button>
   <button class="ibtn" data-act="blinkL" aria-label="Левый поворотник"><svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6"/><path d="M4 12h16"/></svg></button>
   <button class="ibtn" data-act="blinkR" aria-label="Правый поворотник"><svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H4"/></svg></button>
+  <button class="ibtn" data-act="radio" aria-label="Магнитола"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><path d="M14 12h4M14 15h4M6 8l10-4"/></svg></button>
+  <button class="ibtn" data-act="photo" aria-label="Фото"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
   <button class="ibtn" data-act="horn" aria-label="Клаксон"><svg viewBox="0 0 24 24"><path d="M4 10h4l6-4v12l-6-4H4z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/></svg></button>
   <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
@@ -519,6 +524,14 @@
           <label class="ncust"><span>Свой цвет</span><input type="color" id="neonCustom" value="#00ff88"></label>
           <div class="chips" id="neonModes" style="margin-top:8px"></div>
         </div></div>
+      <div class="card"><h4><i>🏁</i>Наклейки и полосы</h4>
+        <div class="chips" id="decalRow"></div>
+        <div class="chips" id="decalText" style="margin-top:8px"></div>
+        <div class="chips" id="decalCol" style="margin-top:8px"></div></div>
+      <div class="card"><h4><i>🛞</i>Диски</h4><div class="chips" id="rimRow"></div></div>
+      <div class="card"><h4><i>🔥</i>Выхлоп</h4><div class="chips" id="exhRow"></div>
+        <div style="font-size:11px;opacity:.6;margin-top:6px">Спорт и прямоток — громче и с отстрелами.</div></div>
+      <div class="card"><h4><i>📯</i>Клаксон</h4><div class="chips" id="hornRow"></div></div>
       <div class="card"><h4><i>🔧</i>Тонкая настройка</h4>
         <div class="chips"><button class="chip bigbtn" id="gTuneAll">Пружины, сцепление, привод…</button></div></div>
     </div>
@@ -548,6 +561,11 @@
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Музыка в лобби</span><output id="musOut"></output></label><input type="range" id="musVol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Спецсигнал «Хазард»</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div></div>
+    <div class="card"><h3><i>📻</i>Магнитола</h3>
+    <div class="chips" id="radioSt"></div>
+    <div class="row"><label><span>Громкость магнитолы</span><output id="radioOut"></output></label><input type="range" id="radioVol" min="0" max="1" step="0.01"></div>
+    <label class="chip" style="display:inline-block;margin-top:6px;cursor:pointer">🎵 Добавить свои треки<input type="file" id="radioFiles" accept="audio/*" multiple style="display:none"></label>
+    <div style="font-size:11px;opacity:.6;margin-top:6px">Станции играет сам синтезатор игры — своя музыка. «Мои треки» — файлы с твоего устройства, никуда не загружаются. Клавиша <b>M</b> — переключить станцию.</div></div>
     <div class="card"><h3><i>🏙</i>Город</h3>
     <div style="font-size:12px;opacity:.75;margin-bottom:6px">Трафик</div>
     <div class="chips" id="trafModes"></div>
@@ -559,6 +577,8 @@
     <div style="font-size:10px;opacity:.5;margin-top:6px">Модели трафика: «Moskvich 2141», «Mercedes Sprinter» — kuwalol93 (CC BY 4.0); «Police siren» — Epicplayz (CC BY 4.0); «2014 Skoda Octavia» — BloxBloger (CC BY-NC 4.0, только в бесплатной версии). Упрощены для игры.</div></div>
     <div class="card"><h3><i>🌤</i>Небо и время суток</h3>
     <div class="chips" id="skyModes"></div>
+    <div style="font-size:12px;opacity:.75;margin:10px 0 6px">Погода</div><div class="chips" id="weatherRow"></div>
+    <div style="font-size:11px;opacity:.6;margin-top:4px">В дождь асфальт мокрый и скользкий (сцепление −18%), небо серое.</div>
     <div style="font-size:12px;opacity:.75;margin-top:8px">Облака плывут по ветру. Вечером — закат, ночью — звёзды, фонари и фары. Клавиша <b>U</b> — переключить.</div></div>
     <div class="card"><h3><i>🖥</i>Графика</h3>
     <div class="chips" id="quality">
@@ -569,7 +589,7 @@
     <div class="card"><h3><i>⌨</i>Клавиши на ПК</h3>
     <div class="keys">
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
-      <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span><b>Y</b><span>клаксон</span>
+      <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span><b>Y</b><span>клаксон</span><b>M</b><span>магнитола</span><b>P</b><span>фото-режим</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
       <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
     </div></div>

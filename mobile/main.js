@@ -373,7 +373,25 @@
     attachExhaust(view);
     attachPlates(view);
     attachNeon(view);
+    view.sc = sc; applyStyle(view);
     return true;
+  }
+  // ---------- тюнинг+: наклейки, диски, выхлоп (для каждой машины своё) ----------
+  function styleState(id) { let st = null; try { st = JSON.parse(localStorage.getItem('style_' + id) || 'null'); } catch (_) { /* ок */ } return Object.assign({ type: 'none', text: 'КАВКАЗ', col: '#ffffff', rim: 'stock', exh: 'stock' }, st || {}); }
+  function saveStyle(id, st) { try { localStorage.setItem('style_' + id, JSON.stringify(st)); } catch (_) { /* ок */ } }
+  function applyStyle(view) {
+    if (!view) return;
+    const st = styleState(view.id);
+    if (view.decal) { view.decal.parent && view.decal.parent.remove(view.decal); view.decal = null; }
+    if (view.custom && view.sc && st.type !== 'none') {
+      // лучи — в системе кузова: временно ставим машину в начало координат
+      const R = view.root, B = view.body, save = [R.position.clone(), R.rotation.y, B.position.clone(), B.rotation.x, B.rotation.z];
+      R.position.set(0, 0, 0); R.rotation.y = 0; B.position.set(0, 0, 0); B.rotation.x = B.rotation.z = 0; R.updateMatrixWorld(true);
+      try { view.decal = buildDecal(view.sc, st, new Set()); B.add(view.decal); } catch (e) { view.decal = null; }
+      R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
+    }
+    if (view.pivots) paintRims(view.pivots, st.rim);
+    if (view === currentView) audio.setExhaust(st.exh);
   }
 
   // свечение для поворотников
@@ -499,7 +517,7 @@
     attachExhaust(currentView);
     attachPlates(currentView);
     attachNeon(currentView);
-    audio.setCar(CARS[id]);
+    audio.exhaust = styleState(id).exh; audio.setCar(CARS[id]);
     try { localStorage.setItem('car', id); } catch (_) { /* ок */ }
     refreshGarage();
     const view = currentView;
@@ -859,7 +877,13 @@
   // ---------- СГУ: интерфейс ----------
   const siren = new Siren(audio);
   const dpsSiren = new Siren(audio); dpsSiren.vol = 0.5;   // сирена погони ДПС (громкость по расстоянию)
-  const horn = new CarHorn(audio); let hornCounted = false;
+  const horn = new CarHorn(audio); let hornCounted = false, hornActive = false, hornPrev = false, hornSeqT = 0;
+  let hornType = 'std'; try { hornType = localStorage.getItem('hornType') || 'std'; } catch (_) { /* ок */ }
+  HORN_SEQ.double = [[418, 0.16], [0, 0.07], [418, 0.2]]; HORN_SEQ.train = [[185, 0.45], [0, 0.08], [185, 1.1]];
+  const radio = new Radio(audio); let radioSt = 'off', radioVol = 0.6;
+  try { radioSt = localStorage.getItem('radio') || 'off'; radioVol = parseFloat(localStorage.getItem('radioVol') || '0.6'); } catch (_) { /* ок */ }
+  let rainOn = false; try { rainOn = localStorage.getItem('rain') === '1'; } catch (_) { /* ок */ }
+  const rainFx = new Rain(scene, audio, isTouch); let wetShown = -1;
   [['0', 'Нет'], ['1', 'Установить']].forEach(([v, name]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.si = v; b.textContent = name;
     b.addEventListener('click', () => {
@@ -924,7 +948,7 @@
 
   // ---------- вкладка «Тюнинг»: тонировка, подвеска перед/зад, танец ----------
   function refreshTuneTab() {
-    refreshNeonUi();
+    refreshNeonUi(); refreshStyleUi();
     const t = tintLevel(carId);
     $('tint').value = t; $('tintOut').textContent = Math.round(t * 100) + '%';
     $('gRideF').value = tune.rideF; $('rideFOut').textContent = tune.rideF.toFixed(2);
@@ -1250,7 +1274,7 @@
   let kbdQuack = false, kbdMan = false, prevHb = false, prevGround = true;
   audio.onPop = (s) => { if (mode === 'drive' && currentView && currentView.exhaust) fireExhaust(currentView.exhaust, s); };
   function enterGarage() {
-    traffic.wanted = 0; traffic.clear(); horn.set(false);   // погоня и трафик — заново при следующем выезде
+    traffic.wanted = 0; traffic.clear(); horn.set(false); radio.set('off'); photoMode(false);   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
@@ -1268,6 +1292,7 @@
     startAudio();
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
+    radio.set(radioSt);
     setSheet(false);
     applyMap(); spawnAt(); skidCount = 0; skidMesh.count = 0;
     if (currentView) { scene.add(currentView.root); currentView.root.rotation.set(0, 0, 0); }
@@ -1403,6 +1428,83 @@
   function missionResult(title, text) {
     $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
   }
+  function radioCycle() {
+    const name = radio.cycle(); try { localStorage.setItem('radio', radio.st); } catch (_) { /* ок */ }
+    toast('📻 ' + (radio.st === 'mine' && !radio.files.length ? 'Мои треки — добавь музыку в Настройках' : name + (radio.trackName ? ': ' + radio.trackName : '')));
+    refreshRadioUi(); return radio.st;
+  }
+  function refreshRadioUi() {
+    document.querySelectorAll('#radioSt [data-st]').forEach((b) => b.classList.toggle('sel', b.dataset.st === radioSt));
+    const q = document.querySelector('#quick [data-act="radio"]'); if (q) q.classList.toggle('lit', radio.st !== 'off');
+  }
+  {
+    const row = $('radioSt');
+    RADIO_ST.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.st = id; b.textContent = n; row.appendChild(b); });
+    row.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; startAudio(); radioSt = b.dataset.st; try { localStorage.setItem('radio', radioSt); } catch (_) { /* ок */ } if (mode === 'drive') radio.set(radioSt); refreshRadioUi(); });
+    $('radioFiles').addEventListener('change', (e) => { radio.addFiles(e.target.files); toast('🎵 Треков: ' + radio.files.length + ' — станция «Мои треки»'); radioSt = 'mine'; if (mode === 'drive') radio.set('mine'); refreshRadioUi(); });
+    $('radioVol').value = radioVol; $('radioOut').textContent = Math.round(radioVol * 100) + '%';
+    $('radioVol').addEventListener('input', (e) => { radioVol = parseFloat(e.target.value); $('radioOut').textContent = Math.round(radioVol * 100) + '%'; try { localStorage.setItem('radioVol', radioVol); } catch (_) { /* ок */ } });
+    refreshRadioUi();
+    // погода
+    const wr = $('weatherRow');
+    [['0', '☀️ Ясно'], ['1', '🌧 Дождь']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.w = v; b.textContent = n; wr.appendChild(b); });
+    const showW = () => wr.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('sel', (b.dataset.w === '1') === rainOn));
+    wr.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; rainOn = b.dataset.w === '1'; try { localStorage.setItem('rain', rainOn ? '1' : '0'); } catch (_) { /* ок */ } showW(); });
+    showW();
+    // тюнинг+: наклейки, диски, выхлоп, клаксон
+    const mkChips = (el, list, key) => list.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset[key] = id; b.textContent = n; el.appendChild(b); });
+    mkChips($('decalRow'), DECALS, 'dc'); mkChips($('decalText'), DECAL_TEXTS.map((t) => [t, t]), 'dt'); mkChips($('rimRow'), RIMS, 'rim'); mkChips($('exhRow'), EXHAUSTS, 'ex'); mkChips($('hornRow'), HORN_TYPES, 'hn');
+    ['#ffffff', '#111111', '#d01f2a', '#1f6bd0', '#1fe08a', '#ffcf33', '#ff7ab8'].forEach((c) => { const b = document.createElement('button'); b.className = 'chip swatch'; b.dataset.dcol = c; b.style.setProperty('--sw', c); $('decalCol').appendChild(b); });
+    const upd = (fn, rebuild = true) => { const st = styleState(carId); fn(st); saveStyle(carId, st); if (rebuild) applyStyle(currentView); refreshStyleUi(); };
+    $('decalRow').addEventListener('click', (e) => { const b = e.target.closest('[data-dc]'); if (b) upd((st) => { st.type = b.dataset.dc; }); });
+    $('decalText').addEventListener('click', (e) => { const b = e.target.closest('[data-dt]'); if (b) upd((st) => { st.text = b.dataset.dt; st.type = 'side'; }); });
+    $('decalCol').addEventListener('click', (e) => { const b = e.target.closest('[data-dcol]'); if (b) upd((st) => { st.col = b.dataset.dcol; }); });
+    $('rimRow').addEventListener('click', (e) => { const b = e.target.closest('[data-rim]'); if (b) upd((st) => { st.rim = b.dataset.rim; }); });
+    $('exhRow').addEventListener('click', (e) => { const b = e.target.closest('[data-ex]'); if (b) { startAudio(); upd((st) => { st.exh = b.dataset.ex; }); } });
+    $('hornRow').addEventListener('click', (e) => { const b = e.target.closest('[data-hn]'); if (!b) return; startAudio(); hornType = b.dataset.hn; try { localStorage.setItem('hornType', hornType); } catch (_) { /* ок */ }
+      if (hornType !== 'std') playHornSeq(audio, hornType, vol); else { horn.set(true, vol); setTimeout(() => horn.set(false, vol), 350); } refreshStyleUi(); });
+  }
+  function refreshStyleUi() {
+    const st = styleState(carId);
+    document.querySelectorAll('#decalRow [data-dc]').forEach((b) => b.classList.toggle('sel', b.dataset.dc === st.type));
+    document.querySelectorAll('#decalText [data-dt]').forEach((b) => b.classList.toggle('sel', b.dataset.dt === st.text && st.type === 'side'));
+    document.querySelectorAll('#decalCol [data-dcol]').forEach((b) => b.classList.toggle('sel', b.dataset.dcol === st.col));
+    $('decalText').style.display = st.type === 'side' ? '' : 'none';
+    $('decalCol').style.display = st.type === 'stripes' || st.type === 'side' ? '' : 'none';
+    document.querySelectorAll('#rimRow [data-rim]').forEach((b) => b.classList.toggle('sel', b.dataset.rim === st.rim));
+    document.querySelectorAll('#exhRow [data-ex]').forEach((b) => b.classList.toggle('sel', b.dataset.ex === st.exh));
+    document.querySelectorAll('#hornRow [data-hn]').forEach((b) => b.classList.toggle('sel', b.dataset.hn === hornType));
+  }
+  // ---------- фото-режим: пауза, камера вокруг машины, фильтры, сохранить с подписью ----------
+  const PHOTO_FX = [['none', 'Обычный', ''], ['warm', 'Тёплый', 'sepia(.25) saturate(1.25) contrast(1.05)'], ['noir', 'Ч/Б', 'grayscale(1) contrast(1.25)'], ['vivid', 'Сочный', 'saturate(1.6) contrast(1.12)'], ['film', 'Плёнка', 'sepia(.35) contrast(.92) brightness(1.05) saturate(.9)']];
+  let photo = false, photoFx = 0;
+  function photoMode(on) {
+    if (on === photo) return; photo = on;
+    document.body.classList.toggle('photo', on);
+    $('c').style.filter = on ? PHOTO_FX[photoFx][2] : '';
+    if (on) { orbit.yaw = 0.8; orbit.pitch = 0.15; toast('📸 Фото-режим: крути камеру пальцем/мышью'); }
+  }
+  {
+    const fr = $('phFx');
+    PHOTO_FX.forEach(([id, n], i) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.i = i; b.textContent = n; fr.appendChild(b); });
+    const showFx = () => fr.querySelectorAll('[data-i]').forEach((b) => b.classList.toggle('sel', +b.dataset.i === photoFx));
+    fr.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; photoFx = +b.dataset.i; $('c').style.filter = PHOTO_FX[photoFx][2]; showFx(); });
+    showFx();
+    $('phExit').addEventListener('click', () => photoMode(false));
+    $('phShot').addEventListener('click', () => {
+      // кадр: рендер → в canvas с фильтром и подписью → скачать
+      renderer.render(scene, camera);
+      const src = renderer.domElement, cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+      const g = cv.getContext('2d'); g.filter = PHOTO_FX[photoFx][2] || 'none'; g.drawImage(src, 0, 0); g.filter = 'none';
+      if (PHOTO_FX[photoFx][0] === 'film' || PHOTO_FX[photoFx][0] === 'noir') {   // виньетка
+        const gr = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.35, cv.width / 2, cv.height / 2, cv.height * 0.85); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+      }
+      const fs = Math.round(cv.height * 0.035); g.font = `900 ${fs}px Arial, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.85)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
+      g.fillText('kavkaz_cars · ' + CARS[carId].name, cv.width - fs, cv.height - fs);
+      const a = document.createElement('a'); a.download = 'kavkaz_cars_' + Date.now() + '.png'; a.href = cv.toDataURL('image/png'); a.click();
+      toast('📸 Снимок сохранён');
+    });
+  }
   let wantedShown = -1;
   function updateWanted() {
     const w = traffic.wanted; if (w === wantedShown) return; wantedShown = w;
@@ -1435,7 +1537,7 @@
       M.total += dt; if (d > lo && d < hi) M.inForm += dt;
       if (hazard) M.haz += dt;
       M.lostT = d > 80 ? M.lostT + dt : 0;
-      const hornNow = horn.on;
+      const hornNow = hornActive;
       if (wed && M.zones) M.zones.forEach(([x, z], i) => {
         if (!M.zoneHit[i] && hornNow && Math.hypot(veh.x - x, veh.z - z) < 14) { M.zoneHit[i] = true; M.honks++; M.rings[i].visible = false; toast('📯 Посигналил! ' + M.honks + ' / 3'); audio.tick(); }
       });
@@ -1630,17 +1732,30 @@
     if (take('act:sgu')) { $('sgu').classList.toggle('open'); refreshSguUi(); }
     siren.update(dt);
     {   // клаксон (B / кнопка) и сирена ДПС в погоне
-      horn.set(mode === 'drive' && (keys.has('KeyY') || act.has('horn')), vol);
+      const hp = mode === 'drive' && (keys.has('KeyY') || act.has('horn'));
+      if (hornType === 'std') { horn.set(hp, vol); hornActive = hp; }
+      else { horn.set(false, vol); if (hp && !hornPrev) hornSeqT = playHornSeq(audio, hornType, vol); hornSeqT -= dt; hornActive = hornSeqT > 0; }
+      hornPrev = hp;
       const dch = mode === 'drive' ? traffic.nearestChaser(veh.x, veh.z) : Infinity;
       if (dch < 400) { const m = dch < 45 ? 'yelp' : 'wail'; if (dpsSiren.mode !== m) dpsSiren.setMode(m); dpsSiren.vol = 0.55 * Math.pow(Math.max(0, 1 - dch / 400), 1.4); }
       else if (dpsSiren.mode !== 'off') dpsSiren.setMode('off');
       dpsSiren.masterVol = vol; dpsSiren.update(dt);
+    }
+    {   // дождь и магнитола
+      sky.rainT = rainOn ? 1 : 0;
+      const rk = sky.rain || 0;
+      rainFx.update(dt, camera, mode === 'drive' ? rk : 0, vol);
+      if (Math.abs(rk - wetShown) > 0.02) { wetShown = rk; if (curMap && curMap.setWet) curMap.setWet(rk); }
+      veh.gripMul = 1 - 0.18 * rk;
+      if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);
     if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') enterGarage(); }
 
     if (mode === 'garage') { garageFrame(dt); return; }
 
+    if (take('KeyM') || take('act:radio')) { radioSt = radioCycle(); }
+    if (take('KeyP') || take('act:photo')) photoMode(true);
     if (take('KeyH') || take('act:hazard')) { hazard = !hazard; if (!hazard) hazOn = false; audio.tick(); }
     if (take('KeyT')) setSheet(!$('sheet').classList.contains('open'));
     // свободная камера: V — отлететь, Ctrl — назад к машине
@@ -1672,7 +1787,7 @@
       const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
       inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
     }
-    acc += dt;
+    acc += photo ? 0 : dt;   // фото-режим — пауза
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
       const hit = collideMap(veh, curMap, CARS[carId]);
@@ -1689,11 +1804,11 @@
     }
     if (curMap && curMap.tl) curMap.tl.update(dt);
     traffic.playerDps = !!CARS[carId].dps;
-    traffic.update(dt, veh, true, { drifting: veh.drift.active && veh.speed > 6, siren: siren.mode !== 'off' || strobesOn });
+    if (!photo) traffic.update(dt, veh, true, { drifting: veh.drift.active && veh.speed > 6, siren: siren.mode !== 'off' || strobesOn });
     updateWanted();
     if (veh.speed > 1) dailyAdd('km', veh.speed * dt / 1000);
-    if (horn.on && !hornCounted) dailyAdd('horn', 1); hornCounted = horn.on;
-    peds.update(dt, veh, traffic.cars);
+    if (hornActive && !hornCounted) dailyAdd('horn', 1); hornCounted = hornActive;
+    if (!photo) peds.update(dt, veh, traffic.cars);
     if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
@@ -1707,7 +1822,7 @@
       burnT += dt; inp.gas = 1;
     } else burnT = 0;
     driftTick(dt, hitNow);
-    tickMission(dt);
+    if (!photo) tickMission(dt);
     hitNow = 0;
 
     syncView(dt, inp);

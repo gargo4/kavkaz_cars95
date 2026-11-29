@@ -1,0 +1,253 @@
+// ===================================================== Атмосфера и тюнинг+
+// Дождь (капли вокруг камеры + шум), магнитола (свои радиостанции из синтезатора + свои треки),
+// мелодичные клаксоны, наклейки/полосы/крыша/диски на машине.
+
+// ---------------- Дождь ----------------
+class Rain {
+  constructor(scene, audio, lowSpec) {
+    this.audio = audio; this.k = 0; this.N = lowSpec ? 700 : 1600; this.box = [70, 32, 70];
+    const pos = new Float32Array(this.N * 6), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    this.drops = new Float32Array(this.N * 3);
+    for (let i = 0; i < this.N; i++) { this.drops[i * 3] = (Math.random() - 0.5) * this.box[0]; this.drops[i * 3 + 1] = Math.random() * this.box[1]; this.drops[i * 3 + 2] = (Math.random() - 0.5) * this.box[2]; }
+    this.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaebdcc, transparent: true, opacity: 0, depthWrite: false }));
+    this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh);
+    this.snd = null;
+  }
+  _sound() {
+    if (this.snd || !this.audio.ctx) return this.snd;
+    const ctx = this.audio.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.4;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(ctx.destination); src.start();
+    this.snd = g; return g;
+  }
+  update(dt, cam, k, vol) {
+    this.k = k;
+    const on = k > 0.02; this.mesh.visible = on;
+    try { const g = this._sound(); if (g) g.gain.setTargetAtTime(0.09 * k * vol, this.audio.ctx.currentTime, 0.3); } catch (_) { /* без звука */ }
+    if (!on) return;
+    this.mesh.material.opacity = 0.42 * k;
+    const p = this.mesh.geometry.attributes.position.array, D = this.drops, [bx, by, bz] = this.box;
+    const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, fall = 22 * dt, wx = 1.6, n = Math.floor(this.N * k);
+    for (let i = 0; i < this.N; i++) {
+      let x = D[i * 3], y = D[i * 3 + 1] - fall, z = D[i * 3 + 2];
+      if (y < 0) { y += by; x = (Math.random() - 0.5) * bx; z = (Math.random() - 0.5) * bz; }
+      D[i * 3] = x; D[i * 3 + 1] = y; D[i * 3 + 2] = z;
+      // капли «привязаны» к камере по кругу (камера едет — дождь вокруг неё)
+      const X = cx + ((((x - cx) % bx) + bx * 1.5) % bx) - bx / 2, Z = cz + ((((z - cz) % bz) + bz * 1.5) % bz) - bz / 2, Y = Math.max(0, cy - 8) + y;
+      const j = i * 6;
+      if (i >= n) { p[j] = p[j + 3] = X; p[j + 1] = p[j + 4] = -50; p[j + 2] = p[j + 5] = Z; continue; }
+      p[j] = X; p[j + 1] = Y; p[j + 2] = Z; p[j + 3] = X + wx * 0.03; p[j + 4] = Y + 0.75; p[j + 5] = Z;
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---------------- Магнитола ----------------
+// Станции — синтезатор в реальном времени (своя музыка, без чужих прав):
+//  «Кавказ FM» — лезгинка-ритм (доли + барабан) и мелодия в «восточном» ладу;
+//  «Ночной Гудермес» — медленный лоу-фай бит с аккордами;  «Трасса 95» — быстрый электро-бит.
+// «Мои треки» — свои mp3 с телефона/компа (играют только у тебя, никуда не загружаются).
+const RADIO_ST = [['off', 'Выкл'], ['kavkaz', 'Кавказ FM'], ['night', 'Ночной Гудермес'], ['road', 'Трасса 95'], ['mine', 'Мои треки']];
+class Radio {
+  constructor(audio) { this.audio = audio; this.st = 'off'; this.vol = 0.5; this.next = 0; this.step = 0; this.files = []; this.fileIdx = 0; this.el = null; }
+  _bus() {
+    if (this.bus || !this.audio.ctx) return this.bus;
+    const ctx = this.audio.ctx; this.bus = ctx.createGain(); this.bus.gain.value = 0.5;
+    // «динамики в машине»: чуть срезан низ и верх
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000;
+    this.bus.connect(hp); hp.connect(lp); lp.connect(ctx.destination);
+    return this.bus;
+  }
+  set(st) {
+    this.st = st; this.step = 0; this.next = this.audio.ctx ? this.audio.ctx.currentTime + 0.1 : 0;
+    if (this.el) { this.el.pause(); }
+    if (st === 'mine') this._playFile();
+  }
+  cycle() { const i = RADIO_ST.findIndex((s) => s[0] === this.st); this.set(RADIO_ST[(i + 1) % RADIO_ST.length][0]); return RADIO_ST.find((s) => s[0] === this.st)[1]; }
+  addFiles(list) { this.files = Array.from(list).filter((f) => /audio|mp3|ogg|m4a|wav/i.test(f.type + f.name)); this.fileIdx = 0; if (this.st === 'mine') this._playFile(); }
+  _playFile() {
+    if (!this.files.length) return;
+    if (!this.el) { this.el = new Audio(); this.el.addEventListener('ended', () => { this.fileIdx = (this.fileIdx + 1) % this.files.length; this._playFile(); }); }
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(this.files[this.fileIdx]); this.el.src = this.url; this.el.volume = Math.min(1, this.vol); this.el.play().catch(() => {});
+  }
+  get trackName() { return this.st === 'mine' && this.files.length ? this.files[this.fileIdx].name.replace(/\.[^.]+$/, '') : ''; }
+  nextTrack() { if (this.st === 'mine' && this.files.length) { this.fileIdx = (this.fileIdx + 1) % this.files.length; this._playFile(); } }
+  // ноты: удар барабана, бас, мелодия
+  _drum(t, kind, g0) {
+    const ctx = this.audio.ctx, bus = this._bus();
+    if (kind === 'k') {   // бочка / доли
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+      g.gain.setValueAtTime(0.9 * g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.3);
+    } else {              // хлопок/обод: шум
+      const len = 0.08, b = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const s = ctx.createBufferSource(); s.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 's' ? 1800 : 6000;
+      const g = ctx.createGain(); g.gain.value = (kind === 's' ? 0.6 : 0.18) * g0; s.connect(f); f.connect(g); g.connect(bus); s.start(t);
+    }
+  }
+  _note(t, f, len, type, g0, glide) {
+    const ctx = this.audio.ctx, o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (glide) o.frequency.exponentialRampToValueAtTime(f * glide, t + len * 0.5);
+    lp.type = 'lowpass'; lp.frequency.value = type === 'sawtooth' ? 2200 : 4000;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(g0, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(lp); lp.connect(g); g.connect(this._bus()); o.start(t); o.stop(t + len + 0.05);
+  }
+  update(vol) {
+    this.vol = vol;
+    if (this.el) this.el.volume = Math.min(1, vol);
+    const ctx = this.audio.ctx; if (!ctx || this.st === 'off' || this.st === 'mine') return;
+    const bus = this._bus(); bus.gain.setTargetAtTime(0.42 * vol, ctx.currentTime, 0.1);
+    const bpm = this.st === 'kavkaz' ? 132 : this.st === 'night' ? 78 : 124, sp = 60 / bpm / 2;   // восьмые
+    if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
+    while (this.next < ctx.currentTime + 0.25) {
+      const t = this.next, s = this.step % 16, bar = Math.floor(this.step / 16) % 8;
+      // лад «хиджаз»: D Eb F# G A Bb C
+      const sc = [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 523.25, 587.33];
+      if (this.st === 'kavkaz') {
+        if ([0, 3, 6, 8, 11, 14].includes(s)) this._drum(t, 'k', s === 0 || s === 8 ? 1 : 0.6);
+        if ([4, 12].includes(s)) this._drum(t, 's', 0.9);
+        if (s % 2 === 1) this._drum(t, 'h', 0.6);
+        if (s % 4 === 0) this._note(t, [73.42, 73.42, 77.78, 73.42, 98, 92.5, 77.78, 73.42][bar] , sp * 3, 'triangle', 0.35);
+        const mel = [0, 2, 3, 4, 3, 2, 1, 0, 4, 5, 4, 3, 2, 3, 1, 0];
+        if (s % 2 === 0 && bar % 2 === 1) this._note(t, sc[(mel[(s + bar * 3) % 16]) % 8] * 2, sp * 1.6, 'sawtooth', 0.08);
+        else if (s % 4 === 0) this._note(t, sc[mel[(s / 2 + bar) % 16] % 8] * 2, sp * 3.5, 'square', 0.05);
+      } else if (this.st === 'night') {
+        if (s === 0 || s === 10) this._drum(t, 'k', 0.8);
+        if (s === 4 || s === 12) this._drum(t, 's', 0.55);
+        if (s % 2 === 0) this._drum(t, 'h', 0.35);
+        if (s === 0) { const ch = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [164.8, 207.7, 246.9]][bar % 4]; ch.forEach((f) => this._note(t, f, sp * 15, 'triangle', 0.06)); this._note(t, ch[0] / 2, sp * 7, 'sine', 0.3); }
+        if (s === 8) this._note(t, [110, 87.3, 98, 82.4][bar % 4], sp * 7, 'sine', 0.25);
+      } else {
+        if (s % 4 === 0) this._drum(t, 'k', 1);
+        if (s % 8 === 4) this._drum(t, 's', 0.7);
+        this._drum(t, 'h', s % 2 ? 0.5 : 0.25);
+        const root = [55, 55, 65.4, 49][bar % 4];
+        this._note(t, root * (s % 4 === 2 ? 2 : 1), sp * 0.9, 'sawtooth', 0.2);
+        if (s % 4 === 3 && bar % 2) this._note(t, root * 8 * [1, 1.5, 1.335, 1.2][(s + bar) % 4], sp * 1.8, 'square', 0.04);
+      }
+      this.next += sp; this.step++;
+    }
+  }
+}
+
+// ---------------- Мелодичные клаксоны ----------------
+// своя мелодия на «дудке»; «Кукарача» — народная (общественное достояние)
+const HORN_TYPES = [['std', 'Обычный'], ['double', 'Двойной'], ['cucaracha', 'Кукарача'], ['kavkaz', 'Кавказский'], ['train', 'Паровоз']];
+const HORN_SEQ = {
+  cucaracha: [[392, 0.12], [392, 0.12], [392, 0.12], [523.3, 0.36], [659.3, 0.3], [0, 0.08], [392, 0.12], [392, 0.12], [392, 0.12], [523.3, 0.36], [659.3, 0.45]],
+  kavkaz: [[587.3, 0.14], [622.3, 0.14], [740, 0.14], [784, 0.3], [740, 0.14], [622.3, 0.14], [587.3, 0.4]],
+};
+function playHornSeq(audio, type, masterVol) {
+  const ctx = audio.ctx; if (!ctx || !HORN_SEQ[type]) return 0;
+  let t = ctx.currentTime + 0.01;
+  const out = ctx.createGain(); out.gain.value = 0.08 * masterVol; out.connect(ctx.destination);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(out);
+  for (const [f, d] of HORN_SEQ[type]) {
+    if (f) for (const k of [1, 1.26]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.01); g.gain.setValueAtTime(0.6, t + d - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(lp); o.start(t); o.stop(t + d + 0.02);
+    }
+    t += d;
+  }
+  return t - ctx.currentTime;
+}
+
+// ---------------- Наклейки, полосы, крыша, диски ----------------
+// Всё строится лучами по поверхности кузова (как ливрея ДПС), поэтому ложится по форме любой машины.
+const DECALS = [['none', 'Нет'], ['stripes', 'Гоночные полосы'], ['side', 'Надпись на борту'], ['num', 'Номер 95 на двери'], ['roof', 'Чёрная крыша']];
+const DECAL_TEXTS = ['КАВКАЗ', 'ГУДЕРМЕС', 'BPAN', '95 RUS', 'ЛОУ'];
+const RIMS = [['stock', 'Заводские'], ['black', 'Чёрные'], ['chrome', 'Хром'], ['gold', 'Золото'], ['white', 'Белые'], ['red', 'Красные']];
+const RIM_COL = { black: [0x151515, 0.4, 0.6], chrome: [0xf2f4f6, 1.0, 0.08], gold: [0xd4a63a, 1.0, 0.2], white: [0xf0f0ee, 0.1, 0.35], red: [0xb3201c, 0.3, 0.35] };
+const EXHAUSTS = [['stock', 'Заводской'], ['sport', 'Спорт'], ['straight', 'Прямоток']];
+
+// поверхность сверху: сетка лучей вниз в прямоугольнике [x0,x1]×[z0,z1]; ok(hit) — брать ли точку
+function topSkin(meshes, x0, x1, z0, z1, nx, step, top, ok, mat, lift = 0.012) {
+  const rc = new THREE.Raycaster(), P = [], I = [], UV = [], idx = [];
+  const nz = Math.max(2, Math.round((z1 - z0) / step) + 1);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + (x1 - x0) * (i / (nx - 1)), z = z0 + (z1 - z0) * (j / (nz - 1));
+    rc.set(new THREE.Vector3(x, top, z), new THREE.Vector3(0, -1, 0));
+    const h = rc.intersectObjects(meshes, false)[0];
+    if (h && ok(h)) { idx.push(P.length / 3); P.push(x, h.point.y + lift, z); UV.push(i / (nx - 1), j / (nz - 1)); }
+    else idx.push(-1);
+  }
+  for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+    const a = idx[j * nx + i], b = idx[j * nx + i + 1], c = idx[(j + 1) * nx + i], d = idx[(j + 1) * nx + i + 1];
+    if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+    const ya = P[a * 3 + 1], yb = P[b * 3 + 1], yc = P[c * 3 + 1], yd = P[d * 3 + 1];
+    if (Math.max(ya, yb, yc, yd) - Math.min(ya, yb, yc, yd) > step * 2.5) continue;   // обрыв (край стекла/кузова) — дыра
+    I.push(a, c, b, b, c, d);
+  }
+  if (!I.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
+  return new THREE.Mesh(g, mat);
+}
+// лента по борту (как у ДПС): лучи сбоку
+function sideSkin(meshes, y0, y1, z0, z1, side, mat) {
+  const rc = new THREE.Raycaster(), P = [], UV = [], I = []; let n = 0;
+  const hitX = (y, z) => { rc.set(new THREE.Vector3(side * 5, y, z), new THREE.Vector3(-side, 0, 0)); const h = rc.intersectObjects(meshes, false)[0]; return h && !(h.object.material && h.object.material.transparent) ? h.point.x : null; };
+  for (let z = z0; z <= z1 + 1e-6; z += 0.08) {
+    const xa = hitX(y0, z), xb = hitX(y1, z); if (xa == null || xb == null) continue;
+    P.push(xa + side * 0.012, y0, z, xb + side * 0.012, y1, z); const u = (z - z0) / (z1 - z0); UV.push(u, 0, u, 1); n++;
+  }
+  for (let i = 0; i < n - 1; i++) { const a = i * 2; if (side > 0) I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  if (!I.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat);
+  if (side > 0) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
+  return m;
+}
+function textTex(text, fg, bg, w = 1024, h = 160, font = 'italic 900 120px Arial, sans-serif') {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); } else g.clearRect(0, 0, w, h);
+  g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 6);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+// построить наклейку на кузове (body — группа кузова в своей системе координат, машина стоит в начале координат)
+function buildDecal(body, st, excl) {
+  const meshes = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible) meshes.push(o); });
+  const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
+  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z, top = box.max.y + 1;
+  const notGlass = (h) => !(h.object.material && (h.object.material.transparent || /glass|стекл|window/i.test(h.object.material.name || '')));
+  const col = new THREE.Color(st.col || '#ffffff'), grp = new THREE.Group(); grp.name = 'decal';
+  const mat = (o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  if (st.type === 'stripes') {
+    for (const sx of [-1, 1]) { const m = topSkin(meshes, sx * 0.12, sx * 0.36, box.min.z + 0.05, box.max.z - 0.05, 4, 0.09, top, notGlass, mat()); if (m) grp.add(m); }
+  } else if (st.type === 'roof') {
+    const m = topSkin(meshes, box.min.x + W * 0.17, box.max.x - W * 0.17, box.min.z + L * 0.3, box.max.z - L * 0.3, 12, 0.08, top, (h) => notGlass(h) && h.point.y > box.min.y + H * 0.8, new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.008);
+    if (m) grp.add(m);
+  } else if (st.type === 'side') {
+    const tex = textTex(st.text || 'КАВКАЗ', '#ffffff', null);
+    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.3, box.min.y + H * 0.46, box.min.z + L * 0.22, box.max.z - L * 0.22, sx, mat({ map: tex, transparent: true, alphaTest: 0.3 })); if (m) grp.add(m); }
+  } else if (st.type === 'num') {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111'; g.font = '900 150px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('95', 128, 138);
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
+    const zc = box.min.z + L * 0.56, r = Math.min(0.32, H * 0.2);
+    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.32 - r, box.min.y + H * 0.32 + r, zc - r, zc + r, sx, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); if (m) grp.add(m); }
+  }
+  grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return grp;
+}
+// диски: перекрасить всё «светлое» в колёсах (шина тёмная — остаётся)
+function paintRims(wheelRoots, kind) {
+  for (const root of wheelRoots) root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach((m, i) => {
+      if (!m.userData.rimOrig) m.userData.rimOrig = { c: m.color ? m.color.getHex() : 0, me: m.metalness, ro: m.roughness };
+      const og = m.userData.rimOrig, lum = new THREE.Color(og.c).getHSL({}).l;
+      if (lum < 0.16 && !m.map) return;   // резина
+      if (kind === 'stock' || !RIM_COL[kind]) { if (m.color) m.color.setHex(og.c); m.metalness = og.me; m.roughness = og.ro; return; }
+      const [c, me, ro] = RIM_COL[kind]; if (m.color) m.color.setHex(c); m.metalness = me; m.roughness = ro; void i;
+    });
+  });
+}

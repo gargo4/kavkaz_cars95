@@ -204,10 +204,14 @@ export class AudioFX {
     if (prof) this.wNode.port.postMessage({ profile: prof });
   }
 
+  setExhaust(k) { this.exhaust = k; if (this._cfg) this.setCar(this._cfg); }
   // звук мотора выбранной машины
   setCar(cfg) {
     this._cfg = cfg;
     this.eng = { ...ENGINE_DEFAULT, ...((cfg && cfg.engine) || {}) };
+    // выхлоп (тюнинг): спорт — громче и звонче, с отстрелами; прямоток — ещё громче, грубее
+    if (this.exhaust === 'sport') Object.assign(this.eng, { lp: this.eng.lp * 1.35, vol: this.eng.vol * 1.25, pops: true, rough: Math.min(1, this.eng.rough + 0.05) });
+    else if (this.exhaust === 'straight') Object.assign(this.eng, { lp: this.eng.lp * 1.8, vol: this.eng.vol * 1.5, pops: true, rough: Math.min(1, this.eng.rough + 0.18) });
     this.vmax = (cfg && cfg.vmax) || 50;
     this.box = new Gearbox(); this.rpmS = this.eng.idle; this.boost = 0;
     if (!this.ctx) return;

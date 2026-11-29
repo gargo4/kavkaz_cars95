@@ -711,7 +711,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   });
   const asph = new THREE.MeshStandardMaterial({ map: asphaltMap.clone(), roughness: 0.9 }); asph.map.repeat.set(1, 1); asph.map.needsUpdate = true;
   group.add(road.mesh(asph));
-  group.add(walk.mesh(new THREE.MeshStandardMaterial({ map: tileTex('#9c9a94', 'rgba(60,60,60,.35)', 4), roughness: 0.95 })));
+  const walkM = new THREE.MeshStandardMaterial({ map: tileTex('#9c9a94', 'rgba(60,60,60,.35)', 4), roughness: 0.95 });
+  group.add(walk.mesh(walkM));
   group.add(paint.mesh(new THREE.MeshBasicMaterial({ color: 0xe9e9e2, toneMapped: false })));
 
   // ---------------- здания ----------------
@@ -1514,6 +1515,11 @@ function buildGudermes(asphaltMap, lowSpec) {
     poolMat.opacity = Math.max(0, n - 0.2) * 0.9; poolMeshes.forEach((m) => { m.userData.night = n > 0.25; });
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
   };
+  // мокрый асфальт: темнее и блестит (отражает небо и фары)
+  const setWet = (k) => {
+    asph.roughness = 0.9 - 0.62 * k; asph.metalness = 0.15 * k; asph.color.setScalar(1 - 0.38 * k); asph.envMapIntensity = 1 + 1.5 * k;
+    walkM.roughness = 0.95 - 0.5 * k; walkM.color.setScalar(1 - 0.3 * k);
+  };
   const update2 = (cam) => { update(cam); if (lastNight < 0.25) poolMeshes.forEach((m) => { m.visible = false; }); };
   // полосы для трафика в координатах мира: ns — вдоль z (x = const), ew — вдоль x (z = const)
   const lanes = roads.map((r) => {
@@ -1527,7 +1533,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, lanes };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов
