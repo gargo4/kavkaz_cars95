@@ -34,13 +34,30 @@ export function engineHarmonics(eng, H = 120) {
 }
 
 // Коробка-автомат. Возвращает обороты по скорости колёс; переключается по оборотам и газу.
+export const GEAR_TOPS = [0.3, 0.48, 0.64, 0.78, 0.9, 1.0];
 export class Gearbox {
-  constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; }
+  constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; this.manual = false; this.blockT = 0; this.req = 0; this.grind = 0; }
+  // механика: запрос переключения (+1 / -1); газ в момент переключения → скрежет и передача «не сразу»
+  request(dir) { this.req = dir; }
+  tops(vmax) { return GEAR_TOPS.map((k) => k * vmax); }
   update(dt, vWheel, vmax, throttle, eng) {
-    const tops = [0.3, 0.48, 0.64, 0.78, 0.9, 1.0].map((k) => k * vmax);
-    this.shiftT += dt;
+    const tops = GEAR_TOPS.map((k) => k * vmax);
+    this.shiftT += dt; this.blockT = Math.max(0, this.blockT - dt);
     const rpmIn = (g) => (eng.red * 1.0 * Math.abs(vWheel)) / tops[g - 1];
-    let shifted = 0;
+    let shifted = 0; this.grind = 0;
+    if (this.manual) {
+      if (this.req) {
+        const dir = this.req, ng = this.gear + dir; this.req = 0;
+        if (ng >= 1 && ng <= 6) {
+          // вниз на высоких оборотах — мотор улетел бы за красную зону: передача не включается, только скрежет
+          if (dir < 0 && rpmIn(ng) > eng.red * 1.18) { this.grind = 2; return this._out(rpmIn, throttle, eng, 0); }
+          this.grind = throttle > 0.3 ? 1 : 0;            // без сцепления: газ надо отпустить
+          this.gear = ng; this.shiftT = 0; shifted = dir;
+          this.blockT = this.grind ? 0.45 : 0.12;
+        }
+      }
+      return this._out(rpmIn, throttle, eng, shifted);
+    }
     if (this.shiftT > 0.35) {
       const up = eng.red * (0.6 + 0.35 * throttle);
       if (this.gear < 6 && rpmIn(this.gear) > up) { this.gear++; this.shiftT = 0; shifted = 1; }
@@ -51,6 +68,14 @@ export class Gearbox {
     const slip = eng.idle + throttle * (eng.red * 0.5 - eng.idle);
     if (this.gear === 1) rpm = Math.max(rpm, slip);   // как гидротрансформатор: держит обороты «сваливания», потом растут со скоростью
     rpm = Math.max(eng.idle, rpm);
+    return { rpm, shifted };
+  }
+  _out(rpmIn, throttle, eng, shifted) {
+    let rpm = rpmIn(this.gear);
+    // механика: на малой скорости сцепление пробуксовывает (трогаемся на любой передаче, но на высокой — вяло)
+    const slip = eng.idle + throttle * (eng.red * 0.42 - eng.idle) / this.gear;
+    rpm = Math.max(eng.idle, rpm, rpm < eng.red * 0.3 ? slip : 0);
+    if (this.blockT > 0 && throttle > 0.2) rpm = Math.min(eng.red, rpm + throttle * eng.red * 0.35);   // передача не включилась — мотор ревёт вхолостую
     return { rpm, shifted };
   }
 }
@@ -371,6 +396,20 @@ export class AudioFX {
   }
 
   // щелчок ручника (храповик)
+  // скрежет шестерён: металлический шум + дребезг, «машине плохо»
+  grind(s = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, dur = 0.42 * s;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(2600, t); bp.frequency.linearRampToValueAtTime(1500, t + dur); bp.Q.value = 6;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * s, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const am = ctx.createOscillator(); am.type = 'square'; am.frequency.value = 46; const amg = ctx.createGain(); amg.gain.value = 0.5;
+    am.connect(amg); amg.connect(g.gain);
+    n.connect(bp); bp.connect(g); g.connect(this.master); n.start(t, Math.random()); n.stop(t + dur + 0.05); am.start(t); am.stop(t + dur + 0.05);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(90, t + dur);
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.12 * s, t); og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
   click() {
     if (!this.ctx) return;
     const ctx = this.ctx, t0 = ctx.currentTime;

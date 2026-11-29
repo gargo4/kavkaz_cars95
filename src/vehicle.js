@@ -107,7 +107,13 @@ export class Vehicle {
       if (this.u < -0.8) brk = gas;               // едем назад, жмём газ → сначала тормозим
       else {
         const fade = clamp((c.vmax - this.u) / (c.vmax * 0.08), 0, 1);
-        Fe = gas * Math.min(c.peakForce, (c.power * t.power) / Math.max(this.u, 3)) * fade;
+        if (inp.gearCap) {
+          // механика: на передаче мотор крутит колёса до своей красной зоны (дальше — отсечка),
+          // мощность зависит от оборотов (высокая передача на малой скорости — вяло),
+          // на 1–3 передачах больше тяги — колёса легко срываются в занос
+          const lim = clamp((inp.gearCap * 1.01 - this.u) / (inp.gearCap * 0.03), 0, 1);
+          Fe = inp.gearBlock ? 0 : gas * Math.min(c.peakForce * inp.gearMul, (c.power * t.power * inp.gearPf) / Math.max(this.u, 3)) * fade * lim;
+        } else Fe = gas * Math.min(c.peakForce, (c.power * t.power) / Math.max(this.u, 3)) * fade;
       }
     }
     // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)

@@ -53,6 +53,16 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
+  #tacho { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--sab)); width: 118px; height: 118px; border-radius: 50%; padding: 0; pointer-events: none; }
+  #tacho svg { width: 100%; height: 100%; }
+  #tacho.shift circle:first-child { stroke: #ff3b30; stroke-width: 3; animation: shiftBlink .18s steps(2) infinite; }
+  @keyframes shiftBlink { 50% { stroke-opacity: .15; } }
+  body.garage #tacho { display: none; }
+  @media (max-aspect-ratio: 6/5) { #tacho { width: 96px; height: 96px; bottom: calc(150px + var(--sab)); } }
+  #shifter { grid-column: 1; grid-row: 1; display: none; flex-direction: column; gap: 6px; align-self: end; justify-self: center; }
+  body.manual #shifter { display: flex; }
+  #shifter .gbtn { width: 56px; height: 44px; border-radius: 12px; font-size: 18px; font-weight: 800; color: #fff; background: rgba(8,20,14,.6); border: 1.5px solid rgba(31,224,138,.6); }
+  #shifter .gbtn:active { background: rgba(31,224,138,.35); }
   #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: grid; grid-template-columns: auto auto; align-items: end; gap: 8px; }
   #b-brake { grid-column: 1; grid-row: 2; } #b-gas { grid-column: 2; grid-row: 2; }
   #b-hb { grid-column: 2; grid-row: 1; justify-self: center; }      /* ручник прямо над газом: можно жать вместе */
@@ -292,6 +302,16 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="tacho" class="glass">
+  <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
+    <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
+    <g id="tTicks"></g>
+    <g id="tNeedle"><line x1="60" y1="60" x2="60" y2="16" stroke="#ff5a3c" stroke-width="2.6" stroke-linecap="round"/></g>
+    <circle cx="60" cy="60" r="5" fill="#1fe08a"/>
+    <text id="tGear" x="60" y="86" text-anchor="middle" font-size="18" font-weight="800" fill="#1fe08a">1</text>
+    <text id="tSpeed" x="60" y="103" text-anchor="middle" font-size="11" fill="#fff">0</text>
+    <text x="60" y="112" text-anchor="middle" font-size="5.5" fill="#9fb">КМ/Ч · ×1000 ОБ/МИН</text></svg>
+</div>
 <div id="hud" class="glass">
   <div id="speed">0<small>км/ч</small></div>
   <div id="meta"><span id="carname">—</span> · <span id="gear">1</span> пер. · <span id="drv">FWD</span>
@@ -373,6 +393,7 @@
 </div>
 
 <div id="pedals">
+  <div id="shifter"><button class="gbtn" data-act="gearUp" aria-label="Передача вверх">▲</button><button class="gbtn" data-act="gearDown" aria-label="Передача вниз">▼</button></div>
   <button id="b-hb" data-act="hb" aria-label="Ручник">(P)</button>
   <button class="pedal" id="b-brake" data-act="brake"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>ТОРМ</span></button>
   <button class="pedal" id="b-gas" data-act="gas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>ГАЗ</span></button>
@@ -460,6 +481,8 @@
       <button class="chip" data-mode="wheel">Руль</button>
       <button class="chip" data-mode="strip">Полоса</button>
     </div>
+    <div style="margin-top:10px;font-size:13px;opacity:.85">⚙ Коробка передач</div>
+    <div class="chips transModes" style="margin-top:6px"></div>
     <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
     <div class="card"><h3><i>🎥</i>Камера</h3>
     <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
@@ -481,7 +504,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>
@@ -601,7 +624,13 @@ class Vehicle {
       if (this.u < -0.8) brk = gas;               // едем назад, жмём газ → сначала тормозим
       else {
         const fade = clamp((c.vmax - this.u) / (c.vmax * 0.08), 0, 1);
-        Fe = gas * Math.min(c.peakForce, (c.power * t.power) / Math.max(this.u, 3)) * fade;
+        if (inp.gearCap) {
+          // механика: на передаче мотор крутит колёса до своей красной зоны (дальше — отсечка),
+          // мощность зависит от оборотов (высокая передача на малой скорости — вяло),
+          // на 1–3 передачах больше тяги — колёса легко срываются в занос
+          const lim = clamp((inp.gearCap * 1.01 - this.u) / (inp.gearCap * 0.03), 0, 1);
+          Fe = inp.gearBlock ? 0 : gas * Math.min(c.peakForce * inp.gearMul, (c.power * t.power * inp.gearPf) / Math.max(this.u, 3)) * fade * lim;
+        } else Fe = gas * Math.min(c.peakForce, (c.power * t.power) / Math.max(this.u, 3)) * fade;
       }
     }
     // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)
@@ -1040,13 +1069,30 @@ function engineHarmonics(eng, H = 120) {
 }
 
 // Коробка-автомат. Возвращает обороты по скорости колёс; переключается по оборотам и газу.
+const GEAR_TOPS = [0.3, 0.48, 0.64, 0.78, 0.9, 1.0];
 class Gearbox {
-  constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; }
+  constructor() { this.gear = 1; this.shiftT = 9; this.lastShift = 0; this.manual = false; this.blockT = 0; this.req = 0; this.grind = 0; }
+  // механика: запрос переключения (+1 / -1); газ в момент переключения → скрежет и передача «не сразу»
+  request(dir) { this.req = dir; }
+  tops(vmax) { return GEAR_TOPS.map((k) => k * vmax); }
   update(dt, vWheel, vmax, throttle, eng) {
-    const tops = [0.3, 0.48, 0.64, 0.78, 0.9, 1.0].map((k) => k * vmax);
-    this.shiftT += dt;
+    const tops = GEAR_TOPS.map((k) => k * vmax);
+    this.shiftT += dt; this.blockT = Math.max(0, this.blockT - dt);
     const rpmIn = (g) => (eng.red * 1.0 * Math.abs(vWheel)) / tops[g - 1];
-    let shifted = 0;
+    let shifted = 0; this.grind = 0;
+    if (this.manual) {
+      if (this.req) {
+        const dir = this.req, ng = this.gear + dir; this.req = 0;
+        if (ng >= 1 && ng <= 6) {
+          // вниз на высоких оборотах — мотор улетел бы за красную зону: передача не включается, только скрежет
+          if (dir < 0 && rpmIn(ng) > eng.red * 1.18) { this.grind = 2; return this._out(rpmIn, throttle, eng, 0); }
+          this.grind = throttle > 0.3 ? 1 : 0;            // без сцепления: газ надо отпустить
+          this.gear = ng; this.shiftT = 0; shifted = dir;
+          this.blockT = this.grind ? 0.45 : 0.12;
+        }
+      }
+      return this._out(rpmIn, throttle, eng, shifted);
+    }
     if (this.shiftT > 0.35) {
       const up = eng.red * (0.6 + 0.35 * throttle);
       if (this.gear < 6 && rpmIn(this.gear) > up) { this.gear++; this.shiftT = 0; shifted = 1; }
@@ -1057,6 +1103,14 @@ class Gearbox {
     const slip = eng.idle + throttle * (eng.red * 0.5 - eng.idle);
     if (this.gear === 1) rpm = Math.max(rpm, slip);   // как гидротрансформатор: держит обороты «сваливания», потом растут со скоростью
     rpm = Math.max(eng.idle, rpm);
+    return { rpm, shifted };
+  }
+  _out(rpmIn, throttle, eng, shifted) {
+    let rpm = rpmIn(this.gear);
+    // механика: на малой скорости сцепление пробуксовывает (трогаемся на любой передаче, но на высокой — вяло)
+    const slip = eng.idle + throttle * (eng.red * 0.42 - eng.idle) / this.gear;
+    rpm = Math.max(eng.idle, rpm, rpm < eng.red * 0.3 ? slip : 0);
+    if (this.blockT > 0 && throttle > 0.2) rpm = Math.min(eng.red, rpm + throttle * eng.red * 0.35);   // передача не включилась — мотор ревёт вхолостую
     return { rpm, shifted };
   }
 }
@@ -1377,6 +1431,20 @@ class AudioFX {
   }
 
   // щелчок ручника (храповик)
+  // скрежет шестерён: металлический шум + дребезг, «машине плохо»
+  grind(s = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, dur = 0.42 * s;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(2600, t); bp.frequency.linearRampToValueAtTime(1500, t + dur); bp.Q.value = 6;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * s, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const am = ctx.createOscillator(); am.type = 'square'; am.frequency.value = 46; const amg = ctx.createGain(); amg.gain.value = 0.5;
+    am.connect(amg); amg.connect(g.gain);
+    n.connect(bp); bp.connect(g); g.connect(this.master); n.start(t, Math.random()); n.stop(t + dur + 0.05); am.start(t); am.stop(t + dur + 0.05);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(90, t + dur);
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.12 * s, t); og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
   click() {
     if (!this.ctx) return;
     const ctx = this.ctx, t0 = ctx.currentTime;
@@ -4144,8 +4212,9 @@ class Music {
   }
 
   function readInput() {
-    const up = keys.has('KeyW') || keys.has('ArrowUp') || act.has('gas');
-    const dn = keys.has('KeyS') || keys.has('ArrowDown') || act.has('brake');
+    // на механике стрелки вверх/вниз — передачи, газ и тормоз — W/S
+    const up = keys.has('KeyW') || (!manual && keys.has('ArrowUp')) || act.has('gas');
+    const dn = keys.has('KeyS') || (!manual && keys.has('ArrowDown')) || act.has('brake');
     const l = keys.has('KeyA') || keys.has('ArrowLeft') || act.has('left'), r = keys.has('KeyD') || keys.has('ArrowRight') || act.has('right');
     const analog = ctlMode === 'strip' ? padSteer : ctlMode === 'wheel' ? -wheelRot / WHEEL_MAX : 0;
     return {
@@ -4459,6 +4528,46 @@ class Music {
   $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
+  // ---- тахометр-спидометр: стрелка оборотов, красная зона, передача, скорость; на механике — лампа переключения ----
+  const tachoNeedle = () => $('tNeedle');
+  let tachoRpm = 0;
+  function updateTacho() {
+    const eng = audio.eng, red = eng.red || 7000, max = Math.ceil((red * 1.1) / 1000) * 1000;
+    if (!$('tacho').dataset.max || +$('tacho').dataset.max !== max) buildTacho(max, red);
+    tachoRpm += (audio.rpmS - tachoRpm) * 0.35;
+    const a = -120 + 240 * clamp(tachoRpm / max, 0, 1);
+    tachoNeedle().setAttribute('transform', `rotate(${a.toFixed(1)} 60 60)`);
+    $('tGear').textContent = manual ? String(audio.box.gear) : 'D' + audio.box.gear;
+    $('tSpeed').textContent = Math.round(veh.kmh);
+    $('tacho').classList.toggle('shift', manual && tachoRpm > red * 0.9);
+  }
+  function buildTacho(max, red) {
+    const t = $('tacho'); t.dataset.max = max;
+    const ticks = $('tTicks'); ticks.innerHTML = '';
+    const P = (ang, r) => { const a = ((ang - 90) * Math.PI) / 180; return [60 + Math.cos(a) * r, 60 + Math.sin(a) * r]; };
+    for (let v = 0; v <= max; v += 500) {
+      const ang = -120 + (240 * v) / max, big = v % 1000 === 0, [x1, y1] = P(ang, big ? 43 : 46), [x2, y2] = P(ang, 50);
+      ticks.insertAdjacentHTML('beforeend', `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v >= red ? '#ff3b30' : '#fff'}" stroke-width="${big ? 2.2 : 1.2}"/>`);
+      if (big) { const [tx, ty] = P(ang, 35); ticks.insertAdjacentHTML('beforeend', `<text x="${tx}" y="${ty + 3}" text-anchor="middle" font-size="8" fill="${v >= red ? '#ff6b60' : '#dfe'}">${v / 1000}</text>`); }
+    }
+    const [ax, ay] = P(-120 + (240 * red) / max, 50), [bx, by] = P(120, 50);
+    $('tRed').setAttribute('d', `M${ax},${ay} A50,50 0 0 1 ${bx},${by}`);
+  }
+
+  // ---- коробка передач: автомат / механика ----
+  let manual = false;
+  try { manual = localStorage.getItem('trans') === 'manual'; } catch (_) { /* ок */ }
+  function setTrans(t) {
+    manual = t === 'manual'; audio.box.manual = manual;
+    try { localStorage.setItem('trans', t); } catch (_) { /* ок */ }
+    document.body.classList.toggle('manual', manual);
+    document.querySelectorAll('.transModes [data-trans]').forEach((b) => b.classList.toggle('sel', b.dataset.trans === t));
+  }
+  let lastVW = 0;
+  const GEAR_MUL = [1.7, 1.35, 1.12, 1, 1, 1];
+  // мощность от оборотов (0..1 от красной зоны): внизу слабо, к верху — максимум
+  const powerAt = (n) => clamp(0.3 + 1.25 * n - 0.6 * n * n, 0.3, 1);
+
   // ---- дальность камеры ----
   let camZoom = 1;
   try { const v = parseFloat(localStorage.getItem('camZoom')); if (v >= 0.6 && v <= 1.6) camZoom = v; } catch (_) { /* ок */ }
@@ -4741,6 +4850,12 @@ class Music {
       sliderEls.rideHeight.inp.value = tune.rideHeight; sliderEls.rideHeight.out.textContent = tune.rideHeight.toFixed(2);
     }
 
+    if (manual) {
+      if (take('ArrowUp') || take('KeyX') || take('act:gearUp')) audio.box.request(1);
+      if (take('ArrowDown') || take('KeyZ') || take('act:gearDown')) audio.box.request(-1);
+      const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
+      inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
+    } else { take('act:gearUp'); take('act:gearDown'); }
     acc += dt;
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
@@ -4769,6 +4884,13 @@ class Music {
     let vW = veh.speed;
     veh.wheels.forEach((w, i) => { const front = i < 2; if (drv === 'AWD' || (drv === 'FWD') === front) vW = Math.max(vW, Math.abs(w.omega) * CARS[carId].wheelR); });
     audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1), { dt, vWheel: vW });
+    lastVW = vW;
+    if (audio.box.grind) {   // переключили, не отпустив газ (или вниз на слишком высоких оборотах) — скрежет и рывок
+      audio.grind(audio.box.grind === 2 ? 0.7 : 1); audio.thump(0.5);
+      if (audio.box.grind === 1) veh.u *= 0.985;
+      toast(audio.box.grind === 2 ? 'Слишком высокие обороты для пониженной!' : 'Скрежет! Отпускай газ при переключении');
+    }
+    updateTacho();
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;
@@ -4809,6 +4931,7 @@ class Music {
     tickNeon();
     audio.update(0, 0, 0, { dt, garage: true });
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
+    if (manual) { take('ArrowUp'); take('ArrowDown'); }
     // камера: машина в кадре над панелью
     const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
     const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0) / Math.pow(garageFree, portrait ? 0.35 : 0.75);
@@ -4896,7 +5019,7 @@ class Music {
     const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode];
     const z = camMode === 2 ? 1 : camZoom;
     const dist = (mode.d * (portrait ? 1.05 : 1) + veh.speed * 0.025) * z, h = (mode.h + veh.speed * 0.008) * (0.55 + 0.45 * z);
-    const kRot = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    const kRot = manual ? 0 : (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
     if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
     if (orbit.id === null && !kRot) {
       orbit.idle += dt;
@@ -4920,6 +5043,14 @@ class Music {
   selectCar(carId);
   refreshUI();
   setCtlMode(ctlMode);
+  {
+    const rows = document.querySelectorAll('.transModes');
+    rows.forEach((row) => {
+      [['auto', 'Автомат'], ['manual', 'Механика (6 ступ.)']].forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.trans = id; b.textContent = name; row.appendChild(b); });
+      row.addEventListener('click', (e) => { const b = e.target.closest('[data-trans]'); if (b) setTrans(b.dataset.trans); });
+    });
+    setTrans(manual ? 'manual' : 'auto');
+  }
   {
     const row = $('skyModes');
     SKY_MODES.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.sky = id; b.textContent = name; row.appendChild(b); });

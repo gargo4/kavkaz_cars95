@@ -730,8 +730,9 @@
   }
 
   function readInput() {
-    const up = keys.has('KeyW') || keys.has('ArrowUp') || act.has('gas');
-    const dn = keys.has('KeyS') || keys.has('ArrowDown') || act.has('brake');
+    // на механике стрелки вверх/вниз — передачи, газ и тормоз — W/S
+    const up = keys.has('KeyW') || (!manual && keys.has('ArrowUp')) || act.has('gas');
+    const dn = keys.has('KeyS') || (!manual && keys.has('ArrowDown')) || act.has('brake');
     const l = keys.has('KeyA') || keys.has('ArrowLeft') || act.has('left'), r = keys.has('KeyD') || keys.has('ArrowRight') || act.has('right');
     const analog = ctlMode === 'strip' ? padSteer : ctlMode === 'wheel' ? -wheelRot / WHEEL_MAX : 0;
     return {
@@ -1045,6 +1046,46 @@
   $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
   document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
+  // ---- тахометр-спидометр: стрелка оборотов, красная зона, передача, скорость; на механике — лампа переключения ----
+  const tachoNeedle = () => $('tNeedle');
+  let tachoRpm = 0;
+  function updateTacho() {
+    const eng = audio.eng, red = eng.red || 7000, max = Math.ceil((red * 1.1) / 1000) * 1000;
+    if (!$('tacho').dataset.max || +$('tacho').dataset.max !== max) buildTacho(max, red);
+    tachoRpm += (audio.rpmS - tachoRpm) * 0.35;
+    const a = -120 + 240 * clamp(tachoRpm / max, 0, 1);
+    tachoNeedle().setAttribute('transform', `rotate(${a.toFixed(1)} 60 60)`);
+    $('tGear').textContent = manual ? String(audio.box.gear) : 'D' + audio.box.gear;
+    $('tSpeed').textContent = Math.round(veh.kmh);
+    $('tacho').classList.toggle('shift', manual && tachoRpm > red * 0.9);
+  }
+  function buildTacho(max, red) {
+    const t = $('tacho'); t.dataset.max = max;
+    const ticks = $('tTicks'); ticks.innerHTML = '';
+    const P = (ang, r) => { const a = ((ang - 90) * Math.PI) / 180; return [60 + Math.cos(a) * r, 60 + Math.sin(a) * r]; };
+    for (let v = 0; v <= max; v += 500) {
+      const ang = -120 + (240 * v) / max, big = v % 1000 === 0, [x1, y1] = P(ang, big ? 43 : 46), [x2, y2] = P(ang, 50);
+      ticks.insertAdjacentHTML('beforeend', `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v >= red ? '#ff3b30' : '#fff'}" stroke-width="${big ? 2.2 : 1.2}"/>`);
+      if (big) { const [tx, ty] = P(ang, 35); ticks.insertAdjacentHTML('beforeend', `<text x="${tx}" y="${ty + 3}" text-anchor="middle" font-size="8" fill="${v >= red ? '#ff6b60' : '#dfe'}">${v / 1000}</text>`); }
+    }
+    const [ax, ay] = P(-120 + (240 * red) / max, 50), [bx, by] = P(120, 50);
+    $('tRed').setAttribute('d', `M${ax},${ay} A50,50 0 0 1 ${bx},${by}`);
+  }
+
+  // ---- коробка передач: автомат / механика ----
+  let manual = false;
+  try { manual = localStorage.getItem('trans') === 'manual'; } catch (_) { /* ок */ }
+  function setTrans(t) {
+    manual = t === 'manual'; audio.box.manual = manual;
+    try { localStorage.setItem('trans', t); } catch (_) { /* ок */ }
+    document.body.classList.toggle('manual', manual);
+    document.querySelectorAll('.transModes [data-trans]').forEach((b) => b.classList.toggle('sel', b.dataset.trans === t));
+  }
+  let lastVW = 0;
+  const GEAR_MUL = [1.7, 1.35, 1.12, 1, 1, 1];
+  // мощность от оборотов (0..1 от красной зоны): внизу слабо, к верху — максимум
+  const powerAt = (n) => clamp(0.3 + 1.25 * n - 0.6 * n * n, 0.3, 1);
+
   // ---- дальность камеры ----
   let camZoom = 1;
   try { const v = parseFloat(localStorage.getItem('camZoom')); if (v >= 0.6 && v <= 1.6) camZoom = v; } catch (_) { /* ок */ }
@@ -1327,6 +1368,12 @@
       sliderEls.rideHeight.inp.value = tune.rideHeight; sliderEls.rideHeight.out.textContent = tune.rideHeight.toFixed(2);
     }
 
+    if (manual) {
+      if (take('ArrowUp') || take('KeyX') || take('act:gearUp')) audio.box.request(1);
+      if (take('ArrowDown') || take('KeyZ') || take('act:gearDown')) audio.box.request(-1);
+      const g = audio.box.gear, top = audio.box.tops(CARS[carId].vmax || 50)[g - 1];
+      inp.gearCap = top; inp.gearMul = GEAR_MUL[g - 1]; inp.gearPf = powerAt(lastVW / top); inp.gearBlock = audio.box.blockT > 0.05;
+    } else { take('act:gearUp'); take('act:gearDown'); }
     acc += dt;
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
@@ -1355,6 +1402,13 @@
     let vW = veh.speed;
     veh.wheels.forEach((w, i) => { const front = i < 2; if (drv === 'AWD' || (drv === 'FWD') === front) vW = Math.max(vW, Math.abs(w.omega) * CARS[carId].wheelR); });
     audio.update(veh.kmh, inp.gas, maxSlide * clamp(veh.speed / 5, 0, 1), { dt, vWheel: vW });
+    lastVW = vW;
+    if (audio.box.grind) {   // переключили, не отпустив газ (или вниз на слишком высоких оборотах) — скрежет и рывок
+      audio.grind(audio.box.grind === 2 ? 0.7 : 1); audio.thump(0.5);
+      if (audio.box.grind === 1) veh.u *= 0.985;
+      toast(audio.box.grind === 2 ? 'Слишком высокие обороты для пониженной!' : 'Скрежет! Отпускай газ при переключении');
+    }
+    updateTacho();
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
 
     hudT += dt;
@@ -1395,6 +1449,7 @@
     tickNeon();
     audio.update(0, 0, 0, { dt, garage: true });
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
+    if (manual) { take('ArrowUp'); take('ArrowDown'); }
     // камера: машина в кадре над панелью
     const L = (CARS[carId].length || 4.5), portrait = camera.aspect < 0.9;
     const dist = (L * 0.85 + 2.6) * (portrait ? 1.75 : 1.0) / Math.pow(garageFree, portrait ? 0.35 : 0.75);
@@ -1482,7 +1537,7 @@
     const mode = [{ d: 5.6, h: 2.15 }, { d: 9, h: 3.7 }, { d: 7, h: 17 }][camMode];
     const z = camMode === 2 ? 1 : camZoom;
     const dist = (mode.d * (portrait ? 1.05 : 1) + veh.speed * 0.025) * z, h = (mode.h + veh.speed * 0.008) * (0.55 + 0.45 * z);
-    const kRot = (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
+    const kRot = manual ? 0 : (keys.has('KeyX') ? 1 : 0) - (keys.has('KeyZ') ? 1 : 0);
     if (kRot) { orbit.yaw -= kRot * dt * 2.2; orbit.idle = 0; }
     if (orbit.id === null && !kRot) {
       orbit.idle += dt;
@@ -1506,6 +1561,14 @@
   selectCar(carId);
   refreshUI();
   setCtlMode(ctlMode);
+  {
+    const rows = document.querySelectorAll('.transModes');
+    rows.forEach((row) => {
+      [['auto', 'Автомат'], ['manual', 'Механика (6 ступ.)']].forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.trans = id; b.textContent = name; row.appendChild(b); });
+      row.addEventListener('click', (e) => { const b = e.target.closest('[data-trans]'); if (b) setTrans(b.dataset.trans); });
+    });
+    setTrans(manual ? 'manual' : 'auto');
+  }
   {
     const row = $('skyModes');
     SKY_MODES.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.sky = id; b.textContent = name; row.appendChild(b); });

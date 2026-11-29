@@ -53,6 +53,16 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
+  #tacho { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--sab)); width: 118px; height: 118px; border-radius: 50%; padding: 0; pointer-events: none; }
+  #tacho svg { width: 100%; height: 100%; }
+  #tacho.shift circle:first-child { stroke: #ff3b30; stroke-width: 3; animation: shiftBlink .18s steps(2) infinite; }
+  @keyframes shiftBlink { 50% { stroke-opacity: .15; } }
+  body.garage #tacho { display: none; }
+  @media (max-aspect-ratio: 6/5) { #tacho { width: 96px; height: 96px; bottom: calc(150px + var(--sab)); } }
+  #shifter { grid-column: 1; grid-row: 1; display: none; flex-direction: column; gap: 6px; align-self: end; justify-self: center; }
+  body.manual #shifter { display: flex; }
+  #shifter .gbtn { width: 56px; height: 44px; border-radius: 12px; font-size: 18px; font-weight: 800; color: #fff; background: rgba(8,20,14,.6); border: 1.5px solid rgba(31,224,138,.6); }
+  #shifter .gbtn:active { background: rgba(31,224,138,.35); }
   #pedals { position: fixed; right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); display: grid; grid-template-columns: auto auto; align-items: end; gap: 8px; }
   #b-brake { grid-column: 1; grid-row: 2; } #b-gas { grid-column: 2; grid-row: 2; }
   #b-hb { grid-column: 2; grid-row: 1; justify-self: center; }      /* ручник прямо над газом: можно жать вместе */
@@ -292,6 +302,16 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="tacho" class="glass">
+  <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
+    <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
+    <g id="tTicks"></g>
+    <g id="tNeedle"><line x1="60" y1="60" x2="60" y2="16" stroke="#ff5a3c" stroke-width="2.6" stroke-linecap="round"/></g>
+    <circle cx="60" cy="60" r="5" fill="#1fe08a"/>
+    <text id="tGear" x="60" y="86" text-anchor="middle" font-size="18" font-weight="800" fill="#1fe08a">1</text>
+    <text id="tSpeed" x="60" y="103" text-anchor="middle" font-size="11" fill="#fff">0</text>
+    <text x="60" y="112" text-anchor="middle" font-size="5.5" fill="#9fb">КМ/Ч · ×1000 ОБ/МИН</text></svg>
+</div>
 <div id="hud" class="glass">
   <div id="speed">0<small>км/ч</small></div>
   <div id="meta"><span id="carname">—</span> · <span id="gear">1</span> пер. · <span id="drv">FWD</span>
@@ -373,6 +393,7 @@
 </div>
 
 <div id="pedals">
+  <div id="shifter"><button class="gbtn" data-act="gearUp" aria-label="Передача вверх">▲</button><button class="gbtn" data-act="gearDown" aria-label="Передача вниз">▼</button></div>
   <button id="b-hb" data-act="hb" aria-label="Ручник">(P)</button>
   <button class="pedal" id="b-brake" data-act="brake"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>ТОРМ</span></button>
   <button class="pedal" id="b-gas" data-act="gas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>ГАЗ</span></button>
@@ -460,6 +481,8 @@
       <button class="chip" data-mode="wheel">Руль</button>
       <button class="chip" data-mode="strip">Полоса</button>
     </div>
+    <div style="margin-top:10px;font-size:13px;opacity:.85">⚙ Коробка передач</div>
+    <div class="chips transModes" style="margin-top:6px"></div>
     <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
     <div class="card"><h3><i>🎥</i>Камера</h3>
     <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
@@ -481,7 +504,7 @@
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
-      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
+      <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>J</b><span>день / вечер / ночь</span><b>Esc</b><span>в гараж</span>
     </div></div>
     <button id="settingsClose">Готово</button>
   </div>
