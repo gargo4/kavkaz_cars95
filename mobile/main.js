@@ -953,6 +953,8 @@
       if (k === 'pattern') b.textContent = STROBE_PATTERNS.find((p) => p[0] === strobePat)[1];
     });
     const q = document.querySelector('#quick .sguBtn'); if (q) q.classList.toggle('lit', strobesOn || siren.mode !== 'off');
+    const rm = document.getElementById('rMode'); if (rm) rm.textContent = siren.mode === 'off' ? 'STANDBY' : (SIREN_NAMES[siren.mode] || siren.mode).toUpperCase();
+    const rr = document.getElementById('remote'); if (rr) rr.classList.toggle('live', siren.mode !== 'off');
   }
   $('gTestBeacon').addEventListener('click', () => { startAudio(); toggleStrobes(); });
   $('gTestSiren').addEventListener('click', () => { startAudio(); siren.next(); refreshSguUi(); });
@@ -974,6 +976,24 @@
         if (k === 'beacon') toggleStrobes(); else if (k === 'pattern') nextPattern(); else setSiren(k);
       });
     }
+  });
+
+
+  // ---------- пульт СГУ слева: MAN и HORN — пока держишь, РЕЖИМ — следующий режим сирены ----------
+  let remoteOn = true; try { remoteOn = localStorage.getItem('remote') !== '0'; } catch (_) { /* ок */ }
+  const applyRemote = () => { document.body.classList.toggle('noremote', !remoteOn); $('remoteTgl').textContent = '📟 Пульт СГУ: ' + (remoteOn ? 'вкл' : 'выкл'); $('remoteTgl').classList.toggle('sel', remoteOn); };
+  $('remoteTgl').addEventListener('click', () => { remoteOn = !remoteOn; try { localStorage.setItem('remote', remoteOn ? '1' : '0'); } catch (_) { /* ок */ } applyRemote(); });
+  applyRemote();
+  document.querySelectorAll('#remote button').forEach((b) => {
+    const k = b.dataset.r;
+    if (k === 'mode') {
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); startAudio(); siren.next(); if (siren.mode !== 'off' && currentView && currentView.strobes) strobesOn = true; refreshSguUi(); });
+      return;
+    }
+    const fn = (on) => (k === 'man' ? siren.man(on) : siren.quack(on));
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); startAudio(); try { b.setPointerCapture(e.pointerId); } catch (_) { /* ок */ } fn(true); b.classList.add('on'); });
+    const up = () => { if (!b.classList.contains('on')) return; fn(false); b.classList.remove('on'); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   });
 
   // ---------- вкладка «Тюнинг»: тонировка, подвеска перед/зад, танец ----------

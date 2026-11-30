@@ -22,14 +22,29 @@ function buildGrozny(asphaltMap, lowSpec) {
   const base = new FlatBatch(0, 6); base.rect(X0 - 400, Z0 - 400, X1 + 400, Z1 + 400); group.add(base.mesh(grass));
   const road = new FlatBatch(0.02, 5), walk = new FlatBatch(0.035, 2), paint = new FlatBatch(0.03, 1), parks = new FlatBatch(0.03, 3), plaza = new FlatBatch(0.04, 2);
   const rect = (fb, x0, z0, x1, z1) => fb.rect(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1));
+  // отрезки [a,b] дороги r без зон перекрёстков (pad(o) — полуширина вырезаемой зоны поперечной дороги o)
+  const crossers = (r) => roads.filter((o) => o.ns !== r.ns && r.c > o.a && r.c < o.b && o.c > r.a && o.c < r.b);
+  const segs = (r, pad) => {
+    const cut = crossers(r).map((o) => [o.c - pad(o), o.c + pad(o)]).sort((p, q) => p[0] - q[0]);
+    const out = []; let t = r.a;
+    for (const [c0, c1] of cut) { if (c0 > t) out.push([t, c0]); t = Math.max(t, c1); }
+    if (t < r.b) out.push([t, r.b]); return out;
+  };
+  const strip = (fb, r, o0, o1, t0, t1) => (r.ns ? rect(fb, r.c + o0, t0, r.c + o1, t1) : rect(fb, t0, r.c + o0, t1, r.c + o1));
   roads.forEach((r) => {
-    if (r.ns) { rect(road, r.c - r.h, r.a, r.c + r.h, r.b); rect(walk, r.c - r.h - r.walk, r.a, r.c - r.h, r.b); rect(walk, r.c + r.h, r.a, r.c + r.h + r.walk, r.b); }
-    else { rect(road, r.a, r.c - r.h, r.b, r.c + r.h); rect(walk, r.a, r.c - r.h - r.walk, r.b, r.c - r.h); rect(walk, r.a, r.c + r.h, r.b, r.c + r.h + r.walk); }
-    // разметка: проспекты — разделительная (газон) и полосы; улицы — прерывистая по оси
-    if (r.wide) {
-      if (r.ns) { rect(parks, -2.2, r.a, 2.2, r.b); for (const o of [-5.8, 5.8]) for (let t = r.a; t < r.b; t += 9) rect(paint, o - 0.08, t, o + 0.08, t + 4); }
-      else { rect(parks, r.a, -2.2, r.b, 2.2); for (const o of [-5.8, 5.8]) for (let t = r.a; t < r.b; t += 9) rect(paint, t, o - 0.08, t + 4, o + 0.08); }
-    } else for (let t = r.a; t < r.b; t += 9) (r.ns ? rect(paint, r.c - 0.08, t, r.c + 0.08, t + 4) : rect(paint, t, r.c - 0.08, t + 4, r.c + 0.08));
+    // асфальт: поперечная дорога уже лежит на перекрёстке — свою полосу не кладём второй раз (иначе мерцание)
+    for (const [t0, t1] of (r.ns ? [[r.a, r.b]] : segs(r, (o) => o.h))) strip(road, r, -r.h, r.h, t0, t1);
+    // тротуары обрываются у края поперечного тротуара; угол — квадратная площадка
+    for (const [t0, t1] of segs(r, (o) => o.h + o.walk)) { strip(walk, r, -r.h - r.walk, -r.h, t0, t1); strip(walk, r, r.h, r.h + r.walk, t0, t1); }
+    if (r.ns) crossers(r).forEach((o) => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x0 = r.c + sx * r.h, x1 = r.c + sx * (r.h + r.walk), z0 = o.c + sz * o.h, z1 = o.c + sz * (o.h + o.walk); rect(walk, x0, z0, x1, z1); } });
+    // разметка и газон — только между перекрёстками
+    for (const [t0, t1] of segs(r, (o) => o.h + o.walk + 1)) {
+      if (r.wide) {
+        strip(parks, r, -2.2, 2.2, t0, t1);
+        for (const o of [-5.8, 5.8]) for (let t = t0 + 2; t + 4 < t1; t += 9) strip(paint, r, o - 0.08, o + 0.08, t, t + 4);
+      } else for (let t = t0 + 2; t + 4 < t1; t += 9) strip(paint, r, -0.08, 0.08, t, t + 4);
+    }
   });
   const asph = new THREE.MeshStandardMaterial({ map: asphaltMap.clone(), roughness: 0.9 }); asph.map.needsUpdate = true;
   const walkM = new THREE.MeshStandardMaterial({ map: tileTex('#a7a49c', 'rgba(60,60,60,.35)', 4), roughness: 0.95 });
@@ -38,7 +53,8 @@ function buildGrozny(asphaltMap, lowSpec) {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(RIV1 - RIV0, Z1 - Z0 + 800), new THREE.MeshStandardMaterial({ color: 0x3f6b74, roughness: 0.15, metalness: 0.3, envMapIntensity: 1.5 }));
   water.rotation.x = -Math.PI / 2; water.position.set((RIV0 + RIV1) / 2, 0.01, 0); group.add(water);
   // набережные — плитка; вода — препятствие (кроме мостов)
-  rect(plaza, RIV0 - 6, Z0, RIV0, Z1); rect(plaza, RIV1, Z0, RIV1 + 6, Z1);
+  { const ew = roads.filter((r) => !r.ns).map((r) => [r.c - r.h - r.walk, r.c + r.h + r.walk]).sort((p, q) => p[0] - q[0]); let z = Z0;
+    for (const [z0, z1] of [...ew, [Z1, Z1]]) { if (z0 > z) { rect(plaza, RIV0 - 6, z, RIV0, z0); rect(plaza, RIV1, z, RIV1 + 6, z0); } z = Math.max(z, z1); } }
   const ewRoads = roads.filter((r) => !r.ns).map((r) => [r.c - r.h - r.walk, r.c + r.h + r.walk]).sort((a, b) => a[0] - b[0]);
   let zc = Z0 - 400;
   for (const [a, b] of ewRoads) { boxes.push([RIV0, zc, RIV1, a]); zc = b; }
@@ -199,10 +215,10 @@ function buildGrozny(asphaltMap, lowSpec) {
   towerDome(112, 112, 24, 32);         // гостиница «Грозный-Сити», 120 м, стеклянный купол
   towerArch(105, 52, 22, 30);
   towerArch(60, 112, 22, 28);
-  towerArch(160, 118, 20, 26);
+  towerArch(163, 118, 20, 26);
   towerSail(162, 62, 22, 22, 30);
   building(192, 92, 16, 16, 18, 'glassB');
-  rect(plaza, 30, 22, 205, 138);   // площадь у башен
+  rect(plaza, 30, 22, 131, 138); rect(plaza, 149, 22, 205, 138);   // площадь у башен (улица x=140 проходит между ними)
 
   // мечеть «Сердце Чечни» (по фото): кремовый зал, каскад серо-голубых куполов, 4 тонких минарета с тремя балконами,
   // двор-галерея с рядом маленьких куполов; ночью вся подсвечена
