@@ -396,6 +396,13 @@ class Traffic {
     obj.position.set(x, 0, z); obj.rotation.y = c.h; this.scene.add(obj); this.cars.push(c);
     this._startChase(c);
   }
+  // задание «Уйти от ДПС»: погоня сразу, без нарушения
+  missionChase(veh, stars) {
+    this.playerDps = false; this.escort = false; this.wanted = stars; this.chaseLost = 0; this.caughtT = 0;
+    for (let k = 0; k < stars; k++) this._spawnChaser(veh.x, veh.z);
+    if (this.onEvent) this.onEvent('chase');
+    return this.chasing;
+  }
   // ---------- лидер колонны (покатушки, свадебный кортеж) ----------
   // маршрут: через несколько случайных далёких перекрёстков, по правой полосе, углы срезаны
   leaderRoute(x, z, legs = 4) {

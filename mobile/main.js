@@ -456,6 +456,7 @@
     if (e === 'honk') { if (wedHornsOk) return; if (w < 160) playHornSeq(audio, pickArr(['double', 'beep3', 'long', 'tata', 'double']), vol * 0.55 * Math.max(0.12, 1 - w / 160)); return; }   // колонна сигналит (если нет записи гудков)
     toast(T[e] || e);
     if (e === 'escaped') dailyAdd('escape', 1);
+    if (M.id === 'escape' && (e === 'escaped' || e === 'caught')) M.end = e;
   };
   let trafLevel = 1, dpsOn = true;
   try { const v = localStorage.getItem('traffic'); if (v !== null) trafLevel = +v; dpsOn = localStorage.getItem('dps') !== '0'; } catch (_) { /* ок */ }
@@ -1054,6 +1055,25 @@
   });
 
 
+  // «Ахмат-Арена»: дрифт на поле — трибуны встают и аплодируют, гул стадиона
+  let roar = null;
+  function arenaCheer(dt) {
+    const ar = curMap && curMap.arena; let inside = false;
+    if (ar && mode === 'drive') { const dx = (veh.x - ar.x) / ar.a, dz = (veh.z - ar.z) / ar.b; inside = dx * dx + dz * dz < 1.15; }
+    if (inside && veh.drift.active && veh.speed > 5) crowds.cheer = Math.max(crowds.cheer, 2.2);
+    const ctx = audio.ctx; if (!ctx) return;
+    if (!roar && inside) {   // гул: шум через полосовой фильтр, громкость дрожит, как живая толпа
+      const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 900) * Math.sin(i / 2300));
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = b; src.loop = true;
+      f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.5; g.gain.value = 0; src.connect(f); f.connect(g); g.connect(ctx.destination); src.start();
+      roar = { g, src };
+    }
+    if (roar) {
+      const target = !inside ? 0 : crowds.cheer > 0 ? 0.32 * vol * (0.85 + Math.random() * 0.3) : 0.035 * vol;
+      roar.g.gain.setTargetAtTime(target, ctx.currentTime, crowds.cheer > 0 ? 0.15 : 0.6);
+    }
+  }
   // барабан лезгинки у круга танцоров: синтез (низкий удар + шлепок), громкость по расстоянию
   let lezgNext = 0, lezgStep = 0;
   function lezgDrum() {
@@ -1475,6 +1495,10 @@
     { id: 'drift', name: '💨 Дрифт-зачёт', desc: 'Набрать 15 000 очков дрифта за 90 секунд' },
     { id: 'ride', name: '🚗 Покатушки', desc: 'Колонной по Гудермесу: держись за лидером (зелёная метка), не отставай' },
     { id: 'cortege', name: '💍 Свадебный кортеж', desc: 'За машиной невесты: аварийка включена, сигналь (Y / 📯) в розовых кольцах' },
+    { id: 'taxi', name: '🚕 Довези гостя на свадьбу', desc: 'Забери гостя (машет рукой, синее кольцо) и довези до банкетного зала вовремя и без заносов' },
+    { id: 'photo', name: '📸 Ночная фото-охота', desc: 'Ночью объехать места города и остановиться в кольце — сделать снимок' },
+    { id: 'escape', name: '🚨 Уйти от ДПС', desc: 'За тобой погоня (2 звезды). Оторвись дальше чем на 230 м — не дай прижать себя' },
+    { id: 'arena', name: '🏟 Дрифт-шоу на Ахмат-Арене', desc: 'Грозный: 20 000 очков дрифта на поле за 75 секунд — трибуны аплодируют' },
   ];
   {
     const list = $('mpList');
@@ -1495,6 +1519,8 @@
     { id: 'ride', t: () => 'Покатушки: доехать за лидером до конца', n: [1] },
     { id: 'cortege', t: () => 'Свадебный кортеж: довезти невесту', n: [1] },
     { id: 'horn', t: (n) => `Посигналить ${n} раз`, n: [10, 25] },
+    { id: 'taxi', t: () => 'Довезти гостя на свадьбу', n: [1] },
+    { id: 'photo', t: () => 'Ночная фото-охота: все снимки', n: [1] },
   ];
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
   let daily = null, dailySaveT = 0;
@@ -1541,7 +1567,28 @@
   const ringGeo = new THREE.TorusGeometry(5.5, 0.3, 8, 40);
   const ringPink = new THREE.MeshBasicMaterial({ color: 0xff6fb5, transparent: true, opacity: 0.8, toneMapped: false, side: THREE.DoubleSide });
   const pickArr = (a) => a[Math.floor(Math.random() * a.length)];
+  // точка у бордюра на случайной улице: от from не ближе dmin и не дальше dmax
+  function curbPoint(from, dmin, dmax) {
+    const L0 = curMap && curMap.lanes; if (!L0) return null;
+    for (let k = 0; k < 200; k++) {
+      const L = L0[Math.floor(Math.random() * L0.length)], t = L.a + 20 + Math.random() * (L.b - L.a - 40);
+      if (L.cross.some((c) => Math.abs(c.t - t) < L0[c.o].hw + 10)) continue;
+      const s = Math.random() < 0.5 ? 1 : -1, o = L.hw - 1.6, x = L.ns ? L.c + s * o : t, z = L.ns ? t : L.c + s * o;
+      const d = Math.hypot(x - from[0], z - from[1]); if (d < dmin || d > dmax) continue;
+      const wx = L.ns ? L.c + s * (L.hw + (L.walk || 3) * 0.6) : t, wz = L.ns ? t : L.c + s * (L.hw + (L.walk || 3) * 0.6);
+      return { x, z, wx, wz };
+    }
+    return null;
+  }
+  const ringBlue = new THREE.MeshBasicMaterial({ color: 0x3b8bff, transparent: true, opacity: 0.85, toneMapped: false, side: THREE.DoubleSide });
+  const ringGold = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.85, toneMapped: false, side: THREE.DoubleSide });
+  const ringAt = (x, z, mat) => { const r = new THREE.Mesh(ringGeo, mat); r.position.set(x, 3.2, z); scene.add(r); return r; };
+  const flash = () => { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); };
   function stopMission() {
+    if (M.temp) { M.temp.forEach((o) => crowds.removeTemp(o)); M.temp = null; }
+    if (M.decor) { scene.remove(M.decor); M.decor = null; }
+    if (M.skyWas) { setSky(M.skyWas); M.skyWas = null; }
+    if (M.id === 'escape') { traffic.dps = M.dpsWas; if (traffic.wanted) traffic._endAll && traffic._endAll('escaped'); }
     if (M.rings) { M.rings.forEach((r) => scene.remove(r)); M.rings = null; }
     if (M.leader) { traffic.removeLeader(M.leader); M.leader = null; }
     traffic.escort = false;
@@ -1559,7 +1606,28 @@
       });
       toast('Заезд! Езжай через зелёные кольца');
     } else if (id === 'drift') {
-      M.target = 15000; M.startPts = DR.session; toast('Дрифт-зачёт: 15 000 очков за 90 секунд!');
+      M.target = 15000; M.startPts = DR.session; M.limit = 90; toast('Дрифт-зачёт: 15 000 очков за 90 секунд!');
+    } else if (id === 'arena') {
+      if (!curMap || !curMap.arena) { toast('Ахмат-Арена есть только в Грозном — выбери карту «Грозный»'); M.id = null; return; }
+      const ar = curMap.arena; veh.reset(ar.x - ar.a * 0.5, ar.z, Math.PI / 2);
+      M.target = 20000; M.startPts = DR.session; M.limit = 75; toast('🏟 Дрифт-шоу! 20 000 очков за 75 секунд — трибуны ждут');
+    } else if (id === 'taxi') {
+      if (!curMap || !curMap.lanes) { toast('Такси — только в городе: выбери Гудермес или Грозный'); M.id = null; return; }
+      const a = curbPoint([veh.x, veh.z], 90, 260); if (!a) { toast('Не нашёл гостя, попробуй ещё'); M.id = null; return; }
+      M.stage = 0; M.pick = a; M.comfort = 100; M.temp = [crowds.addTemp({ x: a.wx, z: a.wz, kind: 'wave', tx: a.x, tz: a.z, woman: false, kids: 0 })];
+      M.rings = [ringAt(a.x, a.z, ringBlue)]; toast('🚕 Гость ждёт у дороги — едь к синему кольцу');
+    } else if (id === 'photo') {
+      if (!curMap || !curMap.lanes) { toast('Фото-охота — только в городе: выбери Гудермес или Грозный'); M.id = null; return; }
+      M.skyWas = skyMode; setSky('night');
+      M.cps = mapId === 'grozny'
+        ? [[8, 60, '«Грозный-Сити»'], [-8, -66, 'мечеть «Сердце Чечни»'], [-8, 92, 'Grozny Mall'], [262, -14, 'стройка «Ахмат»'], [262, -122, 'колесо обозрения'], [380, 292, '«Шайба»'], [-370, 432, '«Ахмат-Арена»']]
+        : (() => { const out = []; let from = [veh.x, veh.z]; for (let k = 0; k < 5; k++) { const p = curbPoint(from, 120, 320); if (p) { out.push([p.x, p.z, 'точка ' + (k + 1)]); from = [p.x, p.z]; } } return out; })();
+      M.idx = 0; M.hold = 0; M.rings = M.cps.map(([x, z], i) => { const r = ringAt(x, z, i ? ringMat2 : ringGold); r.visible = i < 2; return r; });
+      toast('📸 Ночь! Доберись до кольца и остановись — сделаем снимок: ' + M.cps[0][2]);
+    } else if (id === 'escape') {
+      if (!curMap || !curMap.lanes) { toast('Погоня — только в городе: выбери Гудермес или Грозный'); M.id = null; return; }
+      M.dpsWas = traffic.dps; traffic.dps = true; M.end = null; M.start = false;
+      traffic._load().then(() => { if (M.id !== 'escape') return; if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); crowds.setMap(curMap); } if (!traffic.missionChase(veh, 2)) { toast('ДПС не успели выехать — попробуй ещё раз'); stopMission(); return; } M.start = true; toast('🚨 ДПС на хвосте! Оторвись'); });
     } else if (id === 'ride' || id === 'cortege') {
       if (mapId !== 'gudermes' && mapId !== 'grozny') { toast('Колонна ездит только по городу — выбери Гудермес или Грозный'); M.id = null; return; }
       const wed = id === 'cortege';
@@ -1797,8 +1865,58 @@
         missionResult((stars || '🙂') + (wed ? ' Невесту довезли!' : ' Доехали!'), 'В строю ' + form + '%' + (wed ? ' · аварийка ' + hz + '% · посигналил ' + M.honks + '/3' : '') + ' · оценка ' + score + '/100');
         dailyAdd(M.id, 1); stopMission(); return;
       }
-    } else if (M.id === 'drift') {
-      const pts = DR.session - M.startPts + (veh.drift.active ? Math.round(veh.drift.current) : 0), left = Math.max(0, 90 - M.t);
+    } else if (M.id === 'taxi') {
+      const tgt = M.stage === 0 ? M.pick : M.drop, d = Math.hypot(veh.x - tgt.x, veh.z - tgt.z);
+      if (M.rings) M.rings.forEach((r) => { r.rotation.y += dt * 0.8; });
+      if (M.stage === 1) {   // с гостем: заносы и ручник — гостю неприятно
+        if (veh.drift.active && veh.speed > 4) M.comfort = Math.max(0, M.comfort - dt * 18);
+        if (veh.speed > 22) M.comfort = Math.max(0, M.comfort - dt * 6);
+        if (M.comfort < M.lastWarn - 20) { M.lastWarn = M.comfort; toast(pickArr(['😬 «Брат, полегче!»', '😠 «Я на свадьбу, а не в больницу!»', '🙏 «Аккуратнее, костюм помнётся»'])); }
+      }
+      if (d < 7 && veh.speed < 3) {
+        if (M.stage === 0) {
+          M.temp.forEach((o) => crowds.removeTemp(o)); M.temp = []; M.rings.forEach((r) => scene.remove(r));
+          const b = curbPoint([veh.x, veh.z], 320, 650) || curbPoint([veh.x, veh.z], 200, 900); if (!b) { stopMission(); return; }
+          M.drop = b; M.stage = 1; M.lastWarn = 100; M.t0 = M.t; M.limit = Math.round(Math.hypot(b.x - veh.x, b.z - veh.z) / 8 + 25);
+          M.rings = [ringAt(b.x, b.z, ringGold)];
+          for (let k = 0; k < 6; k++) M.temp.push(crowds.addTemp({ x: b.wx + Math.cos(k) * 1.6, z: b.wz + Math.sin(k) * 1.6, kind: 'talk', tx: b.wx, tz: b.wz, women: 0.5 }));
+          M.temp.push(crowds.addTemp({ x: b.wx, z: b.wz, kind: 'stand', woman: true, dressCol: 0xffffff, tx: b.x, tz: b.z }));   // невеста
+          M.decor = new THREE.Group(); scene.add(M.decor);   // арка из шаров у зала
+          const bc = [0xffffff, 0xff6fb5, 0xd9b45a];
+          for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI, m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: bc[k % 3], roughness: 0.3 })); m.position.set(b.wx + Math.cos(a) * 2.6, Math.sin(a) * 3.2 + 0.3, b.wz); M.decor.add(m); }
+          audio.tick(); toast('🤵 Гость сел! До банкетного зала ' + Math.round(Math.hypot(b.x - veh.x, b.z - veh.z)) + ' м — успей за ' + M.limit + ' с');
+        } else {
+          const used = M.t - M.t0, late = used > M.limit, score = Math.round(Math.max(0, M.comfort - (late ? 30 : 0) + (late ? 0 : Math.min(20, (M.limit - used)))));
+          const stars = score >= 90 ? '⭐⭐⭐' : score >= 65 ? '⭐⭐' : score >= 40 ? '⭐' : '';
+          missionResult((stars || '🙂') + ' Гость на свадьбе!', 'Время ' + fmtT(used) + (late ? ' (опоздал)' : ' из ' + M.limit + ' с') + ' · комфорт ' + Math.round(M.comfort) + '% · оценка ' + Math.min(100, score) + '/100');
+          dailyAdd('taxi', 1); stopMission(); return;
+        }
+      }
+      const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(tgt.x - veh.x, tgt.z - veh.z) - camH;
+      $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
+      $('mText').textContent = M.stage === 0 ? '🚕 к гостю · ' + Math.round(d) + ' м' : '🤵 ' + Math.round(d) + ' м · ' + Math.max(0, Math.round(M.limit - (M.t - M.t0))) + ' с · комфорт ' + Math.round(M.comfort) + '%';
+    } else if (M.id === 'photo') {
+      const [tx, tz, name] = M.cps[M.idx], d = Math.hypot(veh.x - tx, veh.z - tz);
+      M.rings.forEach((r) => { r.rotation.y += dt * 0.7; });
+      if (d < 8 && veh.speed < 1.5) { M.hold += dt; if (M.hold > 0.8) {
+        flash(); audio.tick(); M.hold = 0; M.rings[M.idx].visible = false; M.idx++;
+        if (M.idx >= M.cps.length) { missionResult('📸 Все снимки!', M.cps.length + ' мест за ' + fmtT(M.t)); dailyAdd('photo', 1); stopMission(); return; }
+        M.rings.forEach((r, i) => { r.visible = i === M.idx || i === M.idx + 1; r.material = i === M.idx ? ringGold : ringMat2; });
+        toast('📸 Снято! Дальше: ' + M.cps[M.idx][2]);
+      } } else M.hold = 0;
+      const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(tx - veh.x, tz - veh.z) - camH;
+      $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
+      $('mText').textContent = '📸 ' + (M.idx + 1) + '/' + M.cps.length + ' · ' + name + ' · ' + Math.round(d) + ' м';
+    } else if (M.id === 'escape') {
+      $('mArrow').style.transform = 'scale(0)';
+      if (M.start) {
+        if (M.end === 'escaped') { missionResult('😎 Ушёл!', 'Оторвался от ДПС за ' + fmtT(M.t)); stopMission(); return; }
+        if (M.end === 'caught') { missionResult('🚓 Прижали', 'Продержался ' + fmtT(M.t) + '. Уходи дворами и через частный сектор!'); stopMission(); return; }
+        const ch = traffic.nearestChaser(veh.x, veh.z);
+        $('mText').textContent = '🚨 ' + '★'.repeat(traffic.wanted) + ' · ДПС ' + (isFinite(ch) ? Math.round(ch) + ' м' : 'потеряли тебя') + ' · ' + fmtT(M.t);
+      } else $('mText').textContent = '🚨 Погоня начинается…';
+    } else if (M.id === 'drift' || M.id === 'arena') {
+      const pts = DR.session - M.startPts + (veh.drift.active ? Math.round(veh.drift.current) : 0), left = Math.max(0, M.limit - M.t);
       $('mArrow').style.transform = 'scale(0)';
       $('mText').textContent = '💨 ' + pts + ' / ' + M.target + ' · ' + left.toFixed(0) + ' с';
       if (pts >= M.target) { missionResult('🏆 Зачёт сдан!', 'Набрал ' + pts + ' очков за ' + fmtT(M.t)); stopMission(); }
@@ -2094,6 +2212,7 @@
     if (!photo && !replay) peds.update(dt, veh, traffic.cars);
     crowds.group.visible = mode === 'drive'; if (mode === 'drive') crowds.update(dt, camera);
     lezgDrum(dt);
+    arenaCheer(dt);
     trafAudio.update(dt, traffic.cars, veh.x, veh.z, vol, !photo && !replay);
     // свадьба в городе: раз в 3–6 минут где-то рядом проезжает кортеж
     if (!photo && !replay) {

@@ -272,7 +272,7 @@ class Pedestrians {
 //       talk — болтают; sit — сидят; stand — стоят; run — дети бегают кругами
 class Crowds {
   constructor(scene) {
-    this.scene = scene; this.list = []; this.t = 0; this.watch = null;
+    this.scene = scene; this.list = []; this.t = 0; this.watch = null; this.cheer = 0;   // cheer > 0 — болельщики на трибунах встают и хлопают
     const N = this.cap = 110;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
     const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
@@ -293,22 +293,26 @@ class Crowds {
     this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._s = new THREE.Vector3(); this._e = new THREE.Euler(); this._X = new THREE.Vector3(1, 0, 0); this._Y = new THREE.Vector3(0, 1, 0);
     this.phoneCol = new THREE.Color(0x15171c); this.vis = [];
   }
-  setMap(map) {
+  // временные люди (задания): добавить / убрать
+  addTemp(c) { const o = this._make(c); this.list.push(o); return o; }
+  removeTemp(o) { const i = this.list.indexOf(o); if (i >= 0) this.list.splice(i, 1); }
+  setMap(map) { this.list = (map && map.crowds ? map.crowds : []).map((c) => this._make(c)); }
+  _make(c) {
     const pick = (a) => new THREE.Color(a[Math.floor(Math.random() * a.length)]);
-    this.list = (map && map.crowds ? map.crowds : []).map((c) => {
+    {
       const woman = c.kind === 'lezgF' || (c.kind !== 'flip' && c.kind !== 'lezg' && c.woman !== false && Math.random() < (c.women || 0.3));
       const kid = c.kind === 'run' || (!woman && c.kind !== 'flip' && c.kind !== 'lezg' && Math.random() < (c.kids || 0.08));
       const sporty = c.kind === 'flip';
       return Object.assign({ ph: Math.random() * 10, woman, kid, h: c.h || 0, x0: c.x, z0: c.z, x: c.x, z: c.z,
-        shirt: sporty ? pick([0xf2f2f2, 0x141414, 0xd23a3a, 0x2a6fd0, 0xf0b21a]) : c.kind === 'lezg' ? new THREE.Color(0x141414) : pick(PED_SHIRT),
+        shirt: c.fanCol != null ? new THREE.Color(c.fanCol) : sporty ? pick([0xf2f2f2, 0x141414, 0xd23a3a, 0x2a6fd0, 0xf0b21a]) : c.kind === 'lezg' ? new THREE.Color(0x141414) : pick(PED_SHIRT),
         pants: c.kind === 'lezg' ? new THREE.Color(0x141414) : pick(PED_PANTS), skin: pick(PED_SKIN), hair: pick(PED_HAIR),
-        dress: c.kind === 'lezgF' ? pick([0xf2efe8, 0x8b1e2e, 0x1f2b44]) : pick(PED_DRESS), scarf: pick(PED_SCARF),
+        dress: c.dressCol != null ? new THREE.Color(c.dressCol) : c.kind === 'lezgF' ? pick([0xf2efe8, 0x8b1e2e, 0x1f2b44]) : pick(PED_DRESS), scarf: pick(PED_SCARF),
         hat: c.kind === 'lezg' ? new THREE.Color(0x2a2a2a) : (!woman && Math.random() < 0.25 ? pick(PED_HAT) : null),
         tall: c.kind === 'lezg' ? 1.6 : 1, scale: kid ? 0.62 + Math.random() * 0.1 : (woman ? 0.9 : 0.95) + Math.random() * 0.12, wide: woman ? 0.9 : 1 + Math.random() * 0.12 }, c);
-    });
+    }
   }
   update(dt, cam) {
-    this.t += dt;
+    this.t += dt; if (this.cheer > 0) this.cheer -= dt;
     const P = this.parts, cx = cam.position.x, cz = cam.position.z;
     // рисуем ближайших (до 120 м), не больше cap
     const vis = this.vis; vis.length = 0;
@@ -319,7 +323,7 @@ class Crowds {
     for (const [, p] of vis) {
       // кортеж рядом — все поворачиваются и снимают (кроме выступающих)
       let filming = p.kind === 'film', face = null;
-      if (W && p.kind !== 'flip' && p.kind !== 'lezg' && p.kind !== 'lezgF') {
+      if (W && p.kind !== 'flip' && p.kind !== 'lezg' && p.kind !== 'lezgF' && p.kind !== 'fan') {
         let bd = 32 * 32; for (const w of W) { const d = (w[0] - p.x) ** 2 + (w[1] - p.z) ** 2; if (d < bd) { bd = d; face = w; } }
         if (face) filming = true;
       }
@@ -361,6 +365,11 @@ class Crowds {
     } else if (k === 'clap') {
       const c = Math.sin(t * 15) * 0.18; ps.armL = [-0.75, 0.3]; ps.elbL = [-0.7, -0.75 - c]; ps.armR = [-0.75, -0.3]; ps.elbR = [-0.7, 0.75 + c]; ps.lift = Math.abs(Math.sin(t * 7.5)) * 0.03;
       if (p.cx != null) p.h = Math.atan2(p.cx - p.x, p.cz - p.z);
+    } else if (k === 'fan') {   // болельщик: сидит; во время дрифта на поле — встаёт, хлопает над головой, подпрыгивает
+      if (this.cheer > 0) { const c = Math.sin(t * 13) * 0.2; ps.armL = [-0.4, 2.6]; ps.elbL = [0, -0.9 - c]; ps.armR = [-0.4, -2.6]; ps.elbR = [0, 0.9 + c]; ps.lift = Math.max(0, Math.sin(t * 6.5)) * 0.28; }
+      else { ps.sit = 1; ps.armL = [-0.35, 0.1]; ps.elbL = [-0.9, 0]; ps.armR = [-0.35, -0.1]; ps.elbR = [-0.9, 0]; }
+    } else if (k === 'wave') {   // машет рукой: «я здесь!»
+      ps.armR = [-0.3, -2.7]; ps.elbR = [0, 0.4 + Math.sin(t * 9) * 0.5]; ps.armL = [0, 0.06];
     } else if (k === 'sit') { ps.sit = 1; ps.armL = [-0.35, 0.1]; ps.elbL = [-0.9, 0]; ps.armR = [-0.35, -0.1]; ps.elbR = [-0.9 + Math.sin(t * 0.9) * 0.2, 0]; }
     else if (k === 'talk') { const g = Math.max(0, Math.sin(t * 1.7)); ps.armL = [-0.35 * g, 0.12]; ps.elbL = [-1.1 * g - 0.1, 0]; ps.armR = [-0.1 + Math.sin(t * 1.1) * 0.1, -0.1]; }
     else { ps.armL = [0, 0.06]; ps.armR = [0, -0.06]; }
@@ -368,7 +377,7 @@ class Crowds {
       ps.armR = [-1.2, -0.2]; ps.elbR = [-0.55, 0.15]; ps.phone = true;
       if (face) p.h += Math.atan2(Math.sin(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h), Math.cos(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h)) * Math.min(1, dt * 4);
       else if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z);
-    } else if (k === 'talk' || k === 'stand' || k === 'sit') { if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z); }
+    } else if (k === 'talk' || k === 'stand' || k === 'sit' || k === 'wave') { if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z); }
   }
   _draw(i, p) {
     const P = this.parts, ps = p.pose, sc = p.scale, M = this._m, v = this._v, w = this._w, s = this._s, e = this._e;
@@ -377,7 +386,7 @@ class Crowds {
     // точка тела (lx,ly,lz) → мир: вокруг таза — сальто, потом поворот, потом позиция
     const put = (mesh, lx, ly, lz, ex, ez, col, show = true, sx = 1, sy = 1, ey = 0) => {
       v.set(lx * sc, ly * sc - sitDrop - pivot, lz * sc).applyQuaternion(qf); v.y += pivot; v.applyQuaternion(qy);
-      v.x += p.x; v.y += ps.lift; v.z += p.z;
+      v.x += p.x; v.y += ps.lift + (p.y || 0); v.z += p.z;
       e.set(ex, ey, ez); this._qr.setFromEuler(e); this._qp.copy(qy).multiply(qf).multiply(this._qr);
       if (show) s.set(sc * sx, sc * sy, sc); else s.set(0, 0, 0);
       M.compose(v, this._qp, s); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col);

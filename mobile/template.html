@@ -88,6 +88,7 @@
   body.photo #hud, body.photo #quick, body.photo #quick2, body.photo #steer, body.photo #pedals, body.photo #tacho, body.photo #shifter, body.photo #mHud, body.photo #wanted, body.photo #driftBox, body.photo #topbtns, body.photo #toasts { display: none !important; }
   #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
   body.garage #wanted { display: none !important; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 44; } #flash.go { animation: flashA .5s ease-out; } @keyframes flashA { 0% { opacity: .9; } 100% { opacity: 0; } }
   #mHud.on { display: flex; } #mText { overflow: hidden; text-overflow: ellipsis; }
   @media (max-aspect-ratio: 6/5) { #mHud { top: calc(96px + var(--sat)); max-width: 60vw; font-size: 12px; } }
   body.editctl #mHud { display: flex !important; pointer-events: auto !important; } #mHud.placed { max-width: 60vw; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
@@ -420,6 +421,7 @@
 <body>
 <canvas id="c"></canvas>
 
+<div id="flash"></div>
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
 <div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><div id="mpDaily"></div><button class="chip" id="mpFree">Просто покататься</button></div>
 <div id="mResult" class="glass"><h3 id="mrTitle"></h3><p id="mrText"></p><div class="chips"><button class="chip sel" id="mrAgain">Ещё раз</button><button class="chip" id="mrOther">Другое задание</button><button class="chip" id="mrClose">Закрыть</button></div></div>
