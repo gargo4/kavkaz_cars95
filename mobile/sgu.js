@@ -6,6 +6,7 @@
 
 const HORN_LEVEL = 1.75;   // громкость ревуна относительно сирены (подбирается по записи)
 const SIREN_MODES = ['off', 'wail', 'yelp', 'hilo', 'pulsar'];
+const SIREN_ALT = { hilo: 'wail', yelp: 'pulsar', wail: 'yelp', pulsar: 'yelp' };   // MAN на сирене: на какой тон переключить
 const SIREN_NAMES = { off: 'выкл', wail: 'Wail', yelp: 'Yelp', hilo: 'Hi-Lo', pulsar: 'Pulsar' };
 
 class Siren {
@@ -61,15 +62,19 @@ class Siren {
     this.n = { out, sq, sw, sg, h1, h2, hg, rat, ratDepth, sAM, sRatDepth, trG };
     return true;
   }
-  setMode(m) { this.mode = m; this.t = 0; }
+  // смена режима: в STANDBY идущий тон плавно спадает с той высоты, где был (как у пульта HAZARD 7007)
+  setMode(m) {
+    if (m === 'off' && this.mode !== 'off') this.manualF = this.toneAt(this.t);
+    this.mode = m; this.t = 0; this.alt = false;
+  }
   next() { const i = SIREN_MODES.indexOf(this.mode); this.setMode(SIREN_MODES[(i + 1) % SIREN_MODES.length]); return this.mode; }
   // тон выбранного режима в момент t
-  toneAt(t) {
+  toneAt(t, mode = this.mode) {
     const sweep = (period) => { const ph = (t % period) / period; return ph < 0.5 ? ph * 2 : 2 - ph * 2; };
-    if (this.mode === 'wail') { const ph = t % 3.95; return ph < 1.5 ? 600 + 1200 * ph / 1.5 : 1800 - 1200 * (ph - 1.5) / 2.45; }   // по записи: подъём 1,5 с, спад 2,45 с
-    if (this.mode === 'yelp') return 620 + 1160 * sweep(0.17);   // по записи: ~6 качаний в секунду, 620–1780 Гц
-    if (this.mode === 'hilo') return (t % (60 / 55)) < (60 / 55) / 2 ? 1100 : 670;
-    if (this.mode === 'pulsar') return 500 + 1300 * sweep(60 / 650);
+    if (mode === 'wail') { const ph = t % 3.95; return ph < 1.5 ? 600 + 1200 * ph / 1.5 : 1800 - 1200 * (ph - 1.5) / 2.45; }   // по записи: подъём 1,5 с, спад 2,45 с
+    if (mode === 'yelp') return 620 + 1160 * sweep(0.17);   // по записи: ~6 качаний в секунду, 620–1780 Гц
+    if (mode === 'hilo') return (t % (60 / 55)) < (60 / 55) / 2 ? 1100 : 670;
+    if (mode === 'pulsar') return 500 + 1300 * sweep(60 / 650);
     return 0;
   }
   // MAN: пока держишь — тон ровно ползёт вверх (≈800 Гц/с, как подъём Wail) и, дойдя до верха,
@@ -77,11 +82,7 @@ class Siren {
   // спадает; если сирена включена, она продолжает со своего места. Нажатие при работающей сирене
   // стартует с её текущей высоты, без сирены — с 600 Гц (или с того места, где тон ещё не успел упасть).
   man(on) {
-    if (on && !this.manHeld) {
-      this.manT = 0;
-      const from = this.mode !== 'off' ? this.toneAt(this.t) : 600;
-      if (!(this.manualF > from)) this.manualF = from;
-    }
+    if (on && !this.manHeld && this.mode !== 'off') this.alt = !this.alt;   // на сирене MAN переключает тон
     this.manHeld = on;
   }
   quack(on) { if (on && !this.hornHeld) this.hornT = 0; this.hornHeld = on; }
@@ -109,22 +110,21 @@ class Siren {
     try { if (!this._init()) return; } catch (e) { this.n = null; this._fail = (this._fail || 0) + 1; return; }   // сбой звука не должен ронять игру
     this.hornT += dt; this.manT += dt;
     if (!this.manHeld) this.manIdle = (this.manIdle || 0) + dt;
-    if (!this.manHeld) this.t += dt;      // пока MAN зажат, сирена стоит — после отпускания идёт дальше с той же точки
+    this.t += dt;
     const t = this.t, n = this.n, now = this.audio.ctx.currentTime;
     // ---- тон сирены ----
     let f = 500, a = 0;
-    if (this.mode !== 'off') { f = this.toneAt(t); a = 1; }
-    let trill = 0;
-    if (this.manHeld) {
-      this.manualF = Math.min(1800, this.manualF + 800 * dt);
-      f = this.manualF; a = 1;
-      trill = Math.max(0, Math.min(1, (this.manualF - 1650) / 150));   // у верха включается «тррр»
-    } else if (this.manualF > 0) {
-      // отпустили: тон спадает; с работающей сиреной — до её текущей высоты, без сирены — затухает внизу
-      this.manualF -= 900 * dt;
-      const floor = this.mode !== 'off' ? f : 450;
-      if (this.manualF > floor) { f = this.manualF; a = this.mode !== 'off' ? 1 : Math.min(1, (this.manualF - 450) / 150); }
-      else this.manualF = 0;
+    // MAN — как в саундпаде HAZARD 7007: на HI-LO / YELP / WAIL нажатие переключает тон (HI-LO ⇄ WAIL, YELP ⇄ PHASER,
+    // WAIL ⇄ YELP, ещё нажатие — обратно); в STANDBY — ручная сирена: держишь — разгон ~4800 Гц/с до 1480 Гц,
+    // отпустил — спад по экспоненте (τ ≈ 0,8 с), ниже ~300 Гц глохнет
+    const trill = 0;
+    if (this.mode !== 'off') { f = this.toneAt(t, this.alt ? SIREN_ALT[this.mode] : this.mode); a = 1; this.manualF = 0; }
+    else {
+      if (this.manHeld) {
+        if (this.manualF < 420) this.manualF = 420;
+        this.manualF = Math.min(1480, this.manualF + 4800 * dt * Math.max(0, Math.min(1, (1480 - this.manualF) / 80)));
+      } else if (this.manualF > 0) { this.manualF *= Math.exp(-dt / 0.8); if (this.manualF < 270) this.manualF = 0; }
+      if (this.manualF > 0) { f = this.manualF; a = this.manHeld ? 1 : Math.max(0, Math.min(1, (this.manualF - 300) / 180)); }
     }
     // ---- HORN (по записи 7007): пока держишь — ревун 710/765 Гц с дребезгом ~55 Гц «кррр», сирена молчит;
     // короткое нажатие — короткое «кря» (минимум ~0,15 с). Отпустил — звук сразу кончается, сирена продолжает.
@@ -148,8 +148,8 @@ class Siren {
     const V = this._voices();
     if (V) {
       n.sg.gain.setTargetAtTime(0, now, 0.01); n.hg.gain.setTargetAtTime(0, now, 0.01);
-      const manual = this.manHeld || this.manualF > 0;
-      const want = a <= 0.001 ? null : manual || this.mode === 'hilo' ? 'tone' : this.mode === 'wail' ? 'wail' : this.mode === 'yelp' ? 'yelp' : this.mode === 'pulsar' ? 'phaser' : 'tone';
+      const em = this.mode === 'off' ? 'off' : (this.alt ? SIREN_ALT[this.mode] : this.mode);
+      const want = a <= 0.001 ? null : em === 'wail' ? 'wail' : em === 'yelp' ? 'yelp' : em === 'pulsar' ? 'phaser' : 'tone';
       for (const name of ['wail', 'yelp', 'phaser', 'tone']) {
         const v = V[name], on = name === want;
         if (on && !v.on && v.g.gain.value < 0.02) this._start(name);   // включили — с начала цикла
