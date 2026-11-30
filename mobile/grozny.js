@@ -43,7 +43,7 @@ function buildGrozny(asphaltMap, lowSpec) {
     for (const [c0, c1] of cut) { if (c0 > t) out.push([t, c0]); t = Math.max(t, c1); }
     if (t < r.b) out.push([t, r.b]); return out;
   };
-  const curbs = [];
+  const curbs = [], kerbRW = [[], []];
   const strip = (fb, r, o0, o1, t0, t1) => (r.ns ? rect(fb, r.c + o0, t0, r.c + o1, t1) : rect(fb, t0, r.c + o0, t1, r.c + o1));
   roads.forEach((r) => {
     // асфальт: поперечная дорога уже лежит на перекрёстке — свою полосу не кладём второй раз (иначе мерцание)
@@ -59,6 +59,9 @@ function buildGrozny(asphaltMap, lowSpec) {
         for (const o of [-(r.blvd + 3.9), r.blvd + 3.9]) for (let t = t0 + 6; t + 4 < t1 - 5; t += 9) strip(paint, r, o - 0.08, o + 0.08, t, t + 4);
       } else if (r.wide) {
         strip(parks, r, -2.2, 2.2, t0, t1);
+        // красно-белый бордюр вокруг газона (как в Гудермесе): блоки по 1,2 м
+        for (let t = t0; t < t1 - 0.6; t += 1.2) for (const o of [-2.05, 2.05]) kerbRW[Math.round(t / 1.2) & 1].push(r.ns ? [r.c + o, t + 0.6, 0] : [t + 0.6, r.c + o, 1]);
+        for (const te of [t0 + 0.15, t1 - 0.15]) for (let o = -1.5; o <= 1.5; o += 1.2) kerbRW[Math.round(o + 2) & 1].push(r.ns ? [r.c + o, te, 1] : [te, r.c + o, 0]);
         for (const o of [-5.8, 5.8]) for (let t = t0 + 6; t + 4 < t1 - 5; t += 9) strip(paint, r, o - 0.08, o + 0.08, t, t + 4);
       } else for (let t = t0 + 6; t + 4 < t1 - 5; t += 9) strip(paint, r, -0.08, 0.08, t, t + 4);
       // бордюры: светлый гранит по краю проезжей части (и бульвара)
@@ -118,7 +121,7 @@ function buildGrozny(asphaltMap, lowSpec) {
   // где дорога или тротуар (+r)
   const onRoad = (x, z, r) => roads.some((q) => { const pad = q.h + q.walk + r; return q.ns ? Math.abs(x - q.c) < pad && z > q.a - r && z < q.b + r : Math.abs(z - q.c) < pad && x > q.a - r && x < q.b + r; }) || (x > RIV0 - 6 - r && x < RIV1 + 6 + r);
   const freeAt = (x, z, r) => { if (onRoad(x, z, r)) return false; for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
-  const noBuild = [[25, 26, 210, 143], [-125, -95, -28, -30], [252, -580, 292, 580], [-460, -412, 145, -268]];   // площади, парки, новый район Путина
+  const noBuild = [[25, 26, 210, 143], [-125, -95, -28, -30], [252, -580, 292, 580], [-460, -412, 145, -268], [-112, 26, -24, 141]];   // площади, парки, новый район Путина, «Грозный Молл»
   const freeBox = (x0, z0, x1, z1) => {
     if (noBuild.some(([a, b, c, d]) => x1 > a && x0 < c && z1 > b && z0 < d)) return false;
     for (let x = x0; x <= x1; x += Math.max(2, (x1 - x0) / 6)) for (let z = z0; z <= z1; z += Math.max(2, (z1 - z0) / 6)) if (onRoad(x, z, 0.5)) return false;
@@ -513,25 +516,7 @@ function buildGrozny(asphaltMap, lowSpec) {
     const lr = new THREE.Mesh(new THREE.TorusGeometry(R + 1.45, 0.12, 4, 64), ledMat); lr.rotation.x = Math.PI / 2; lr.position.set(sx, H + 2.62, sz); ledExtra.add(lr);
   }
 
-  // ---------------- «Грозный Молл» — через проспект Кадырова от «Грозный-Сити» ----------------
-  {
-    const x0 = -104, x1 = -34, z0 = 44, z1 = 112, H = 19;
-    noBuild.push([x0 - 8, z0 - 8, x1 + 8, z1 + 8]); rect(plaza, x0 - 6, z0 - 6, x1 + 10, z1 + 6);
-    box(glassS, 'glassG', (x0 + x1) / 2, H / 2, (z0 + z1) / 2, x1 - x0, H, z1 - z0, [3.2, 4.75]);
-    box(tallS, 'cream', (x0 + x1) / 2, H + 0.8, (z0 + z1) / 2, x1 - x0 + 1.2, 1.6, z1 - z0 + 1.2, [3.2, 30]);   // кремовый карниз
-    box(tallS, 'cream', (x0 + x1) / 2, 2.5, (z0 + z1) / 2, x1 - x0 + 0.6, 5, z1 - z0 + 0.6, [3.2, 30]);         // первый этаж
-    for (const z of [z0 + 8, (z0 + z1) / 2, z1 - 8]) box(tallS, 'cream', x1 + 0.6, H / 2, z, 1.6, H, 3, [3.2, 30]);   // пилоны входов
-    box(glassS, 'glassB', x1 + 1.4, 3.2, (z0 + z1) / 2, 1.2, 6.4, 12);                                            // главный вход
-    // вывеска
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const g = cv.getContext('2d');
-    g.fillStyle = '#1b2430'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#ffe2a8'; g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ГРОЗНЫЙ МОЛЛ', 256, 50);
-    const st = new THREE.CanvasTexture(cv); st.encoding = THREE.sRGBEncoding;
-    const signM = new THREE.MeshStandardMaterial({ map: st, emissiveMap: st, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5 });
-    nightMats.push([signM, 1.2]);
-    const sg = mesh(new THREE.PlaneGeometry(24, 4.5), signM, x1 + 1.3, H - 4, (z0 + z1) / 2); sg.rotation.y = Math.PI / 2; sg.castShadow = false;
-    boxes.push([x0 - 0.6, z0 - 0.6, x1 + 2, z1 + 0.6]);
-    led(( x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 + 1.4, z1 - z0 + 1.4, H + 1.7, 6);
-  }
+
 
   // парки: у мечети и вдоль Сунжи (цветочный парк)
   const parkRects = [[-140, -112, -20, -20], [254, -560, 290, 560]];   // деревья: вокруг мечети и вдоль Сунжи (трава — и так везде)
@@ -712,6 +697,71 @@ function buildGrozny(asphaltMap, lowSpec) {
     }
   }
 
+  // ---------------- «Грозный Молл» — через проспект Кадырова от «Грозный-Сити» ----------------
+  // светлый объём из композитных панелей с лентами синего остекления, стеклянный полукруглый атриум над главным входом,
+  // огромная вывеска на крыше, панорамная терраса фудкорта (вид на башни), боковое крыло, стоянка с машинами
+  {
+    const x0 = -100, x1 = -36, z0 = 40, z1 = 104, H = 20, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    noBuild.push([x0 - 12, z0 - 14, x1 + 12, 141]); rect(plaza, x0 - 6, z0 - 12, x1 + 14, z1 + 4);
+    const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; };
+    const tx = (c, rx, ry, srgb = true) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; };
+    // фасад: белые панели со швами, на каждом этаже — лента синего стекла с импостами
+    const facade = (glow) => cv(128, 128, (g, w, h) => {
+      g.fillStyle = glow ? '#000' : '#eef0ef'; g.fillRect(0, 0, w, h);
+      if (!glow) { g.strokeStyle = 'rgba(120,130,135,.35)'; g.lineWidth = 1; for (let x = 0; x <= w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.beginPath(); g.moveTo(0, 96); g.lineTo(w, 96); g.stroke(); }
+      const gr = g.createLinearGradient(0, 40, 0, 84); gr.addColorStop(0, glow ? '#ffe9c8' : '#4f86b4'); gr.addColorStop(1, glow ? '#ffd9a0' : '#1f4a72');
+      g.fillStyle = gr; g.fillRect(0, 40, w, 44);
+      g.fillStyle = glow ? '#000' : '#c9d2d8'; for (let x = 0; x < w; x += 16) g.fillRect(x, 40, 2, 44);
+    });
+    const facM = new THREE.MeshStandardMaterial({ map: tx(facade(false), 12, 4), emissiveMap: tx(facade(true), 12, 4, false), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.4, metalness: 0.15 });
+    nightMats.push([facM, 0.9]);
+    const panelM = new THREE.MeshStandardMaterial({ color: 0xe9ecec, roughness: 0.4, metalness: 0.2 });
+    const darkM = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.5 });
+    // атриум: вертикальные импосты, ночью светится изнутри
+    const atr = (glow) => cv(64, 128, (g, w, h) => { g.fillStyle = glow ? '#ffe2b0' : '#5f93bd'; g.fillRect(0, 0, w, h); g.fillStyle = glow ? '#000' : '#dfe6ea'; g.fillRect(0, 0, 4, h); for (let y = 0; y < h; y += 32) g.fillRect(0, y, w, 3); });
+    const atrM = new THREE.MeshStandardMaterial({ map: tx(atr(false), 24, 5), emissiveMap: tx(atr(true), 24, 5, false), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.08, metalness: 0.5, envMapIntensity: 1.6 });
+    nightMats.push([atrM, 0.8]);
+    // основной объём, цоколь, карниз
+    mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), facM, cx, H / 2, cz);
+    mesh(new THREE.BoxGeometry(x1 - x0 + 0.8, 1.2, z1 - z0 + 0.8), darkM, cx, 0.6, cz);
+    mesh(new THREE.BoxGeometry(x1 - x0 + 2.4, 1.4, z1 - z0 + 2.4), panelM, cx, H + 0.7, cz);
+    // боковое крыло (юг, к проспекту Путина): ниже, со сплошной витриной первого этажа
+    mesh(new THREE.BoxGeometry(40, 9, 12), facM, x0 + 24, 4.5, z0 - 6); mesh(new THREE.BoxGeometry(41, 0.9, 13), panelM, x0 + 24, 9.4, z0 - 6);
+    boxes.push([x0 + 3.5, z0 - 12.5, x0 + 44.5, z0 + 0.5]);
+    // атриум над главным входом (восток, к проспекту Кадырова): полуцилиндр стекла выше крыши, козырёк, вход
+    const R = 11, AH = H + 5;
+    const at = mesh(new THREE.CylinderGeometry(R, R, AH, 32, 1, true, 0, Math.PI), atrM, x1, AH / 2, cz); at.castShadow = false;
+    mesh(new THREE.CylinderGeometry(R + 0.6, R + 0.6, 1.2, 32, 1, false, 0, Math.PI), panelM, x1, AH + 0.6, cz);
+    mesh(new THREE.BoxGeometry(5, 0.5, 26), panelM, x1 + R + 1.5, 6.2, cz);                                          // козырёк
+    for (const dz of [-11, 11]) mesh(new THREE.CylinderGeometry(0.3, 0.3, 6, 10), panelM, x1 + R + 3.6, 3, cz + dz);
+    mesh(new THREE.BoxGeometry(0.4, 4.8, 10), darkM, x1 + R + 0.1, 2.4, cz);                                          // двери
+    boxes.push([x1 - 0.5, cz - R - 0.5, x1 + R + 4, cz + R + 0.5]);
+    // терраса фудкорта на крыше: плита-консоль, стеклянное ограждение, светящаяся кромка
+    mesh(new THREE.BoxGeometry(6, 0.6, z1 - z0 - 2 * R - 8), panelM, x1 + 2.6, H + 0.2, z0 + (z1 - z0 - 2 * R - 8) / 2 + 2);
+    const glassRail = new THREE.MeshStandardMaterial({ color: 0xbfe0f2, transparent: true, opacity: 0.35, roughness: 0.05, depthWrite: false });
+    mesh(new THREE.BoxGeometry(0.1, 1.2, z1 - z0 - 2 * R - 8), glassRail, x1 + 5.55, H + 1.1, z0 + (z1 - z0 - 2 * R - 8) / 2 + 2).castShadow = false;
+    ledBoxes.push([x1 + 5.6, H - 0.1, z0 + (z1 - z0 - 2 * R - 8) / 2 + 2, 0.15, 0.15, z1 - z0 - 2 * R - 8]);
+    for (let k = 0; k < 4; k++) bbox(x1 - 6, H + 2.4, z0 + 6 + k * 4, 2.6, 0.1, 2.6, [0xd23a3a, 0x2a6fd0, 0xf0b21a, 0x23a35a][k]);   // зонтики террасы
+    for (let k = 0; k < 4; k++) bbox(x1 - 6, H + 2.0, z0 + 6 + k * 4, 0.08, 1.6, 0.08, 0xdddddd);
+    // крышная техника
+    for (const [a, b] of [[-14, -18], [-14, 14], [8, -20], [8, 18]]) bbox(cx + a, H + 2.6, cz + b, 7, 2.4, 5, 0x9da2a5);
+    // вывеска: крупные буквы над атриумом (ночью горят) + на южном крыле
+    const signC = cv(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = 'bold 118px system-ui, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ГРОЗНЫЙ МОЛЛ', w / 2, h / 2 + 6); });
+    const signM = new THREE.MeshStandardMaterial({ map: tx(signC, 1, 1), emissiveMap: tx(signC, 1, 1, false), emissive: 0xffd28a, emissiveIntensity: 0.25, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.4 });
+    nightMats.push([signM, 1.6]);
+    const sg = mesh(new THREE.PlaneGeometry(30, 4.7), signM, x1 + 0.6, H + 4.2, cz); sg.rotation.y = Math.PI / 2; sg.castShadow = false;
+    const sg2 = mesh(new THREE.PlaneGeometry(22, 3.4), signM, x0 + 24, 11.6, z0 - 12.6); sg2.rotation.y = Math.PI; sg2.castShadow = false;
+    for (const dz of [-12, 12]) bbox(x1 + 0.3, H + 2.6, cz + dz, 0.3, 3.4, 0.3, 0x3a3e42);                               // стойки вывески
+    // стоянка к северу: разметка и машины
+    rect(road, x0 - 4, z1 + 6, x1 + 4, 139);
+    for (let x = x0 - 2; x < x1 + 2; x += 3) for (const zr of [z1 + 12, z1 + 30]) {
+      rect(paint, x - 0.05, zr - 2.5, x + 0.05, zr + 2.5);
+      if (rnd() < 0.7) parkedCar(x + 1.5, zr, 0);
+    }
+    for (let x = x0 + 4; x < x1; x += 16) yardTrees.push([x, z1 + 21]);
+    led(cx, cz, x1 - x0 + 2.6, z1 - z0 + 2.6, H + 1.45, 6);
+  }
+
   // ---------------- зелень ----------------
   const trees = [], btrees = [], bushes = [];
   const nearX = (r, t, pad) => roads.some((o) => o.ns !== r.ns && Math.abs(t - o.c) < o.h + o.walk + pad && r.c > o.a && r.c < o.b);
@@ -804,6 +854,10 @@ function buildGrozny(asphaltMap, lowSpec) {
     }
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); cg.setIndex(I); cg.computeVertexNormals(); cg.computeBoundingSphere();
     const cm = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: 0xc9c7c0, roughness: 0.8, side: THREE.DoubleSide })); cm.receiveShadow = true; group.add(cm);
+    const kg = new THREE.BoxGeometry(0.3, 0.2, 1.2); kg.translate(0, 0.1, 0);
+    const Qk = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), Q0 = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
+    [0xc8302c, 0xf2f2ee].forEach((c, i) => instancedChunks(group, kg, new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }),
+      kerbRW[i].map(([x, z, rot]) => ({ x, z, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), rot ? Qk : Q0, S1) })), false, false, 180));
   }
   if (archI.length) { const ag = new THREE.CylinderGeometry(1, 1, 0.5, 18, 1, false, Math.PI / 2, Math.PI); ag.rotateX(Math.PI / 2); instancedChunks(group, ag, glassBlue, archI, true, false, 320); }
   if (domeI.length) { const dg = new THREE.SphereGeometry(1.7, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2); instancedChunks(group, dg, new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.3, metalness: 0.85 }), domeI, true, false, 360); }
