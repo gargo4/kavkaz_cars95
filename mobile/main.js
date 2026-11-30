@@ -1258,8 +1258,11 @@
     for (const [id] of CTL_ITEMS) {
       const el = $(id), L = ctlLayout[id];
       if (!L) { el.classList.remove('placed'); el.style.transform = ''; el.style.opacity = ''; continue; }
+      // в гараже кнопки скрыты (размер 0) — берём размер, запомненный, когда они были видны; иначе раскладка съезжает
+      let w = el.offsetWidth, h = el.offsetHeight;
+      if (w && h) { L.w = w; L.h = h; } else if (L.w) { w = L.w; h = L.h; } else continue;
       el.classList.add('placed');
-      const w = el.offsetWidth, h = el.offsetHeight, s = L.s || 1;
+      const s = L.s || 1;
       // центр элемента — в долях экрана; не даём уехать за край
       const hw = w * s / 2, hh = h * s / 2;
       const cx = clamp(L.x * W, hw, W - hw), cy = clamp(L.y * H, hh, H - hh);
@@ -1359,6 +1362,7 @@
     startAudio();
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
+    requestAnimationFrame(() => applyLayout());   // кнопки стали видны — расставить по сохранённой раскладке
     radio.set(radioSt);
     setSheet(false);
     applyMap(); spawnAt(); skidCount = 0; skidMesh.count = 0;
@@ -1695,7 +1699,8 @@
       const camH = Math.atan2(veh.x - camera.position.x, veh.z - camera.position.z), ang = Math.atan2(T.x - veh.x, T.z - veh.z) - camH;
       $('mArrow').style.transform = `rotate(${(-ang * 57.3).toFixed(0)}deg)`;
       const form = M.total > 0 ? Math.round((M.inForm / M.total) * 100) : 100;
-      $('mText').textContent = (wed ? '💍 ' : '🚗 ') + 'в строю ' + form + '% · ' + Math.round(d) + (wed ? ' м до колонны · осталось ' : ' м до лидера · осталось ') + Math.round(rem) + ' м' + (wed ? ' · 📯 ' + M.honks + '/3' : '');
+      const km = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' км' : Math.round(m) + ' м');
+      $('mText').textContent = (wed ? '💍 ' : '🚗 ') + form + '% · ' + km(d) + ' · ещё ' + km(rem) + (wed ? ' · 📯' + M.honks + '/3' : '');
       if (M.lostT > 12) { missionResult('😕 Потерял колонну', 'Отстал больше чем на 80 м. В строю было ' + form + '%'); stopMission(); return; }
       if (L.finished && d < 45) {
         const hz = M.total > 0 ? Math.round((M.haz / M.total) * 100) : 0;

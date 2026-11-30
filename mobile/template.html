@@ -56,7 +56,7 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
-  #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: rgba(5,14,10,.62); border: 1px solid rgba(31,224,138,.5); font-weight: 800; font-size: 14px; pointer-events: none; white-space: nowrap; }
+  #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(5,14,10,.45); border: 1px solid rgba(31,224,138,.3); font-weight: 700; font-size: 12.5px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; white-space: nowrap; }
   #wanted { position: fixed; right: calc(12px + var(--sar, 0px)); top: calc(92px + var(--sat)); display: none; font-size: 26px; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 0 8px rgba(255,60,40,.8), 0 1px 2px #000; pointer-events: none; animation: wantedBlink 1s steps(2) infinite; }
   #photoBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; text-align: center; }
   #replayBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; width: min(460px, 92vw); text-align: center; }
@@ -65,7 +65,8 @@
   body.photo #photoBar { display: block; } body.photo #hud, body.photo #quick, body.photo #quick2, body.photo #steer, body.photo #pedals, body.photo #tacho, body.photo #shifter, body.photo #mHud, body.photo #wanted, body.photo #driftBox, body.photo #topbtns, body.photo #toasts { display: none !important; }
   #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
   body.garage #wanted { display: none !important; }
-  #mHud.on { display: flex; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
+  #mHud.on { display: flex; } #mText { overflow: hidden; text-overflow: ellipsis; }
+  @media (max-aspect-ratio: 6/5) { #mHud { top: calc(194px + var(--sat)); max-width: 80vw; font-size: 12px; } } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
   #missionPick, #mResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(420px, 92vw); padding: 16px; display: none; z-index: 40; text-align: center; }
   #missionPick.show, #mResult.show { display: block; transform: translate(-50%, -50%); }
   #missionPick h3, #mResult h3 { margin: 0 0 10px; color: #1fe08a; }

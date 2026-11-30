@@ -96,7 +96,7 @@ export const CARS = {
     credit: '«2014 Mercedes-Benz S63 AMG» — ActsOfDoge, лицензия Sketchfab Standard',
   }),
   camry70: car({
-    plates: { front: [0, 0.52, 2.396], rear: [0, 0.595, -2.5] },
+    plates: { front: [0, 0.52, 2.396], rear: [0, 0.785, -2.405] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 6600, rough: 0.15, res: 165, lp: 1400, vol: 0.9 },
     name: 'Камри 70', drive: 'FWD', mass: 1550, a: 1.415, b: 1.415, track: 1.56, hcg: 0.55,
@@ -120,7 +120,7 @@ export const CARS = {
     credit: '«Lada Niva» — Nieve5677, CC BY 4.0 (упрощена)',
   }),
   prado: car({
-    plates: { front: [0, 0.682, 2.353], rear: [0, 0.616, -2.491] },
+    plates: { front: [0, 0.682, 2.353], rear: [0, 1.0, -2.355] },
     defaultPaint: 'Чёрный',
     engine: { type: 'v6', idle: 650, red: 5800, rough: 0.25, res: 125, lp: 1000, vol: 1.05 },
     name: 'Прадо', drive: 'AWD', mass: 2400, a: 1.39, b: 1.39, track: 1.58, hcg: 0.8,
