@@ -339,71 +339,153 @@ function buildGrozny(asphaltMap, lowSpec) {
   building(192, 92, 16, 16, 12, 'glassB');
   rect(plaza, 30, 27, 131, 138); rect(plaza, 149, 27, 205, 138);   // площадь у башен (улица x=140 проходит между ними)
 
-  // мечеть «Сердце Чечни» (по фото): кремовый зал, каскад серо-голубых куполов, 4 тонких минарета с тремя балконами,
-  // двор-галерея с рядом маленьких куполов; ночью вся подсвечена
+  // мечеть «Сердце Чечни»: своя модель (не гудермесская). Мраморный зал с двухъярусными арочными окнами и орнаментальным фризом,
+  // ребристый главный купол на барабане с окнами, каскад полукуполов и малых куполов с пинаклями, портик с аркадой,
+  // 4 стройных гранёных минарета (3 балкона с балюстрадой, золотые пояса, полумесяцы), двор с аркадой и фонтаном для омовения.
   {
-    const mx = -80, mz = -65, W = 50, L = 50, H = 15, S = 0.55;   // вся мечеть в масштабе 0,55 (была слишком огромной)
-    rect(plaza, mx - 44 * S, mz - 44 * S, mx + 44 * S, mz + 44 * S); rect(plaza, mx - 62 * S, mz - 30 * S, mx - 40 * S, mz + 30 * S);
+    const mx = -80, mz = -65, W = 50, L = 50, H = 15, S = 0.55;
+    rect(plaza, mx - 44 * S, mz - 44 * S, mx + 44 * S, mz + 44 * S); rect(plaza, mx - 68 * S, mz - 30 * S, mx - 40 * S, mz + 30 * S);
     const Wb = (x0, z0, x1, z1) => boxes.push([mx + S * (x0 - mx), mz + S * (z0 - mz), mx + S * (x1 - mx), mz + S * (z1 - mz)]);
+    const cvs = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; };
+    const tex = (c, rx, ry, srgb = true) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; };
+    const arch = (g, x, y, w, h) => { g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.closePath(); };
+    // стена: мраморные блоки, внизу большое арочное окно в рамке, над ним три малых окна, вверху — фриз-орнамент
+    const wallDraw = (glow) => (g, w, h) => {
+      g.fillStyle = glow ? '#000' : '#efe6d2'; g.fillRect(0, 0, w, h);
+      if (!glow) { g.strokeStyle = 'rgba(150,130,100,.18)'; g.lineWidth = 1; for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (let y = 0; y < h; y += 32) for (let x = (y / 32 % 2) * 24; x < w; x += 48) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+      // фриз
+      if (!glow) { g.fillStyle = '#d8c7a6'; g.fillRect(0, 6, w, 22); g.strokeStyle = '#a88f62'; g.lineWidth = 2; for (let x = 0; x < w; x += 16) { g.beginPath(); g.moveTo(x, 26); g.lineTo(x + 8, 9); g.lineTo(x + 16, 26); g.stroke(); } }
+      // рамка + большое окно
+      if (!glow) { g.fillStyle = '#d9c9a8'; arch(g, 26, 112, 76, 136); g.fill(); }
+      g.fillStyle = glow ? '#ffe0b0' : '#33414e'; arch(g, 34, 120, 60, 122); g.fill();
+      if (!glow) { g.strokeStyle = '#c7b48c'; g.lineWidth = 3; g.beginPath(); g.moveTo(64, 150); g.lineTo(64, 242); g.moveTo(34, 190); g.lineTo(94, 190); g.stroke(); }
+      // три малых окна
+      for (const x of [30, 56, 82]) { g.fillStyle = glow ? '#ffe0b0' : '#33414e'; arch(g, x, 52, 16, 40); g.fill(); }
+    };
+    const wallC = cvs(128, 256, wallDraw(false)), wallE = cvs(128, 256, wallDraw(true));
+    const hallM = new THREE.MeshStandardMaterial({ map: tex(wallC, 10, 1), emissiveMap: tex(wallE, 10, 1, false), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 });
+    nightMats.push([hallM, 1.0]);
     const white = new THREE.MeshStandardMaterial({ color: 0xefe6d2, roughness: 0.55 });
-    const grey = new THREE.MeshStandardMaterial({ color: 0x7e8d97, roughness: 0.35, metalness: 0.45, envMapIntensity: 1.3 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.3, metalness: 0.9 });
+    // купол: свинцово-серый с рёбрами и светлым поясом у основания
+    const domeC = cvs(512, 256, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9aa8b0'); gr.addColorStop(1, '#6f7e88'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(40,50,58,.55)'; g.lineWidth = 2; for (let x = 0; x < w; x += w / 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+      g.fillStyle = '#c9b98e'; g.fillRect(0, h * 0.93, w, h * 0.07);
+    });
+    const grey = new THREE.MeshStandardMaterial({ map: tex(domeC, 1, 1), roughness: 0.35, metalness: 0.45, envMapIntensity: 1.3 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.28, metalness: 0.9, envMapIntensity: 1.6, emissive: 0x6a4a10, emissiveIntensity: 0 });
+    nightMats.push([gold, 0.6]);
+    // барабан с арочными окнами
+    const drumDraw = (glow) => (g, w, h) => { g.fillStyle = glow ? '#000' : '#efe6d2'; g.fillRect(0, 0, w, h); if (!glow) { g.fillStyle = '#d9c9a8'; arch(g, 14, 18, 36, 100); g.fill(); } g.fillStyle = glow ? '#ffe6c0' : '#33414e'; arch(g, 20, 24, 24, 90); g.fill(); };
+    const drumM = new THREE.MeshStandardMaterial({ map: tex(cvs(64, 128, drumDraw(false)), 24, 1), emissiveMap: tex(cvs(64, 128, drumDraw(true)), 24, 1, false), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 });
+    nightMats.push([drumM, 1.3]);
+    // минареты: гранёный ствол с каннелюрами
+    const fluteC = cvs(64, 64, (g, w, h) => { g.fillStyle = '#f1e9d6'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(150,130,100,.35)'; g.fillRect(28, 0, 4, h); });
+    const minM = new THREE.MeshStandardMaterial({ map: tex(fluteC, 12, 1), roughness: 0.5, emissive: 0xfff0d0, emissiveIntensity: 0 });
+    nightMats.push([minM, 0.22]);
+    // балюстрада балконов (прозрачные промежутки)
+    const railC = cvs(64, 32, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, 6); g.fillRect(0, h - 5, w, 5); for (let x = 2; x < w; x += 8) { g.fillRect(x, 6, 4, h - 11); } });
+    const railM = new THREE.MeshStandardMaterial({ map: tex(railC, 10, 1), transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55 });
+    const galM = hallM.clone(); galM.map = hallM.map.clone(); galM.map.repeat.set(7, 0.5); galM.map.offset.set(0, 0.5); galM.map.needsUpdate = true; galM.emissiveMap = hallM.emissiveMap.clone(); galM.emissiveMap.repeat.set(7, 0.5); galM.emissiveMap.offset.set(0, 0.5); galM.emissiveMap.needsUpdate = true; nightMats.push([galM, 1.0]);
     const winM = new THREE.MeshStandardMaterial({ color: 0x3a4652, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 });
     nightMats.push([winM, 1.2]);
+
     const mg = new THREE.Group(); mg.position.set(mx, 0, mz); mg.scale.setScalar(S); group.add(mg);
     const gm = (geo, mat, x, y, z) => mesh(geo, mat, x - mx, y, z - mz, mg);
-    const add = (geo, mat, x, y, z) => mesh(geo, mat, x, y, z, mg);
+    const add = (geo, mat, x, y, z, ry = 0) => { const m = mesh(geo, mat, x, y, z, mg); if (ry) m.rotation.y = ry; return m; };
     const half = (r, seg = 24) => new THREE.SphereGeometry(r, seg, Math.max(6, seg / 2), 0, Math.PI * 2, 0, Math.PI / 2);
-    add(new THREE.BoxGeometry(W, H, L), white, 0, H / 2, 0);
-    add(new THREE.BoxGeometry(W + 2, 1.2, L + 2), white, 0, H + 0.6, 0);
-    // арочные окна по фасадам (тёмные, ночью тёплые)
-    const winG = new THREE.BoxGeometry(2.2, 5, 0.3), winGx = new THREE.BoxGeometry(0.3, 5, 2.2);
-    for (let i = -4; i <= 4; i++) for (const sd of [-1, 1]) { add(winG, winM, i * 5, 7, sd * (L / 2 + 0.1)); add(winGx, winM, sd * (W / 2 + 0.1), 7, i * 5); }
-    // каскад: барабан с окнами → главный купол; 4 полукупола; 4 угловых купола; башенки-пинакли
-    add(new THREE.CylinderGeometry(13.5, 14, 6, 32), white, 0, H + 4, 0);
-    for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; const w = add(new THREE.BoxGeometry(1.3, 2.8, 0.3), winM, Math.sin(a) * 13.7, H + 4, Math.cos(a) * 13.7); w.rotation.y = a; }
-    add(half(14.3, 36), grey, 0, H + 7, 0).scale.y = 0.82;
-    add(new THREE.CylinderGeometry(0.4, 0.8, 3, 10), gold, 0, H + 19.5, 0); add(new THREE.SphereGeometry(0.8, 10, 8), gold, 0, H + 21.6, 0);
-    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(half(8, 24), grey, a * 14, H + 1.2, b * 14).scale.y = 0.75;
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      add(new THREE.CylinderGeometry(4.6, 4.6, 2.2, 20), white, a * 17, H + 2.1, b * 17); add(half(4.7, 20), grey, a * 17, H + 3.2, b * 17);
-      add(new THREE.CylinderGeometry(0.9, 1, 4, 10), white, a * 23, H + 3, b * 23); add(new THREE.ConeGeometry(1.05, 3, 10), grey, a * 23, H + 6.5, b * 23);
+    const crescent = (x, y, z, s) => { const c = add(new THREE.TorusGeometry(0.9 * s, 0.16 * s, 6, 18, Math.PI * 1.5), gold, x, y, z); c.rotation.z = Math.PI * 0.25; };
+    const finial = (x, y, z, s) => { add(new THREE.CylinderGeometry(0.12 * s, 0.12 * s, 1.6 * s, 6), gold, x, y + 0.8 * s, z); add(new THREE.SphereGeometry(0.45 * s, 10, 8), gold, x, y + 0.6 * s, z); add(new THREE.SphereGeometry(0.32 * s, 10, 8), gold, x, y + 1.3 * s, z); crescent(x, y + 2.3 * s, z, s); };
+
+    // ---- молитвенный зал: цоколь, стены с окнами, карниз с зубцами ----
+    add(new THREE.BoxGeometry(W + 3, 1.4, L + 3), white, 0, 0.7, 0);
+    add(new THREE.BoxGeometry(W, H, L), hallM, 0, H / 2 + 0.7, 0);
+    add(new THREE.BoxGeometry(W + 1.6, 1.1, L + 1.6), white, 0, H + 1.2, 0);
+    { const mer = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 1.0, 0.5), white, 4 * 22), M4 = new THREE.Matrix4(); let k = 0;
+      for (let i = 0; i < 22; i++) { const t = -L / 2 + 0.8 + i * (L - 1.6) / 21; for (const [x, z, r] of [[t, -L / 2 - 0.5, 0], [t, L / 2 + 0.5, 0], [-W / 2 - 0.5, t, 1], [W / 2 + 0.5, t, 1]]) { M4.makeRotationY(r * Math.PI / 2).setPosition(x, H + 2.2, z); mer.setMatrixAt(k++, M4); } }
+      mer.castShadow = true; mer.frustumCulled = false; mg.add(mer); }
+    // ---- портик со стороны двора (запад): 5 арок на колоннах, над ним 5 малых куполов ----
+    const px = -W / 2 - 4.5;
+    add(new THREE.BoxGeometry(9, 1.0, 30), white, px, 9.8, 0);
+    add(new THREE.BoxGeometry(9, 1.4, 30), white, px, 0.7, 0);
+    for (let i = 0; i < 6; i++) { const z = -15 + i * 6; add(new THREE.CylinderGeometry(0.55, 0.65, 8.6, 12), white, px - 4, 5.6, z); add(new THREE.BoxGeometry(1.4, 0.8, 1.4), gold, px - 4, 9.5, z); }
+    for (let i = 0; i < 5; i++) { const z = -12 + i * 6; const a = add(new THREE.TorusGeometry(2.6, 0.32, 6, 18, Math.PI), white, px - 4.2, 7.0, z); a.rotation.y = Math.PI / 2; add(half(2.6, 18), grey, px, 10.3, z); finial(px, 12.9, z, 0.5); }
+    // ---- барабан, главный купол, полукупола, малые купола, пинакли ----
+    add(new THREE.CylinderGeometry(14.5, 14.5, 1.0, 40), white, 0, H + 2.2, 0);
+    add(new THREE.CylinderGeometry(13.6, 13.8, 6.5, 40), drumM, 0, H + 6, 0);
+    add(new THREE.CylinderGeometry(14.2, 14.2, 0.8, 40), white, 0, H + 9.5, 0);
+    add(half(14.0, 48), grey, 0, H + 9.8, 0).scale.y = 0.8;
+    finial(0, H + 21, 0, 1.6);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      add(new THREE.CylinderGeometry(8.4, 8.4, 2.2, 28, 1, false), drumM, a * 14, H + 2.8, b * 14);
+      add(half(8.2, 28), grey, a * 14, H + 3.9, b * 14).scale.y = 0.72;
     }
-    // минареты: высокий цоколь, тонкий ствол, три балкона, серый «карандаш»
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      add(new THREE.CylinderGeometry(4.6, 4.6, 2.6, 20), drumM, a * 17.5, H + 3.0, b * 17.5); add(half(4.6, 20), grey, a * 17.5, H + 4.3, b * 17.5); finial(a * 17.5, H + 8.6, b * 17.5, 0.55);
+      for (const [c, d] of [[a * 24.5, b * 24.5], [a * 24.5, b * 8], [a * 8, b * 24.5]]) {   // пинакли на углах и над контрфорсами
+        add(new THREE.CylinderGeometry(0.85, 0.95, 4.2, 8), white, c, H + 3.6, d); add(new THREE.ConeGeometry(1.0, 3.4, 8), grey, c, H + 7.4, d); add(new THREE.SphereGeometry(0.22, 8, 6), gold, c, H + 9.3, d);
+      }
+    }
+    // ---- минареты ----
     const MH = 62;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const tx = a * (W / 2 + 3), tz = b * (L / 2 + 3);
-      add(new THREE.BoxGeometry(5, 16, 5), white, tx, 8, tz);
-      add(new THREE.CylinderGeometry(1.3, 1.7, MH - 16, 16), white, tx, 16 + (MH - 16) / 2, tz);
+      add(new THREE.CylinderGeometry(3.4, 3.6, 16, 8), white, tx, 8, tz);                   // восьмигранный цоколь
+      add(new THREE.CylinderGeometry(3.9, 3.9, 1.0, 8), gold, tx, 16.2, tz);
+      add(new THREE.CylinderGeometry(1.45, 1.8, MH - 16.7, 12), minM, tx, 16.7 + (MH - 16.7) / 2, tz);
       for (const k of [0.5, 0.7, 0.88]) {
         const by = MH * k;
-        add(new THREE.CylinderGeometry(2.4, 1.4, 1.6, 16), white, tx, by, tz);
-        add(new THREE.CylinderGeometry(2.45, 2.45, 0.9, 16, 1, true), white, tx, by + 1.2, tz);
-        add(new THREE.CylinderGeometry(1.45, 1.45, 0.4, 16), gold, tx, by - 1.3, tz);
+        add(new THREE.CylinderGeometry(2.6, 1.5, 2.2, 12), white, tx, by - 0.4, tz);        // консоль-сталактит
+        add(new THREE.CylinderGeometry(2.7, 2.7, 0.35, 12), white, tx, by + 0.85, tz);      // пол балкона
+        add(new THREE.CylinderGeometry(2.7, 2.7, 1.3, 16, 1, true), railM, tx, by + 1.65, tz);   // балюстрада
+        add(new THREE.CylinderGeometry(1.5, 1.5, 0.5, 12), gold, tx, by - 1.7, tz);           // золотой пояс
       }
-      add(new THREE.ConeGeometry(1.5, 11, 16), grey, tx, MH + 5.5, tz);
-      add(new THREE.ConeGeometry(0.15, 2.5, 6), gold, tx, MH + 12, tz);
-      circles.push([mx + S * tx, mz + S * tz, 3.6 * S]);
+      add(new THREE.CylinderGeometry(1.25, 1.35, 3.2, 12), minM, tx, MH + 1.6, tz);
+      add(new THREE.ConeGeometry(1.75, 12, 12), grey, tx, MH + 9.2, tz);
+      finial(tx, MH + 15.2, tz, 0.7);
+      circles.push([mx + S * tx, mz + S * tz, 3.8 * S]);
     }
-    Wb(mx - W / 2 - 1, mz - L / 2 - 1, mx + W / 2 + 1, mz + L / 2 + 1);
-    // двор-галерея к западу: аркада с рядом маленьких куполов, ворота с куполом посередине
-    const gx0 = mx - 60, gx1 = mx - W / 2 - 6, gz0 = mz - 28, gz1 = mz + 28, gd = 5, gh = 6.5;
-    const domeS = half(2.1, 16), arcM = new THREE.BoxGeometry(2.4, 4, 0.3), arcMx = new THREE.BoxGeometry(0.3, 4, 2.4);
-    const gal = (x0, z0, x1, z1, alongX) => {
+    Wb(mx - W / 2 - 9.5, mz - L / 2 - 1.5, mx + W / 2 + 1.5, mz + L / 2 + 1.5);
+    // ---- двор к западу: аркада на колоннах с куполками, ворота, фонтан для омовения ----
+    const gx0 = mx - 66, gx1 = mx - W / 2 - 9, gz0 = mz - 28, gz1 = mz + 28, gd = 5, gh = 6.5;
+    const domeS = half(2.2, 16);
+    const colsL = [], archL = [];
+    const gal = (x0, z0, x1, z1, alongX, inner) => {   // inner — сторона, обращённая во двор (колонны и арки)
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, lx = x1 - x0, lz = z1 - z0;
-      gm(new THREE.BoxGeometry(lx, gh, lz), white, cx, gh / 2, cz);
+      if (alongX) gm(new THREE.BoxGeometry(lx, gh, 0.8), galM, cx, gh / 2, inner > 0 ? z0 + 0.4 : z1 - 0.4); else gm(new THREE.BoxGeometry(0.8, gh, lz), galM, inner > 0 ? x0 + 0.4 : x1 - 0.4, gh / 2, cz);
+      gm(new THREE.BoxGeometry(lx + 0.6, 0.9, lz + 0.6), white, cx, gh + 0.45, cz);                // крыша галереи
       Wb(x0, z0, x1, z1);
-      const n = Math.floor((alongX ? lx : lz) / 5.5);
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n, px = alongX ? x0 + t * lx : cx, pz = alongX ? cz : z0 + t * lz;
-        gm(domeS, grey, px, gh, pz);
-        if (alongX) { gm(arcM, winM, px, 2.4, z0 - 0.1); gm(arcM, winM, px, 2.4, z1 + 0.1); } else { gm(arcMx, winM, x0 - 0.1, 2.4, pz); gm(arcMx, winM, x1 + 0.1, 2.4, pz); }
+      const n = Math.max(2, Math.round((alongX ? lx : lz) / 4.5));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, px2 = alongX ? x0 + t * lx : (inner > 0 ? x1 - 0.4 : x0 + 0.4), pz2 = alongX ? (inner > 0 ? z1 - 0.4 : z0 + 0.4) : z0 + t * lz;
+        colsL.push([px2 - mx, pz2 - mz]);
+        if (i < n) {
+          const ax = alongX ? x0 + (i + 0.5) / n * lx : px2, az = alongX ? pz2 : z0 + (i + 0.5) / n * lz;
+          archL.push([ax - mx, az - mz, alongX ? 0 : Math.PI / 2, (alongX ? lx : lz) / n / 2]);
+          gm(domeS, grey, alongX ? ax : cx, gh + 0.9, alongX ? cz : az);
+        }
       }
     };
-    gal(gx0, gz0, gx1, gz0 + gd, true); gal(gx0, gz1 - gd, gx1, gz1, true);
-    gal(gx0, gz0 + gd, gx0 + gd, mz - 5, false); gal(gx0, mz + 5, gx0 + gd, gz1 - gd, false);
-    gm(new THREE.BoxGeometry(gd + 2, 10, 10), white, gx0 + gd / 2, 5, mz); gm(half(4, 20), grey, gx0 + gd / 2, 10, mz);   // ворота
-    Wb(gx0 - 1, mz - 5, gx0 + gd + 1, mz + 5);
+    gal(gx0, gz0, gx1, gz0 + gd, true, 1); gal(gx0, gz1 - gd, gx1, gz1, true, -1);
+    gal(gx0, gz0 + gd, gx0 + gd, mz - 6, false, 1); gal(gx0, mz + 6, gx0 + gd, gz1 - gd, false, 1);
+    { const cg = new THREE.CylinderGeometry(0.4, 0.45, gh - 0.4, 10); cg.translate(0, (gh - 0.4) / 2, 0);
+      const ci = new THREE.InstancedMesh(cg, white, colsL.length), M4 = new THREE.Matrix4();
+      colsL.forEach(([x, z], i) => { M4.makeTranslation(x, 0, z); ci.setMatrixAt(i, M4); }); ci.castShadow = true; ci.frustumCulled = false; mg.add(ci);
+      const ag = new THREE.TorusGeometry(1, 0.22, 6, 14, Math.PI);
+      const ai = new THREE.InstancedMesh(ag, white, archL.length), Q4 = new THREE.Quaternion(), Y4 = new THREE.Vector3(0, 1, 0);
+      archL.forEach(([x, z, r, rad], i) => { M4.compose(new THREE.Vector3(x, gh - 0.4 - rad * 0.15, z), Q4.setFromAxisAngle(Y4, r), new THREE.Vector3(rad, rad * 0.85, 1)); ai.setMatrixAt(i, M4); }); ai.frustumCulled = false; mg.add(ai); }
+    // ворота: высокий портал с аркой и куполом
+    gm(new THREE.BoxGeometry(gd + 2, 11, 12), white, gx0 + gd / 2, 5.5, mz); gm(new THREE.BoxGeometry(gd + 2.6, 0.9, 12.6), white, gx0 + gd / 2, 11.4, mz);
+    gm(half(4.2, 20), grey, gx0 + gd / 2, 11.8, mz); finial(gx0 + gd / 2 - mx, 15.8, 0, 0.6);
+    { const pa = gm(new THREE.TorusGeometry(3.0, 0.4, 6, 18, Math.PI), gold, gx0 - 1.05, 6.5, mz); pa.rotation.y = Math.PI / 2; }
+    Wb(gx0 - 1, mz - 6, gx0 + gd + 1, mz + 6);
+    // фонтан для омовения: восьмигранная чаша, 8 колонн, купол
+    { const fx = (gx0 + gx1) / 2 + 2, fz = mz;
+      gm(new THREE.CylinderGeometry(5, 5.2, 0.9, 8), white, fx, 0.45, fz); gm(new THREE.CylinderGeometry(4.4, 4.4, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x5f9fb3, roughness: 0.1, metalness: 0.3 }), fx, 0.92, fz);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; gm(new THREE.CylinderGeometry(0.28, 0.3, 4.4, 8), white, fx + Math.cos(a) * 4.3, 3.1, fz + Math.sin(a) * 4.3); }
+      gm(new THREE.CylinderGeometry(5.2, 5.2, 0.6, 8), white, fx, 5.5, fz); gm(half(4.4, 18), grey, fx, 5.8, fz); finial(fx - mx, 10.2, 0, 0.5);
+      circles.push([mx + S * (fx - mx), mz, 5.3 * S]); }
+    // окна зала: тёмные вставки больше не нужны (окна в текстуре); ночная подсветка — эмиссия мрамора
     group.userData.mosqueMat = white;
   }
 
