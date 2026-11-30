@@ -33,6 +33,7 @@ parts = [
     (root / "mobile" / "neon.js").read_text(encoding="utf-8"),
     (root / "mobile" / "maps.js").read_text(encoding="utf-8"),
     (root / "mobile" / "sky.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "grozny.js").read_text(encoding="utf-8"),
     (root / "mobile" / "city.js").read_text(encoding="utf-8"),
     (root / "mobile" / "extras.js").read_text(encoding="utf-8"),
     (root / "mobile" / "traffic.js").read_text(encoding="utf-8"),

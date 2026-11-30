@@ -184,7 +184,7 @@
     mapYard.visible = mapId === 'yard';
     Object.values(mapCache).forEach((m) => { m.group.visible = false; });
     if (mapId === 'yard') { curMap = null; if (typeof applyFar === 'function') applyFar(); return; }
-    if (!mapCache[mapId]) { mapCache[mapId] = buildGudermes(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
+    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
@@ -846,6 +846,12 @@
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
   }
+  // разделы лобби: Машина / Карта / Настройки (настройки — открываются окном)
+  document.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.sec === 'set') { openSettings(true); return; }
+    document.querySelectorAll('[data-sec]').forEach((x) => x.classList.toggle('sel', x === b));
+    document.querySelectorAll('.sec').forEach((x) => x.classList.toggle('sel', x.id === 'sec-' + b.dataset.sec));
+  }));
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('sel', x === t));
     document.querySelectorAll('.tabpane').forEach((x) => x.classList.toggle('sel', x.id === 'tab-' + t.dataset.tab));
@@ -1394,6 +1400,7 @@
   }
   // маршруты заезда: точки в координатах мира (Гудермес: x = -u, z = w по плану; Площадка — круг)
   function raceRoute() {
+    if (mapId === 'grozny') return [[-6, 60], [-8, 140], [-60, 152], [-140, 150], [-150, 60], [-150, -60], [-60, -120], [60, -118], [140, -60], [138, 60], [60, 150], [8, 100], [-6, -40]];
     if (mapId === 'gudermes') {
       return [[7, 30], [6, 86], [-60, 92], [-165, 92], [-170, 30], [-170, -40], [-165, -97], [-60, -97], [60, -97], [110, -60], [110, 40], [110, 140], [105, 185], [30, 185], [6, 120], [7, -30]].map(([u, w]) => [-u, w]);
     }
@@ -1427,7 +1434,7 @@
     } else if (id === 'drift') {
       M.target = 15000; M.startPts = DR.session; toast('Дрифт-зачёт: 15 000 очков за 90 секунд!');
     } else if (id === 'ride' || id === 'cortege') {
-      if (mapId !== 'gudermes') { toast('Колонна ездит только по Гудермесу — выбери карту «Гудермес»'); M.id = null; return; }
+      if (mapId !== 'gudermes' && mapId !== 'grozny') { toast('Колонна ездит только по городу — выбери Гудермес или Грозный'); M.id = null; return; }
       const wed = id === 'cortege';
       M.ready = false; M.inForm = 0; M.total = 0; M.lostT = 0; M.haz = 0; M.honks = 0; M.hornWas = false;
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
@@ -1953,7 +1960,7 @@
     // свадьба в городе: раз в 3–6 минут где-то рядом проезжает кортеж
     if (!photo && !replay) {
       if (ambWed && (M.id === 'cortege' || ambWed.finished || Math.min(...ambWed.convoy.map((c) => Math.hypot(c.x - veh.x, c.z - veh.z))) > 450)) { traffic.removeLeader(ambWed); ambWed = null; ambWedT = 180 + Math.random() * 180; }
-      if (!ambWed && !ambWedBusy && !M.id && mapId === 'gudermes' && trafLevel > 0 && curMap && curMap.lanes) {
+      if (!ambWed && !ambWedBusy && !M.id && (mapId === 'gudermes' || mapId === 'grozny') && trafLevel > 0 && curMap && curMap.lanes) {
         ambWedT -= dt;
         if (ambWedT <= 0) {
           ambWedBusy = true;
