@@ -210,11 +210,15 @@ class Rush {
   lanesFor(dir) { return this.opts.two ? (dir > 0 ? [-5.4, -1.8] : [1.8, 5.4]) : [-5.4, -1.8, 1.8, 5.4]; }
   clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
   get max() { return [9, 15, 22][this.opts.dens]; }
+  // сколько машин одного направления может идти «в ряд» (в окне ±24 м): всегда остаётся свободный ряд, чтобы пролететь
+  limit() { return this.opts.two ? 1 : 2; }
+  rowCount(dir, z, exceptLane, skip) { let n = 0; for (const o of this.cars) if (o !== skip && o.dir === dir && Math.abs(o.z - z) < 24 && (exceptLane === undefined || Math.abs(o.tx - exceptLane) > 1)) n++; return n; }
   _spawn(vz, first) {
     const T = this.traffic.templates; if (!T || !T.length) return;
     const dir = this.opts.two && Math.random() < 0.45 ? -1 : 1, lanes = this.lanesFor(dir), lane = lanes[Math.floor(Math.random() * lanes.length)];
     const z = vz + (first ? 40 + Math.random() * 380 : 260 + Math.random() * 180);
     if (this.cars.some((c) => Math.abs(c.x - lane) < 2 && Math.abs(c.z - z) < 24)) return;
+    if (this.rowCount(dir, z) >= this.limit()) return;   // не ставим «стену» поперёк дороги
     let tot = 0; T.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot, tp = T[0];
     for (const t of T) { r -= t.m.w; if (r <= 0) { tp = t; break; } }
     const obj = tp.obj.clone(true), col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
@@ -241,6 +245,12 @@ class Rush {
       let gap = 1e9, lead = null;
       for (const o of this.cars) { if (o === c || o.dir !== c.dir || Math.abs(o.x - c.x) > 2.2) continue; const d = (o.z - c.z) * c.dir; if (d > 0 && d < gap) { gap = d; lead = o; } }
       let want = c.vmax; if (lead && gap < 30) want = Math.min(want, lead.v * (gap < 14 ? 0.8 : 1));
+      // рядом в соседних рядах уже есть машины на пределе — задний сбрасывает скорость и отстаёт, чтобы ряд не закрылся
+      {
+        let n = 0, front = 0, minV = 1e9;
+        for (const o of this.cars) if (o !== c && o.dir === c.dir && Math.abs(o.tx - c.tx) > 1 && Math.abs(o.z - c.z) < 30) { n++; if ((o.z - c.z) * c.dir > 0) { front++; minV = Math.min(minV, o.v); } }
+        if (n >= this.limit() && front > 0) want = Math.min(want, minV - 3);
+      }
       if (c.hit) want = Math.max(0, c.v - 12 * dt);
       c.v += Math.max(-9 * dt, Math.min(3 * dt, want - c.v));
       // перестроения (в своём направлении, если соседний ряд свободен)
@@ -248,7 +258,7 @@ class Rush {
         c.lcT = 4 + Math.random() * 9;
         const L = this.lanesFor(c.dir), li = L.indexOf(c.tx), cand = [L[li - 1], L[li + 1]].filter((x) => x !== undefined);
         const nx = cand[Math.floor(Math.random() * cand.length)];
-        const free = nx !== undefined && !this.cars.some((o) => o !== c && Math.abs(o.x - nx) < 2.4 && Math.abs(o.z - c.z) < 16);
+        const free = nx !== undefined && !this.cars.some((o) => o !== c && Math.abs(o.x - nx) < 2.4 && Math.abs(o.z - c.z) < 16) && this.rowCount(c.dir, c.z, nx, c) + 1 <= this.limit();   // перестроение не должно закрыть последний свободный ряд
         if (free && (Math.abs(veh.x - nx) > 2.6 || Math.abs(veh.z - c.z) > 25)) c.tx = nx;
       }
       const dx = c.tx - c.x; c.x += Math.sign(dx) * Math.min(Math.abs(dx), 2.2 * dt);
