@@ -188,16 +188,19 @@ class Traffic {
   loadHQ() {
     if (this.hqLoading) return this.hqLoading;
     const ids = ['changan', 'gelik', 's63', 'camry'].filter((id) => !(this.paid && id === 'camry'));
-    const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };
-    this.hqLoading = Promise.all(ids.map((id) => this.loadGlb(URL_HQ[id]))).then((res) => {
-      this.hq = ids.map((id, i) => ({ m: { id }, obj: res[i] })).filter((t) => t.obj);
-      this.hq.forEach((t) => this._prep(t.obj));
+    const URL_HQ = { changan: 'assets/traffic/changan.glb', gelik: 'assets/traffic/gelik.glb', s63: 'assets/traffic/s63.glb', camry: 'assets/traffic/camry.glb' };   // облегчённые (≈25–34 тыс. треуг.), общие с трафиком
+    // модели кортежа те же, что в трафике: уже загруженные не грузим второй раз
+    const have = (id) => this.templates && this.templates.find((t) => t.m.id === id && t.obj);
+    this.hqLoading = Promise.all(ids.map((id) => (have(id) ? Promise.resolve(null) : this.loadGlb(URL_HQ[id])))).then((res) => {
+      this.hq = ids.map((id, i) => (have(id) ? { m: { id }, obj: have(id).obj, ready: true } : { m: { id }, obj: res[i] })).filter((t) => t.obj);
+      this.hq.forEach((t) => { if (!t.ready) this._prep(t.obj); });
     });
     return this.hqLoading;
   }
   _tpl(id) { return (this.hq && this.hq.find((t) => t.m.id === id)) || (this.templates && this.templates.find((t) => t.m.id === id)) || this.templates[0]; }
   _prep(obj) {
-    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
+    // тень отбрасывают только крупные детали (кузов, стёкла): мелочь в тени не видна, а рисуется второй раз
+    obj.traverse((o) => { if (o.isMesh) { const g = o.geometry, tri = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0); o.castShadow = tri >= 1500; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     this._addLamps(obj);
   }
   // фары и фонари: светящиеся пятна на машине + пятно света на асфальте впереди (ночью). Копии машин делят геометрию.

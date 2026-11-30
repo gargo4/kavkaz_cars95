@@ -46,7 +46,10 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .ibtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #topbtns { position: fixed; right: calc(10px + var(--sar)); top: calc(10px + var(--sat)); display: flex; gap: 8px; }
-  #quick { position: fixed; right: calc(10px + var(--sar)); top: calc(64px + var(--sat)); display: flex; flex-direction: column; gap: 8px; }
+  /* боковые кнопки — два горизонтальных ряда справа сверху; каждый ряд двигается отдельно в расстановке */
+  .qrow { position: fixed; right: calc(10px + var(--sar)); display: flex; flex-direction: row-reverse; gap: 7px; }
+  #quick { top: calc(62px + var(--sat)); } #quick2 { top: calc(112px + var(--sat)); }
+  @media (max-aspect-ratio: 6/5) { #quick { top: calc(96px + var(--sat)); } #quick2 { top: calc(144px + var(--sat)); } #wanted { top: calc(192px + var(--sat)) !important; } }
   #quick .ibtn.haz svg { stroke: #ffb020; }
   .on { background: linear-gradient(180deg, var(--acc), var(--acc2)) !important; color: var(--accInk); border-color: var(--acc); box-shadow: 0 0 16px rgba(31,224,138,.55), inset 0 1px 0 rgba(255,255,255,.4) !important; }
   .on svg { stroke: var(--accInk) !important; }
@@ -58,8 +61,8 @@
   #photoBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; text-align: center; }
   #replayBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; width: min(460px, 92vw); text-align: center; }
   #rpBar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-bottom: 8px; overflow: hidden; } #rpBarIn { height: 100%; width: 0; background: #1fe08a; }
-  body.replay #replayBar { display: block; } body.replay #hud, body.replay #quick, body.replay #steer, body.replay #pedals, body.replay #tacho, body.replay #shifter, body.replay #mHud, body.replay #wanted, body.replay #driftBox, body.replay #topbtns { display: none !important; }
-  body.photo #photoBar { display: block; } body.photo #hud, body.photo #quick, body.photo #steer, body.photo #pedals, body.photo #tacho, body.photo #shifter, body.photo #mHud, body.photo #wanted, body.photo #driftBox, body.photo #topbtns, body.photo #toasts { display: none !important; }
+  body.replay #replayBar { display: block; } body.replay #hud, body.replay #quick, body.replay #quick2, body.replay #steer, body.replay #pedals, body.replay #tacho, body.replay #shifter, body.replay #mHud, body.replay #wanted, body.replay #driftBox, body.replay #topbtns { display: none !important; }
+  body.photo #photoBar { display: block; } body.photo #hud, body.photo #quick, body.photo #quick2, body.photo #steer, body.photo #pedals, body.photo #tacho, body.photo #shifter, body.photo #mHud, body.photo #wanted, body.photo #driftBox, body.photo #topbtns, body.photo #toasts { display: none !important; }
   #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
   body.garage #wanted { display: none !important; }
   #mHud.on { display: flex; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
@@ -101,10 +104,10 @@
   #b-brake { grid-column: 1; grid-row: 2; } #b-gas { grid-column: 2; grid-row: 2; }
   #b-hb { grid-column: 2; grid-row: 1; justify-self: center; }      /* ручник прямо над газом: можно жать вместе */
   /* своя раскладка: элемент стоит там, куда его перетащили */
-  .placed { position: fixed !important; left: 0; top: 0; right: auto !important; bottom: auto !important; margin: 0 !important; transform-origin: 50% 50%; }
+  .placed { position: fixed !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; margin: 0 !important; transform-origin: 50% 50%; }
   /* режим расстановки кнопок */
-  body.editctl #steer, body.editctl #pedals, body.editctl #quick { display: block !important; }
-  body.editctl #pedals { display: grid !important; } body.editctl #quick { display: flex !important; }
+  body.editctl #steer, body.editctl #pedals { display: block !important; }
+  body.editctl #pedals { display: grid !important; } body.editctl .qrow { display: flex !important; }
   body.editctl .edt { outline: 2px dashed rgba(31,224,138,.75); outline-offset: 3px; border-radius: 14px; cursor: move; }
   body.editctl .edt.cur { outline: 3px solid var(--acc); box-shadow: 0 0 22px rgba(31,224,138,.55); }
   body.editctl #tacho, body.editctl #hud { display: block !important; pointer-events: auto !important; }
@@ -189,7 +192,7 @@
   #kbhelp b { color: var(--acc); font-weight: 600; }
 
   /* ---------- режимы: гараж / поездка ---------- */
-  body.garage #hud, body.garage #topbtns, body.garage #quick, body.garage #steer, body.garage #pedals,
+  body.garage #hud, body.garage #topbtns, body.garage #quick, body.garage #quick2, body.garage #steer, body.garage #pedals,
   body.garage #kbhelp, body.garage #sgu, body.garage #sheet .ingame { display: none !important; }
   body.drive #garage { display: none; }
 
@@ -249,10 +252,11 @@
   @media (max-aspect-ratio: 6/5) {
     .gpanel { padding: 9px 10px 10px; border-radius: 18px; bottom: calc(8px + var(--sab)); width: calc(100% - 14px); }
     .gpanel .tabs { margin: 8px 0 6px; }
-    .gpanel .tab { padding: 7px 2px; font-size: 12px; }
-    .gpanel .tabpane { max-height: 30vh; }
+    .gpanel .tabs { overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } .gpanel .tabs::-webkit-scrollbar { display: none; }
+    .gpanel .tab { flex: 1 0 auto; padding: 11px 12px; font-size: 14px; overflow: visible; min-height: 42px; }
+    .gpanel .tabpane { max-height: 36vh; }
     .gpanel .chip { padding: 9px 12px; font-size: 14px; }
-    .stab { padding: 10px 2px; font-size: 13px; }
+    .stab { padding: 12px 2px; font-size: 14px; min-height: 44px; }
     #sec-ride { max-height: 42vh; }
     #gName { font-size: 18px; }
     .carsel .nav { width: 40px; height: 40px; }
@@ -264,7 +268,8 @@
     .tabpane { max-height: none; flex: 1; }
     .tabpane.sel { display: block; }
     .gpanel .sec.sel { flex: 1; display: flex; flex-direction: column; min-height: 0; } #sec-ride.sel { display: block; max-height: none; overflow-y: auto; flex: 1; }
-    .secs { margin-bottom: 6px; } .stab { padding: 7px 2px; font-size: 12px; }
+    .secs { margin-bottom: 6px; } .stab { padding: 10px 2px; font-size: 13px; min-height: 40px; }
+    .gpanel .tab { padding: 10px 4px; font-size: 13px; min-height: 40px; }
     #gName { font-size: 18px; }
   }
 
@@ -297,6 +302,26 @@
   /* ---------- окно настроек ---------- */
   #settings { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; }
   #settings.open { display: flex; }
+  /* настройки: вкладки сверху (липкие), на телефоне — окно почти во весь экран */
+  #settings .box { display: flex; flex-direction: column; padding: 0 !important; overflow: hidden !important; }
+  .shead { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 4px; }
+  .shead h2 { margin: 0; font-size: 18px; }
+  #settingsX { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass2); font-size: 16px; }
+  .stabs { display: flex; gap: 6px; padding: 6px 12px 8px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .stabs::-webkit-scrollbar { display: none; }
+  .stb { flex: 0 0 auto; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); font-size: 14px; font-weight: 700; white-space: nowrap; touch-action: manipulation; }
+  .stb.sel { background: linear-gradient(180deg, var(--acc), var(--acc2)); color: var(--accInk); border-color: var(--acc); }
+  .spane { display: none; overflow-y: auto; touch-action: pan-y; padding: 4px 14px 8px; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .spane.sel { display: block; }
+  #settingsClose { margin: 8px 14px 14px; flex-shrink: 0; }
+  .glab { font-size: 12px; opacity: .75; margin: 10px 0 6px; }
+  .gfxPre .chip { flex: 1 1 45%; text-align: center; }
+  body.touch .pcOnly { display: none; }
+  @media (max-width: 600px), (max-height: 520px) {
+    #settings { padding: 6px; } #settings .box { width: 100% !important; height: 100%; max-height: none !important; border-radius: 16px; }
+    .stb { padding: 11px 14px; font-size: 15px; } #settings .chip { padding: 10px 13px; font-size: 14px; }
+  }
+
   #settings .box { width: min(460px, 100%); max-height: 90vh; overflow-y: auto; padding: 16px; border-radius: 20px; background: #0c1211; border: 1px solid var(--line); touch-action: pan-y; }
   #settings h2 { margin: 0 0 8px; font-size: 20px; font-weight: 900; letter-spacing: .04em; background: linear-gradient(100deg, #1fe08a, #7dff4f); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   #settings h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; opacity: .6; font-weight: 700; }
@@ -362,9 +387,8 @@
     #pad { height: 66px; width: 210px; }
     #b-gas { width: 78px; height: 92px; } #b-brake { width: 68px; height: 76px; } #b-hb { width: 50px; height: 50px; }
     #sheet { max-height: 76vh; left: auto; width: 46%; right: calc(66px + var(--sar)); bottom: 8px; }
-    #quick { flex-direction: column; }
     .ibtn { width: 40px; height: 40px; }
-    #quick { top: calc(58px + var(--sat)); gap: 6px; }
+    #quick { top: calc(56px + var(--sat)); } #quick2 { top: calc(100px + var(--sat)); } .qrow { gap: 6px; }
   }
 </style>
 </head>
@@ -411,20 +435,22 @@
     <i class="rled"></i>
   </div>
 </div>
-<div id="quick">
+<div id="quick" class="qrow">
   <button class="ibtn sguBtn" data-act="sgu" aria-label="Пульт СГУ"><svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0v6"/><path d="M4 18h16v2.5H4z"/><path d="M12 2.5v2M4.2 5.8l1.5 1.4M19.8 5.8l-1.5 1.4"/></svg></button>
   <button class="ibtn" data-act="blinkL" aria-label="Левый поворотник"><svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6"/><path d="M4 12h16"/></svg></button>
   <button class="ibtn" data-act="blinkR" aria-label="Правый поворотник"><svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H4"/></svg></button>
+  <button class="ibtn" data-act="horn" aria-label="Клаксон"><svg viewBox="0 0 24 24"><path d="M4 10h4l6-4v12l-6-4H4z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/></svg></button>
+  <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
+  <button class="ibtn neonBtn" data-act="neon" aria-label="Неон" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 13h16"/><path d="M6 13l1.5-4h9L18 13"/><path d="M3 18c3-2 15-2 18 0"/></svg></button>
+  <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
+</div>
+<div id="quick2" class="qrow">
   <button class="ibtn" data-act="radio" aria-label="Магнитола"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><path d="M14 12h4M14 15h4M6 8l10-4"/></svg></button>
   <button class="ibtn" data-act="replay" aria-label="Повтор"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M10 9l5 3-5 3z"/></svg></button>
   <button class="ibtn" data-act="photo" aria-label="Фото"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-  <button class="ibtn" data-act="horn" aria-label="Клаксон"><svg viewBox="0 0 24 24"><path d="M4 10h4l6-4v12l-6-4H4z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/></svg></button>
-  <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
   <button class="ibtn" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
   <button class="ibtn" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
   <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
-  <button class="ibtn neonBtn" data-act="neon" aria-label="Неон" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 13h16"/><path d="M6 13l1.5-4h9L18 13"/><path d="M3 18c3-2 15-2 18 0"/></svg></button>
-  <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
 </div>
 
 <div id="kbhelp" class="glass">
@@ -603,8 +629,12 @@
 
 <div id="settings">
   <div class="box">
-    <h2>Настройки</h2>
-    <div class="card"><h3><i>🎮</i>Управление на телефоне</h3>
+    <div class="shead"><h2>Настройки</h2><button id="settingsX" aria-label="Закрыть">✕</button></div>
+    <div class="stabs">
+      <button class="stb sel" data-sp="ctl">🎮 Управление</button><button class="stb" data-sp="gfx">🖥 Графика</button><button class="stb" data-sp="snd">🔊 Звук</button><button class="stb" data-sp="world">🏙 Мир</button><button class="stb pcOnly" data-sp="keys">⌨ ПК</button>
+    </div>
+    <div class="spane sel" data-sp="ctl">
+<div class="card"><h3><i>🎮</i>Управление на телефоне</h3>
     <div class="chips" id="ctlmodes">
       <button class="chip" data-mode="arrows">Стрелки</button>
       <button class="chip" data-mode="wheel">Руль</button>
@@ -614,20 +644,43 @@
     <div class="chips transModes" style="margin-top:6px"></div>
     <div class="chips" style="margin-top:8px"><button class="chip" id="remoteTgl">📟 Пульт СГУ: вкл</button></div>
     <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки и спидометр</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
-    <div class="card"><h3><i>🎥</i>Камера</h3>
+<div class="card"><h3><i>🎥</i>Камера</h3>
     <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
-    <div class="card"><h3><i>🔊</i>Звук</h3>
+    </div>
+    <div class="spane" data-sp="gfx">
+    <div class="card"><h3><i>🖥</i>Готовые настройки</h3>
+    <div class="chips gfxPre" id="quality">
+      <button class="chip" data-q="perf">⚡ Макс. производительность</button>
+      <button class="chip" data-q="mid">Средняя</button>
+      <button class="chip" data-q="high">Высокая</button>
+      <button class="chip" data-q="clear">💎 Чёткая картинка</button>
+    </div><div id="qInfo" style="font-size:12px;opacity:.75;margin-top:8px"></div>
+    <div class="hint" style="margin:6px 0 0">Тормозит или телефон греется — бери «Макс. производительность». Любое изменение ниже — это «Ручная».</div></div>
+    <div class="card"><h3><i>🛠</i>Ручная настройка</h3>
+    <div class="row"><label><span>Резкость (разрешение)</span><output id="gPrOut"></output></label><input type="range" id="gPr" min="0.5" max="2" step="0.05"></div>
+    <div class="row"><label><span>Дальность прорисовки</span><output id="gFarOut"></output></label><input type="range" id="gFar" min="150" max="600" step="10"></div>
+    <div class="glab">Тени</div><div class="chips" id="gSh"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Низкие</button><button class="chip" data-v="2">Средние</button><button class="chip" data-v="3">Высокие</button></div>
+    <div class="glab">Текстуры домов и деревья</div><div class="chips" id="gDet"><button class="chip" data-v="0">Простые</button><button class="chip" data-v="1">Подробные</button></div>
+    <div class="glab">Свет от мигалок и стробов</div><div class="chips" id="gFx"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Вкл</button></div>
+    <div class="glab">Ограничение кадров</div><div class="chips" id="gFps"><button class="chip" data-v="30">30</button><button class="chip" data-v="60">60</button><button class="chip" data-v="0">Без ограничения</button></div>
+    <div class="glab">Сглаживание краёв</div><div class="chips" id="gAa"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Вкл</button></div>
+    <div class="hint" style="margin:8px 0 0">Сглаживание — после перезапуска игры, детализация города — при следующем выезде, остальное — сразу.</div></div>
+    </div>
+    <div class="spane" data-sp="snd">
+<div class="card"><h3><i>🔊</i>Звук</h3>
     <div class="row"><label><span>Общая громкость</span><output id="volOut"></output></label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Музыка в лобби</span><output id="musOut"></output></label><input type="range" id="musVol" min="0" max="1" step="0.01"></div>
     <div class="row"><label><span>Спецсигнал «Хазард»</span><output id="sirOut"></output></label><input type="range" id="sirVol" min="0" max="1" step="0.01"></div></div>
-    <div class="card"><h3><i>📻</i>Магнитола</h3>
+<div class="card"><h3><i>📻</i>Магнитола</h3>
     <div class="chips" id="radioSt"></div>
     <div class="row"><label><span>Громкость магнитолы</span><output id="radioOut"></output></label><input type="range" id="radioVol" min="0" max="1" step="0.01"></div>
     <label class="chip" style="display:inline-block;margin-top:6px;cursor:pointer">🎵 Добавить свои треки<input type="file" id="radioFiles" accept="audio/*" multiple style="display:none"></label>
     <div style="font-size:12px;opacity:.75;margin:10px 0 4px">💍 Трек для свадебного кортежа: <span id="cortegeName"></span></div>
     <label class="chip" style="display:inline-block;cursor:pointer">Выбрать трек<input type="file" id="cortegeFile" accept="audio/*" style="display:none"></label> <button class="chip" id="cortegeClear">Убрать</button>
     <div style="font-size:11px;opacity:.6;margin-top:6px">Станции играет сам синтезатор игры — своя музыка. «Мои треки» — файлы с твоего устройства, никуда не загружаются. Клавиша <b>M</b> — переключить станцию.</div></div>
-    <div class="card"><h3><i>🏙</i>Город</h3>
+    </div>
+    <div class="spane" data-sp="world">
+<div class="card"><h3><i>🏙</i>Город</h3>
     <div style="font-size:12px;opacity:.75;margin-bottom:6px">Трафик</div>
     <div class="chips" id="trafModes"></div>
     <div style="font-size:12px;opacity:.75;margin:10px 0 6px">ДПС</div>
@@ -636,24 +689,21 @@
     <div class="chips" id="pedModes"></div>
     <div style="font-size:12px;opacity:.75;margin-top:8px">Машины ездят по своим полосам, стоят на светофорах и пропускают пешеходов и тебя. Свою машину это не замедляет — трафик в упрощённых моделях.</div>
     <div style="font-size:10px;opacity:.5;margin-top:6px">Модели трафика: «Moskvich 2141», «Mercedes Sprinter» — kuwalol93 (CC BY 4.0); «Police siren» — Epicplayz (CC BY 4.0); «2014 Skoda Octavia» — BloxBloger (CC BY-NC 4.0, только в бесплатной версии); Гелик, Мерседес S63, Камри — упрощённые копии машин из гаража (авторы — в гараже). Упрощены для игры.</div></div>
-    <div class="card"><h3><i>🌤</i>Небо и время суток</h3>
+<div class="card"><h3><i>🌤</i>Небо и время суток</h3>
     <div class="chips" id="skyModes"></div>
     <div style="font-size:12px;opacity:.75;margin:10px 0 6px">Погода</div><div class="chips" id="weatherRow"></div>
     <div style="font-size:11px;opacity:.6;margin-top:4px">В дождь асфальт мокрый и скользкий (сцепление −18%), небо серое.</div>
     <div style="font-size:12px;opacity:.75;margin-top:8px">Облака плывут по ветру. Вечером — закат, ночью — звёзды, фонари и фары. Клавиша <b>U</b> — переключить.</div></div>
-    <div class="card"><h3><i>🖥</i>Графика</h3>
-    <div class="chips" id="quality">
-      <button class="chip" data-q="auto">Авто</button>
-      <button class="chip" data-q="low">Низкая</button>
-      <button class="chip" data-q="high">Высокая</button>
-    </div><div id="qInfo" style="font-size:12px;opacity:.75;margin-top:8px"></div></div>
-    <div class="card"><h3><i>⌨</i>Клавиши на ПК</h3>
+    </div>
+    <div class="spane" data-sp="keys">
+<div class="card"><h3><i>⌨</i>Клавиши на ПК</h3>
     <div class="keys">
       <b>W / S</b><span>газ / тормоз (можно вместе)</span><b>A / D</b><span>руль</span><b>Пробел</b><span>ручник</span>
       <b>Q / E</b><span>опустить / поднять кузов</span><b>F</b><span>прыжок подвески</span><b>H</b><span>аварийка</span><b>Y</b><span>клаксон</span><b>M</b><span>магнитола</span><b>P</b><span>фото-режим</span><b>O</b><span>повтор (25 с)</span>
       <b>G</b><span>стробы, Shift+G — режим (стробы / попеременно / ФСО)</span><b>J</b><span>сирена: Wail → Yelp → Hi-Lo → Pulsar → выкл</span>
       <b>L</b><span>MAN (держать): тон ползёт вверх и у верха дрожит «тррр»; отпустил — спадает</span><b>K</b><span>HORN: нажать — «кря», держать — «кррр»</span><b>C</b><span>камера: сзади / далеко / сверху</span><b>V</b><span>свободная камера (WASD, мышь, Пробел/Shift, X — быстрее)</span><b>Ctrl</b><span>вернуть камеру к машине</span><b>T</b><span>меню в поездке</span><b>B</b><span>танец (пневма)</span><b>N</b><span>неон вкл/выкл</span><b>U</b><span>день / вечер / ночь</span><b>, / .</b><span>поворотник левый / правый</span><b>Газ+тормоз</b><span>на месте — «корч», с рулём — пончики</span><b>↑ / ↓</b><span>механика: передача вверх / вниз (газ — W, тормоз — S); отпускай газ при переключении</span><b>Esc</b><span>в гараж</span>
     </div></div>
+    </div>
     <button id="settingsClose">Готово</button>
   </div>
 </div>
@@ -1759,7 +1809,13 @@ class Siren {
     n.sAM.gain.setTargetAtTime(1 - 0.5 * crack, now, 0.008);
     const mv = this.vol * this.masterVol;
     const fc = f - 160 * trill;                           // центр трели чуть ниже верха: 1480…1800 Гц
-    n.sq.frequency.setTargetAtTime(fc, now, 0.003); n.sw.frequency.setTargetAtTime(fc, now, 0.003);
+    // сирена сама по себе (без MAN/трели): тон расписан на 0,3 с вперёд — если кадр подвис, звук не «залипает»
+    const steady = this.mode !== 'off' && !this.manHeld && this.manualF <= 0 && !trill;
+    for (const fr of [n.sq.frequency, n.sw.frequency]) {
+      fr.cancelScheduledValues(now);
+      if (steady) { fr.setValueAtTime(fc, now); for (let k = 1; k <= 12; k++) fr.linearRampToValueAtTime(this.toneAt(t + k * 0.025), now + k * 0.025); }
+      else fr.setTargetAtTime(fc, now, 0.003);
+    }
     n.trG.gain.setTargetAtTime(160 * trill, now, 0.01);
     n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
@@ -5052,16 +5108,19 @@ class Traffic {
   loadHQ() {
     if (this.hqLoading) return this.hqLoading;
     const ids = ['changan', 'gelik', 's63', 'camry'].filter((id) => !(this.paid && id === 'camry'));
-    const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };
-    this.hqLoading = Promise.all(ids.map((id) => this.loadGlb(URL_HQ[id]))).then((res) => {
-      this.hq = ids.map((id, i) => ({ m: { id }, obj: res[i] })).filter((t) => t.obj);
-      this.hq.forEach((t) => this._prep(t.obj));
+    const URL_HQ = { changan: 'assets/traffic/changan.glb', gelik: 'assets/traffic/gelik.glb', s63: 'assets/traffic/s63.glb', camry: 'assets/traffic/camry.glb' };   // облегчённые (≈25–34 тыс. треуг.), общие с трафиком
+    // модели кортежа те же, что в трафике: уже загруженные не грузим второй раз
+    const have = (id) => this.templates && this.templates.find((t) => t.m.id === id && t.obj);
+    this.hqLoading = Promise.all(ids.map((id) => (have(id) ? Promise.resolve(null) : this.loadGlb(URL_HQ[id])))).then((res) => {
+      this.hq = ids.map((id, i) => (have(id) ? { m: { id }, obj: have(id).obj, ready: true } : { m: { id }, obj: res[i] })).filter((t) => t.obj);
+      this.hq.forEach((t) => { if (!t.ready) this._prep(t.obj); });
     });
     return this.hqLoading;
   }
   _tpl(id) { return (this.hq && this.hq.find((t) => t.m.id === id)) || (this.templates && this.templates.find((t) => t.m.id === id)) || this.templates[0]; }
   _prep(obj) {
-    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
+    // тень отбрасывают только крупные детали (кузов, стёкла): мелочь в тени не видна, а рисуется второй раз
+    obj.traverse((o) => { if (o.isMesh) { const g = o.geometry, tri = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0); o.castShadow = tri >= 1500; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     this._addLamps(obj);
   }
   // фары и фонари: светящиеся пятна на машине + пятно света на асфальте впереди (ночью). Копии машин делят геометрию.
@@ -5715,7 +5774,8 @@ class Music {
   }
 
   // ===================================================== СЦЕНА
-  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  const AA0 = (() => { try { const v = JSON.parse(localStorage.getItem('gfx') || 'null'); return v && v.g ? !!v.g.aa : !isTouch; } catch (_) { return true; } })();
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: AA0, powerPreference: 'high-performance' });
   let pixelRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.75 : 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -5883,7 +5943,13 @@ class Music {
     mapYard.visible = mapId === 'yard';
     Object.values(mapCache).forEach((m) => { m.group.visible = false; });
     if (mapId === 'yard') { curMap = null; if (typeof applyFar === 'function') applyFar(); return; }
-    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
+    const wantLow = quality === 'low';
+    if (mapCache[mapId] && mapCache[mapId].low !== wantLow) {   // детализацию поменяли — пересобрать карту
+      const old = mapCache[mapId]; scene.remove(old.group);
+      old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      delete mapCache[mapId]; trafMap = undefined;
+    }
+    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
@@ -6707,7 +6773,7 @@ class Music {
     $('airFactory').style.display = factory ? '' : 'none';
     document.querySelectorAll('#airRow [data-air]').forEach((b) => { b.style.display = factory ? 'none' : ''; b.classList.toggle('sel', b.dataset.air === (airInstalled(carId) ? '1' : '0')); });
     $('gDance').textContent = 'Танец: ' + DANCE_NAMES[can ? danceMode : 0];
-    const qb = document.querySelector('#quick .danceBtn'); if (qb) { qb.style.display = can ? '' : 'none'; qb.classList.toggle('lit', can && danceMode > 0); }
+    const qb = document.querySelector('.qrow .danceBtn'); if (qb) { qb.style.display = can ? '' : 'none'; qb.classList.toggle('lit', can && danceMode > 0); }
   }
   $('tint').addEventListener('input', (e) => { try { localStorage.setItem('tint_' + carId, e.target.value); } catch (_) { /* ок */ } applyTint(currentView); refreshTuneTab(); });
   $('gRideF').addEventListener('input', (e) => { tune.rideF = parseFloat(e.target.value); refreshUI(); refreshTuneTab(); });
@@ -6783,38 +6849,45 @@ class Music {
   refreshPlateUi();
 
   // ---------- настройки: громкость, графика ----------
-  let quality = 'auto', vol = 0.8;
-  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
-  // ---- уровни графики: разрешение, тени, дальность прорисовки ----
-  // «Авто» сам меряет FPS в поездке и двигает уровень: тормозит — ниже, стабильно 60 — пробует выше.
-  // Уровень запоминается, следующий запуск начинается с него.
+  let quality = 'high', vol = 0.8;
+  try { vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
+  // ---- графика: 4 готовых набора + ручная настройка (хранится на устройстве) ----
+  // pr — резкость (доля от плотности экрана), sh — тени 0..3, far — дальность, det — детализация города (текстуры, деревья),
+  // fx — живой свет от мигалок, fps — ограничение кадров (0 — без ограничения), aa — сглаживание (после перезапуска)
   const DPR = window.devicePixelRatio || 1;
-  const LEVELS = [
-    { pr: 0.7, shadows: false, far: 170, name: 'минимум' },
-    { pr: 0.85, shadows: false, far: 230, name: 'низкий' },
-    { pr: 1.0, shadows: true, sm: 1024, far: 300, shEvery: 2, name: 'средний' },
-    { pr: 1.3, shadows: true, sm: 1024, far: 400, name: 'хороший' },
-    { pr: isTouch ? 1.75 : 2.0, shadows: true, sm: isTouch ? 1024 : 2048, far: 560, name: 'максимум' },
-  ];
-  let autoLvl = isTouch ? 3 : 4;
-  try { const v = parseInt(localStorage.getItem('autoLvl'), 10); if (v >= 0 && v < LEVELS.length) autoLvl = v; } catch (_) { /* ок */ }
-  let lvl = autoLvl, shadowTick = 0, viewFar = 560;
-  const curLevel = () => (quality === 'low' ? 0 : quality === 'high' ? LEVELS.length - 1 : autoLvl);
+  const GFX_PRESETS = {
+    perf: { pr: 0.6, sh: 0, far: 170, det: 0, fx: 0, fps: 60, aa: 0 },
+    mid: { pr: 1.0, sh: 1, far: 280, det: 1, fx: 0, fps: 60, aa: 0 },
+    high: { pr: 1.4, sh: 2, far: 420, det: 1, fx: 1, fps: 0, aa: 1 },
+    clear: { pr: 2.0, sh: 3, far: 560, det: 1, fx: 1, fps: 0, aa: 1 },
+  };
+  const GFX_NAMES = { perf: '⚡ Макс. производительность', mid: 'Средняя', high: 'Высокая', clear: '💎 Чёткая картинка', custom: '🛠 Ручная' };
+  const SH_NAMES = ['Выкл', 'Низкие', 'Средние', 'Высокие'];
+  let gfxPreset = isTouch ? 'mid' : 'high', G = { ...GFX_PRESETS[gfxPreset] };
+  try {
+    const sv = JSON.parse(localStorage.getItem('gfx') || 'null');
+    if (sv && sv.preset) { gfxPreset = sv.preset; G = { ...GFX_PRESETS[gfxPreset === 'custom' ? 'mid' : gfxPreset], ...(sv.g || {}) }; }
+    else { const old = localStorage.getItem('quality'); if (old === 'low') { gfxPreset = 'perf'; G = { ...GFX_PRESETS.perf }; } else if (old === 'high') { gfxPreset = 'clear'; G = { ...GFX_PRESETS.clear }; } }
+  } catch (_) { /* ок */ }
+  quality = G.det ? 'high' : 'low';
+  const saveGfx = () => { try { localStorage.setItem('gfx', JSON.stringify({ preset: gfxPreset, g: G })); } catch (_) { /* ок */ } };
+  let lvl = 0, shadowTick = 0, viewFar = 560;
   function applyLevel() {
-    const L = LEVELS[lvl = curLevel()];
-    pixelRatio = Math.min(DPR, L.pr);
+    pixelRatio = Math.min(DPR, G.pr);
     renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
-    if (renderer.shadowMap.enabled !== L.shadows) {
-      renderer.shadowMap.enabled = L.shadows; sun.castShadow = L.shadows;
+    const shOn = G.sh > 0;
+    if (renderer.shadowMap.enabled !== shOn) {
+      renderer.shadowMap.enabled = shOn; sun.castShadow = shOn;
       [scene, garage].forEach((sc) => sc.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }));
     }
-    if (L.shadows && sun.shadow.mapSize.x !== L.sm) {
-      sun.shadow.mapSize.set(L.sm, L.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    }
-    renderer.shadowMap.autoUpdate = !L.shEvery;
-    viewFar = L.far; applyFar();
-    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = lvl >= 2; });
-    $('qInfo').textContent = (quality === 'auto' ? 'Авто сейчас: ' : 'Уровень: ') + L.name + ' · дальность ' + L.far + ' м · ' + Math.round(pixelRatio * 100) + '% резкости';
+    const sm = G.sh >= 3 ? 2048 : 1024;
+    if (shOn && sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    renderer.shadowMap.autoUpdate = G.sh !== 1;           // «низкие» — тени обновляются через кадр
+    lvl = G.fx ? 3 : 1;
+    viewFar = G.far; applyFar();
+    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = !!G.fx; });
+    quality = G.det ? 'high' : 'low';
+    $('qInfo').textContent = 'Сейчас: ' + GFX_NAMES[gfxPreset] + ' · ' + Math.round(pixelRatio * 100) + '% резкости · дальность ' + G.far + ' м · тени: ' + SH_NAMES[G.sh].toLowerCase();
   }
   // дальность: дальше camera.far ничего не рисуется, туман прячет край
   function applyFar() {
@@ -6822,27 +6895,25 @@ class Music {
     camera.far = Math.min(viewFar, mapFar + 40); camera.updateProjectionMatrix();
     scene.fog.far = Math.min(mapFar, viewFar * 0.95); scene.fog.near = scene.fog.far * 0.22;
   }
-  // замер FPS (только в поездке; первые секунды после загрузки не считаем)
-  const perf = { t: 0, n: 0, skip: 3, good: 0 };
-  function autoTune(dt) {
-    if (quality !== 'auto' || mode !== 'drive' || document.hidden) { perf.t = perf.n = 0; perf.skip = 3; return; }
-    if (perf.skip > 0) { perf.skip -= dt; return; }
-    perf.t += dt; perf.n++;
-    if (perf.t < 2.5) return;
-    const fps = perf.n / perf.t; perf.t = perf.n = 0;
-    let next = autoLvl;
-    if (fps < 40 && autoLvl > 0) { next = autoLvl - 1; perf.good = 0; }
-    else if (fps > 56) { perf.good += 2.5; if (perf.good >= 12 && autoLvl < LEVELS.length - 1) { next = autoLvl + 1; perf.good = -20; } }  // выше — осторожно и редко
-    else perf.good = 0;
-    if (next !== autoLvl) {
-      autoLvl = next; try { localStorage.setItem('autoLvl', autoLvl); } catch (_) { /* ок */ }
-      applyLevel(); perf.skip = 2;
-    }
+  function autoTune() { /* автоподбор убран: уровень выбирает игрок */ }
+  function refreshGfxUi() {
+    document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === gfxPreset));
+    $('gPr').value = G.pr; $('gPrOut').textContent = Math.round(Math.min(DPR, G.pr) * 100) + '%';
+    $('gFar').value = G.far; $('gFarOut').textContent = G.far + ' м';
+    const sel = (id, v) => document.querySelectorAll('#' + id + ' .chip').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +v));
+    sel('gSh', G.sh); sel('gDet', G.det); sel('gFx', G.fx); sel('gFps', G.fps); sel('gAa', G.aa);
   }
-  function applyQuality() {
-    document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === quality));
-    applyLevel();
-  }
+  function applyQuality() { applyLevel(); refreshGfxUi(); }
+  const gfxSet = (k, v) => {
+    G[k] = v; gfxPreset = Object.keys(GFX_PRESETS).find((p) => Object.keys(G).every((q) => GFX_PRESETS[p][q] === G[q])) || 'custom';
+    saveGfx(); applyQuality();
+    if (k === 'aa') toast('Сглаживание применится после перезапуска игры');
+    if (k === 'det' && mode === 'drive') toast('Детализация города применится при следующем выезде');
+  };
+  document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { gfxPreset = b.dataset.q; G = { ...GFX_PRESETS[gfxPreset] }; saveGfx(); applyQuality(); }));
+  $('gPr').addEventListener('input', (e) => gfxSet('pr', parseFloat(e.target.value)));
+  $('gFar').addEventListener('input', (e) => gfxSet('far', parseInt(e.target.value, 10)));
+  ['gSh', 'gDet', 'gFx', 'gFps', 'gAa'].forEach((id) => document.querySelectorAll('#' + id + ' .chip').forEach((b) => b.addEventListener('click', () => gfxSet({ gSh: 'sh', gDet: 'det', gFx: 'fx', gFps: 'fps', gAa: 'aa' }[id], +b.dataset.v))));
   function applyVolume() {
     $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
     $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
@@ -6854,7 +6925,6 @@ class Music {
   $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
   $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
-  document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
   // ---- тахометр-спидометр: стрелка оборотов, красная зона, передача, скорость; на механике — лампа переключения ----
   const tachoNeedle = () => $('tNeedle');
   let tachoRpm = 0;
@@ -6937,7 +7007,7 @@ class Music {
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -7016,6 +7086,12 @@ class Music {
   $('gSettings').addEventListener('click', () => openSettings(true));
   $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
   $('settingsClose').addEventListener('click', () => openSettings(false));
+  $('settingsX').addEventListener('click', () => openSettings(false));
+  document.querySelectorAll('.stb').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.stb').forEach((x) => x.classList.toggle('sel', x === b));
+    document.querySelectorAll('.spane').forEach((x) => { x.classList.toggle('sel', x.dataset.sp === b.dataset.sp); });
+    const p = document.querySelector('.spane.sel'); if (p) p.scrollTop = 0;
+  }));
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') openSettings(false); });
 
   // ---------- переходы гараж ↔ поездка ----------
@@ -7188,7 +7264,7 @@ class Music {
   }
   function refreshRadioUi() {
     document.querySelectorAll('#radioSt [data-st]').forEach((b) => b.classList.toggle('sel', b.dataset.st === radioSt));
-    const q = document.querySelector('#quick [data-act="radio"]'); if (q) q.classList.toggle('lit', radio.st !== 'off');
+    const q = document.querySelector('.qrow [data-act="radio"]'); if (q) q.classList.toggle('lit', radio.st !== 'off');
   }
   {
     const row = $('radioSt');
@@ -7405,7 +7481,7 @@ class Music {
   {
     // в гараже машину крутим пальцем/мышью
     // слушаем всё окно: оверлеи поверх картинки не должны мешать крутить (кроме кнопок и панелей)
-    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
+    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#quick2,#remote,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
     addEventListener('pointermove', (e) => { if (gDrag && e.pointerId === gDrag.id) { gYaw += (e.clientX - gDrag.x) * 0.01; gDrag.x = e.clientX; gIdle = 0; } });
     const end = (e) => { if (gDrag && e.pointerId === gDrag.id) gDrag = null; };
     addEventListener('pointerup', end); addEventListener('pointercancel', end);
@@ -7525,7 +7601,7 @@ class Music {
   {
     // камера в поездке: тянуть мышью (любой кнопкой) или пальцем по свободному месту экрана
     addEventListener('pointerdown', (e) => {
-      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
+      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#quick2,#remote,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
       if (orbit.id !== null && e.pointerType !== 'mouse') return;
       orbit.id = e.pointerId; orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
     });
@@ -7542,6 +7618,7 @@ class Music {
 
   function frame(now) {
     requestAnimationFrame(frame);
+    if (G.fps && now - last < 1000 / G.fps - 3) return;   // ограничение кадров (на 90/120 Гц экранах телефон меньше греется)
     const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
 
     // руль-колесо возвращается в центр, когда палец отпущен

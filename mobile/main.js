@@ -16,7 +16,8 @@
   }
 
   // ===================================================== СЦЕНА
-  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  const AA0 = (() => { try { const v = JSON.parse(localStorage.getItem('gfx') || 'null'); return v && v.g ? !!v.g.aa : !isTouch; } catch (_) { return true; } })();
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: AA0, powerPreference: 'high-performance' });
   let pixelRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.75 : 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -184,7 +185,13 @@
     mapYard.visible = mapId === 'yard';
     Object.values(mapCache).forEach((m) => { m.group.visible = false; });
     if (mapId === 'yard') { curMap = null; if (typeof applyFar === 'function') applyFar(); return; }
-    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, quality === 'low'); scene.add(mapCache[mapId].group); }
+    const wantLow = quality === 'low';
+    if (mapCache[mapId] && mapCache[mapId].low !== wantLow) {   // детализацию поменяли — пересобрать карту
+      const old = mapCache[mapId]; scene.remove(old.group);
+      old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      delete mapCache[mapId]; trafMap = undefined;
+    }
+    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
@@ -1008,7 +1015,7 @@
     $('airFactory').style.display = factory ? '' : 'none';
     document.querySelectorAll('#airRow [data-air]').forEach((b) => { b.style.display = factory ? 'none' : ''; b.classList.toggle('sel', b.dataset.air === (airInstalled(carId) ? '1' : '0')); });
     $('gDance').textContent = 'Танец: ' + DANCE_NAMES[can ? danceMode : 0];
-    const qb = document.querySelector('#quick .danceBtn'); if (qb) { qb.style.display = can ? '' : 'none'; qb.classList.toggle('lit', can && danceMode > 0); }
+    const qb = document.querySelector('.qrow .danceBtn'); if (qb) { qb.style.display = can ? '' : 'none'; qb.classList.toggle('lit', can && danceMode > 0); }
   }
   $('tint').addEventListener('input', (e) => { try { localStorage.setItem('tint_' + carId, e.target.value); } catch (_) { /* ок */ } applyTint(currentView); refreshTuneTab(); });
   $('gRideF').addEventListener('input', (e) => { tune.rideF = parseFloat(e.target.value); refreshUI(); refreshTuneTab(); });
@@ -1084,38 +1091,45 @@
   refreshPlateUi();
 
   // ---------- настройки: громкость, графика ----------
-  let quality = 'auto', vol = 0.8;
-  try { quality = localStorage.getItem('quality') || 'auto'; vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
-  // ---- уровни графики: разрешение, тени, дальность прорисовки ----
-  // «Авто» сам меряет FPS в поездке и двигает уровень: тормозит — ниже, стабильно 60 — пробует выше.
-  // Уровень запоминается, следующий запуск начинается с него.
+  let quality = 'high', vol = 0.8;
+  try { vol = parseFloat(localStorage.getItem('vol') || '0.8'); siren.vol = parseFloat(localStorage.getItem('sirVol2') || '0.45'); } catch (_) { /* ок */ }
+  // ---- графика: 4 готовых набора + ручная настройка (хранится на устройстве) ----
+  // pr — резкость (доля от плотности экрана), sh — тени 0..3, far — дальность, det — детализация города (текстуры, деревья),
+  // fx — живой свет от мигалок, fps — ограничение кадров (0 — без ограничения), aa — сглаживание (после перезапуска)
   const DPR = window.devicePixelRatio || 1;
-  const LEVELS = [
-    { pr: 0.7, shadows: false, far: 170, name: 'минимум' },
-    { pr: 0.85, shadows: false, far: 230, name: 'низкий' },
-    { pr: 1.0, shadows: true, sm: 1024, far: 300, shEvery: 2, name: 'средний' },
-    { pr: 1.3, shadows: true, sm: 1024, far: 400, name: 'хороший' },
-    { pr: isTouch ? 1.75 : 2.0, shadows: true, sm: isTouch ? 1024 : 2048, far: 560, name: 'максимум' },
-  ];
-  let autoLvl = isTouch ? 3 : 4;
-  try { const v = parseInt(localStorage.getItem('autoLvl'), 10); if (v >= 0 && v < LEVELS.length) autoLvl = v; } catch (_) { /* ок */ }
-  let lvl = autoLvl, shadowTick = 0, viewFar = 560;
-  const curLevel = () => (quality === 'low' ? 0 : quality === 'high' ? LEVELS.length - 1 : autoLvl);
+  const GFX_PRESETS = {
+    perf: { pr: 0.6, sh: 0, far: 170, det: 0, fx: 0, fps: 60, aa: 0 },
+    mid: { pr: 1.0, sh: 1, far: 280, det: 1, fx: 0, fps: 60, aa: 0 },
+    high: { pr: 1.4, sh: 2, far: 420, det: 1, fx: 1, fps: 0, aa: 1 },
+    clear: { pr: 2.0, sh: 3, far: 560, det: 1, fx: 1, fps: 0, aa: 1 },
+  };
+  const GFX_NAMES = { perf: '⚡ Макс. производительность', mid: 'Средняя', high: 'Высокая', clear: '💎 Чёткая картинка', custom: '🛠 Ручная' };
+  const SH_NAMES = ['Выкл', 'Низкие', 'Средние', 'Высокие'];
+  let gfxPreset = isTouch ? 'mid' : 'high', G = { ...GFX_PRESETS[gfxPreset] };
+  try {
+    const sv = JSON.parse(localStorage.getItem('gfx') || 'null');
+    if (sv && sv.preset) { gfxPreset = sv.preset; G = { ...GFX_PRESETS[gfxPreset === 'custom' ? 'mid' : gfxPreset], ...(sv.g || {}) }; }
+    else { const old = localStorage.getItem('quality'); if (old === 'low') { gfxPreset = 'perf'; G = { ...GFX_PRESETS.perf }; } else if (old === 'high') { gfxPreset = 'clear'; G = { ...GFX_PRESETS.clear }; } }
+  } catch (_) { /* ок */ }
+  quality = G.det ? 'high' : 'low';
+  const saveGfx = () => { try { localStorage.setItem('gfx', JSON.stringify({ preset: gfxPreset, g: G })); } catch (_) { /* ок */ } };
+  let lvl = 0, shadowTick = 0, viewFar = 560;
   function applyLevel() {
-    const L = LEVELS[lvl = curLevel()];
-    pixelRatio = Math.min(DPR, L.pr);
+    pixelRatio = Math.min(DPR, G.pr);
     renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
-    if (renderer.shadowMap.enabled !== L.shadows) {
-      renderer.shadowMap.enabled = L.shadows; sun.castShadow = L.shadows;
+    const shOn = G.sh > 0;
+    if (renderer.shadowMap.enabled !== shOn) {
+      renderer.shadowMap.enabled = shOn; sun.castShadow = shOn;
       [scene, garage].forEach((sc) => sc.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }));
     }
-    if (L.shadows && sun.shadow.mapSize.x !== L.sm) {
-      sun.shadow.mapSize.set(L.sm, L.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    }
-    renderer.shadowMap.autoUpdate = !L.shEvery;
-    viewFar = L.far; applyFar();
-    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = lvl >= 2; });
-    $('qInfo').textContent = (quality === 'auto' ? 'Авто сейчас: ' : 'Уровень: ') + L.name + ' · дальность ' + L.far + ' м · ' + Math.round(pixelRatio * 100) + '% резкости';
+    const sm = G.sh >= 3 ? 2048 : 1024;
+    if (shOn && sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    renderer.shadowMap.autoUpdate = G.sh !== 1;           // «низкие» — тени обновляются через кадр
+    lvl = G.fx ? 3 : 1;
+    viewFar = G.far; applyFar();
+    if (currentView && currentView.strobes) currentView.strobes.lights.forEach((l) => { l.light.visible = !!G.fx; });
+    quality = G.det ? 'high' : 'low';
+    $('qInfo').textContent = 'Сейчас: ' + GFX_NAMES[gfxPreset] + ' · ' + Math.round(pixelRatio * 100) + '% резкости · дальность ' + G.far + ' м · тени: ' + SH_NAMES[G.sh].toLowerCase();
   }
   // дальность: дальше camera.far ничего не рисуется, туман прячет край
   function applyFar() {
@@ -1123,27 +1137,25 @@
     camera.far = Math.min(viewFar, mapFar + 40); camera.updateProjectionMatrix();
     scene.fog.far = Math.min(mapFar, viewFar * 0.95); scene.fog.near = scene.fog.far * 0.22;
   }
-  // замер FPS (только в поездке; первые секунды после загрузки не считаем)
-  const perf = { t: 0, n: 0, skip: 3, good: 0 };
-  function autoTune(dt) {
-    if (quality !== 'auto' || mode !== 'drive' || document.hidden) { perf.t = perf.n = 0; perf.skip = 3; return; }
-    if (perf.skip > 0) { perf.skip -= dt; return; }
-    perf.t += dt; perf.n++;
-    if (perf.t < 2.5) return;
-    const fps = perf.n / perf.t; perf.t = perf.n = 0;
-    let next = autoLvl;
-    if (fps < 40 && autoLvl > 0) { next = autoLvl - 1; perf.good = 0; }
-    else if (fps > 56) { perf.good += 2.5; if (perf.good >= 12 && autoLvl < LEVELS.length - 1) { next = autoLvl + 1; perf.good = -20; } }  // выше — осторожно и редко
-    else perf.good = 0;
-    if (next !== autoLvl) {
-      autoLvl = next; try { localStorage.setItem('autoLvl', autoLvl); } catch (_) { /* ок */ }
-      applyLevel(); perf.skip = 2;
-    }
+  function autoTune() { /* автоподбор убран: уровень выбирает игрок */ }
+  function refreshGfxUi() {
+    document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === gfxPreset));
+    $('gPr').value = G.pr; $('gPrOut').textContent = Math.round(Math.min(DPR, G.pr) * 100) + '%';
+    $('gFar').value = G.far; $('gFarOut').textContent = G.far + ' м';
+    const sel = (id, v) => document.querySelectorAll('#' + id + ' .chip').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +v));
+    sel('gSh', G.sh); sel('gDet', G.det); sel('gFx', G.fx); sel('gFps', G.fps); sel('gAa', G.aa);
   }
-  function applyQuality() {
-    document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === quality));
-    applyLevel();
-  }
+  function applyQuality() { applyLevel(); refreshGfxUi(); }
+  const gfxSet = (k, v) => {
+    G[k] = v; gfxPreset = Object.keys(GFX_PRESETS).find((p) => Object.keys(G).every((q) => GFX_PRESETS[p][q] === G[q])) || 'custom';
+    saveGfx(); applyQuality();
+    if (k === 'aa') toast('Сглаживание применится после перезапуска игры');
+    if (k === 'det' && mode === 'drive') toast('Детализация города применится при следующем выезде');
+  };
+  document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { gfxPreset = b.dataset.q; G = { ...GFX_PRESETS[gfxPreset] }; saveGfx(); applyQuality(); }));
+  $('gPr').addEventListener('input', (e) => gfxSet('pr', parseFloat(e.target.value)));
+  $('gFar').addEventListener('input', (e) => gfxSet('far', parseInt(e.target.value, 10)));
+  ['gSh', 'gDet', 'gFx', 'gFps', 'gAa'].forEach((id) => document.querySelectorAll('#' + id + ' .chip').forEach((b) => b.addEventListener('click', () => gfxSet({ gSh: 'sh', gDet: 'det', gFx: 'fx', gFps: 'fps', gAa: 'aa' }[id], +b.dataset.v))));
   function applyVolume() {
     $('vol').value = vol; $('volOut').textContent = Math.round(vol * 100) + '%';
     $('sirVol').value = siren.vol; $('sirOut').textContent = Math.round(siren.vol * 100) + '%';
@@ -1155,7 +1167,6 @@
   $('vol').addEventListener('input', (e) => { vol = parseFloat(e.target.value); try { localStorage.setItem('vol', vol); } catch (_) { /* ок */ } applyVolume(); });
   $('musVol').addEventListener('input', (e) => { music.vol = parseFloat(e.target.value); try { localStorage.setItem('musVol', music.vol); } catch (_) { /* ок */ } applyVolume(); });
   ['sirVol', 'sirVol2'].forEach((id) => $(id).addEventListener('input', (e) => { siren.vol = parseFloat(e.target.value); try { localStorage.setItem('sirVol2', siren.vol); } catch (_) { /* ок */ } applyVolume(); }));
-  document.querySelectorAll('#quality .chip').forEach((b) => b.addEventListener('click', () => { quality = b.dataset.q; try { localStorage.setItem('quality', quality); } catch (_) { /* ок */ } applyQuality(); }));
   // ---- тахометр-спидометр: стрелка оборотов, красная зона, передача, скорость; на механике — лампа переключения ----
   const tachoNeedle = () => $('tNeedle');
   let tachoRpm = 0;
@@ -1238,7 +1249,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Боковые кнопки'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -1317,6 +1328,12 @@
   $('gSettings').addEventListener('click', () => openSettings(true));
   $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
   $('settingsClose').addEventListener('click', () => openSettings(false));
+  $('settingsX').addEventListener('click', () => openSettings(false));
+  document.querySelectorAll('.stb').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.stb').forEach((x) => x.classList.toggle('sel', x === b));
+    document.querySelectorAll('.spane').forEach((x) => { x.classList.toggle('sel', x.dataset.sp === b.dataset.sp); });
+    const p = document.querySelector('.spane.sel'); if (p) p.scrollTop = 0;
+  }));
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') openSettings(false); });
 
   // ---------- переходы гараж ↔ поездка ----------
@@ -1489,7 +1506,7 @@
   }
   function refreshRadioUi() {
     document.querySelectorAll('#radioSt [data-st]').forEach((b) => b.classList.toggle('sel', b.dataset.st === radioSt));
-    const q = document.querySelector('#quick [data-act="radio"]'); if (q) q.classList.toggle('lit', radio.st !== 'off');
+    const q = document.querySelector('.qrow [data-act="radio"]'); if (q) q.classList.toggle('lit', radio.st !== 'off');
   }
   {
     const row = $('radioSt');
@@ -1706,7 +1723,7 @@
   {
     // в гараже машину крутим пальцем/мышью
     // слушаем всё окно: оверлеи поверх картинки не должны мешать крутить (кроме кнопок и панелей)
-    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
+    addEventListener('pointerdown', (e) => { if (mode === 'garage' && !(e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#quick2,#remote,#topbtns,.gpanel,#settings,.gtop .ibtn'))) { gDrag = { id: e.pointerId, x: e.clientX }; gIdle = 0; } });
     addEventListener('pointermove', (e) => { if (gDrag && e.pointerId === gDrag.id) { gYaw += (e.clientX - gDrag.x) * 0.01; gDrag.x = e.clientX; gIdle = 0; } });
     const end = (e) => { if (gDrag && e.pointerId === gDrag.id) gDrag = null; };
     addEventListener('pointerup', end); addEventListener('pointercancel', end);
@@ -1826,7 +1843,7 @@
   {
     // камера в поездке: тянуть мышью (любой кнопкой) или пальцем по свободному месту экрана
     addEventListener('pointerdown', (e) => {
-      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
+      if (mode !== 'drive' || (e.target.closest && e.target.closest('button,input,select,label,a,#steer,#pedals,#sheet,#sgu,#quick,#quick2,#remote,#topbtns,.gpanel,#settings,.gtop .ibtn'))) return;
       if (orbit.id !== null && e.pointerType !== 'mouse') return;
       orbit.id = e.pointerId; orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
     });
@@ -1843,6 +1860,7 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
+    if (G.fps && now - last < 1000 / G.fps - 3) return;   // ограничение кадров (на 90/120 Гц экранах телефон меньше греется)
     const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
 
     // руль-колесо возвращается в центр, когда палец отпущен

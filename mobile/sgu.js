@@ -119,7 +119,13 @@ class Siren {
     n.sAM.gain.setTargetAtTime(1 - 0.5 * crack, now, 0.008);
     const mv = this.vol * this.masterVol;
     const fc = f - 160 * trill;                           // центр трели чуть ниже верха: 1480…1800 Гц
-    n.sq.frequency.setTargetAtTime(fc, now, 0.003); n.sw.frequency.setTargetAtTime(fc, now, 0.003);
+    // сирена сама по себе (без MAN/трели): тон расписан на 0,3 с вперёд — если кадр подвис, звук не «залипает»
+    const steady = this.mode !== 'off' && !this.manHeld && this.manualF <= 0 && !trill;
+    for (const fr of [n.sq.frequency, n.sw.frequency]) {
+      fr.cancelScheduledValues(now);
+      if (steady) { fr.setValueAtTime(fc, now); for (let k = 1; k <= 12; k++) fr.linearRampToValueAtTime(this.toneAt(t + k * 0.025), now + k * 0.025); }
+      else fr.setTargetAtTime(fc, now, 0.003);
+    }
     n.trG.gain.setTargetAtTime(160 * trill, now, 0.01);
     n.sg.gain.setTargetAtTime(a * 0.55, now, 0.01);
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
