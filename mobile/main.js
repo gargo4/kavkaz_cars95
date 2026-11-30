@@ -428,10 +428,12 @@
     new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
   }) : null);
   // город ночью: тёплый рассеянный свет улиц + настоящие источники света у ближайших к камере фонарей
+  // на iPhone/iPad точечные источники дают «блёстки» на асфальте — там улицы освещают только пятна света и общий тёплый свет
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const cityAmb = new THREE.AmbientLight(0xffa860, 0); scene.add(cityAmb);
   const streetL = []; let streetT = 0;
   function streetLights(dt, n) {
-    const want = mode === 'drive' && curMap && curMap.lights && n > 0.1 ? (G.fx ? 6 : G.sh >= 1 ? 3 : 0) : 0;
+    const want = !IOS && mode === 'drive' && curMap && curMap.lights && n > 0.1 ? (G.fx ? 6 : G.sh >= 1 ? 3 : 0) : 0;
     if (streetL.length !== want && (want === 0 || (streetT -= dt) <= 0)) {   // число источников меняем редко (перекомпиляция шейдеров)
       while (streetL.length > want) scene.remove(streetL.pop());
       while (streetL.length < want) { const l = new THREE.PointLight(0xffb05c, 0, 30, 1.6); scene.add(l); streetL.push(l); }
@@ -2087,7 +2089,7 @@
       const n = sky.night;
       if (curMap && curMap.setNight) curMap.setNight(n);
       sky.setCityGlow(curMap && curMap.city ? 1 : 0);
-      cityAmb.intensity = curMap && curMap.city ? n * 0.32 : 0;
+      cityAmb.intensity = curMap && curMap.city ? n * (IOS ? 0.42 : 0.32) : 0;
       streetLights(dt, n);
       traffic.setNight(n);
       const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);

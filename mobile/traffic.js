@@ -209,7 +209,7 @@ class Traffic {
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(cv);
     const base = { map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
     this.lampMat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, base));
-    this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, base));
+    this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55 }, base));
     this.lampMat.visible = this.beamMat.visible = false;
     this.hazMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffa21a }, base));      // аварийка (видна и днём)
     this.strbMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xff2a20 }, base));     // стробоскопы: красный
@@ -244,7 +244,7 @@ class Traffic {
     const yW = b.min.y + H * 0.7, zW = b.min.z + (b.max.z - b.min.z) * 0.66;
     mkQ([[0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [0.32, yW, zW + 0.02, 0.5, 0.18, 1], [0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMat, 'strb');
     mkQ([[-0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [-0.32, yW, zW + 0.02, 0.5, 0.18, 1], [-0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMatB, 'strbB');
-    const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
+    const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.14, b.max.z + 6.2);
     const beam = new THREE.Mesh(bg, this.beamMat); beam.userData.fx = true; beam.castShadow = false; obj.add(beam);
   }
   // ночь: включить фары у всего трафика

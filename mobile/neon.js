@@ -32,9 +32,9 @@ function buildNeon(cfg, withLight) {
   const ground = new THREE.Group(), under = new THREE.Group();
   // пятно на земле: шире и длиннее машины
   const gm = new THREE.MeshBasicMaterial({ map: neonTex(), color: 0x00ff88, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    blending: THREE.AdditiveBlending, toneMapped: false });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(W / 0.6, L / 0.72), gm);
-  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.012; plane.renderOrder = 2;
+  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.14; plane.renderOrder = 2;   // выше асфальта/плитки: на iPhone близкие слои давали «блёстки»
   ground.add(plane);
   // трубки под порогами и бамперами
   const tm = new THREE.MeshBasicMaterial({ color: 0x00ff88, toneMapped: false });

@@ -440,9 +440,9 @@ function glowPoolTex() {
   g.fillStyle = gr; g.fillRect(0, 0, S, S); _poolTex = new THREE.CanvasTexture(cv); return _poolTex;
 }
 function cityGlow(group, heads, pools, lowSpec) {
-  const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTex(), color: 0xffb25e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTex(), color: 0xffb25e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const haloMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.07, 0);
+  const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.13, 0);   // повыше над землёй: на iPhone близкие слои мерцали «блёстками»
   const haloG = new THREE.SphereGeometry(0.75, lowSpec ? 6 : 10, lowSpec ? 4 : 6);
   const S = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Vector3();
   const start = group.children.length;
@@ -1475,8 +1475,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   const poolTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
-  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.06, 0);
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.13, 0);
   const pools = arms.map(([x, z, a]) => { const px = x + Math.sin(a) * 2.5, pz = z + Math.cos(a) * 2.5; return { x: px, z: pz, m: new THREE.Matrix4().makeTranslation(px, 0, pz) }; });
   const poolStart = group.children.length;
   instancedChunks(group, poolG, poolMat, pools, false, false, 200);

@@ -2179,9 +2179,9 @@ function buildNeon(cfg, withLight) {
   const ground = new THREE.Group(), under = new THREE.Group();
   // пятно на земле: шире и длиннее машины
   const gm = new THREE.MeshBasicMaterial({ map: neonTex(), color: 0x00ff88, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    blending: THREE.AdditiveBlending, toneMapped: false });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(W / 0.6, L / 0.72), gm);
-  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.012; plane.renderOrder = 2;
+  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.14; plane.renderOrder = 2;   // выше асфальта/плитки: на iPhone близкие слои давали «блёстки»
   ground.add(plane);
   // трубки под порогами и бамперами
   const tm = new THREE.MeshBasicMaterial({ color: 0x00ff88, toneMapped: false });
@@ -2657,9 +2657,9 @@ function glowPoolTex() {
   g.fillStyle = gr; g.fillRect(0, 0, S, S); _poolTex = new THREE.CanvasTexture(cv); return _poolTex;
 }
 function cityGlow(group, heads, pools, lowSpec) {
-  const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTex(), color: 0xffb25e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTex(), color: 0xffb25e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const haloMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.07, 0);
+  const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.13, 0);   // повыше над землёй: на iPhone близкие слои мерцали «блёстками»
   const haloG = new THREE.SphereGeometry(0.75, lowSpec ? 6 : 10, lowSpec ? 4 : 6);
   const S = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Vector3();
   const start = group.children.length;
@@ -3692,8 +3692,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   const poolTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
-  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.06, 0);
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.13, 0);
   const pools = arms.map(([x, z, a]) => { const px = x + Math.sin(a) * 2.5, pz = z + Math.cos(a) * 2.5; return { x: px, z: pz, m: new THREE.Matrix4().makeTranslation(px, 0, pz) }; });
   const poolStart = group.children.length;
   instancedChunks(group, poolG, poolMat, pools, false, false, 200);
@@ -5747,7 +5747,7 @@ class Traffic {
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(cv);
     const base = { map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
     this.lampMat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, base));
-    this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, base));
+    this.beamMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffe6b8, opacity: 0.55 }, base));
     this.lampMat.visible = this.beamMat.visible = false;
     this.hazMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffa21a }, base));      // аварийка (видна и днём)
     this.strbMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xff2a20 }, base));     // стробоскопы: красный
@@ -5782,7 +5782,7 @@ class Traffic {
     const yW = b.min.y + H * 0.7, zW = b.min.z + (b.max.z - b.min.z) * 0.66;
     mkQ([[0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [0.32, yW, zW + 0.02, 0.5, 0.18, 1], [0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMat, 'strb');
     mkQ([[-0.38, yF - 0.06, b.max.z + 0.06, 0.6, 0.5, 1], [-0.32, yW, zW + 0.02, 0.5, 0.18, 1], [-0.38, yR + 0.1, b.min.z - 0.06, 0.55, 0.4, -1]], this.strbMatB, 'strbB');
-    const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.07, b.max.z + 6.2);
+    const bg = new THREE.PlaneGeometry(4.2, 13); bg.rotateX(-Math.PI / 2); bg.translate(0, 0.14, b.max.z + 6.2);
     const beam = new THREE.Mesh(bg, this.beamMat); beam.userData.fx = true; beam.castShadow = false; obj.add(beam);
   }
   // ночь: включить фары у всего трафика
@@ -6802,10 +6802,12 @@ class Music {
     new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
   }) : null);
   // город ночью: тёплый рассеянный свет улиц + настоящие источники света у ближайших к камере фонарей
+  // на iPhone/iPad точечные источники дают «блёстки» на асфальте — там улицы освещают только пятна света и общий тёплый свет
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const cityAmb = new THREE.AmbientLight(0xffa860, 0); scene.add(cityAmb);
   const streetL = []; let streetT = 0;
   function streetLights(dt, n) {
-    const want = mode === 'drive' && curMap && curMap.lights && n > 0.1 ? (G.fx ? 6 : G.sh >= 1 ? 3 : 0) : 0;
+    const want = !IOS && mode === 'drive' && curMap && curMap.lights && n > 0.1 ? (G.fx ? 6 : G.sh >= 1 ? 3 : 0) : 0;
     if (streetL.length !== want && (want === 0 || (streetT -= dt) <= 0)) {   // число источников меняем редко (перекомпиляция шейдеров)
       while (streetL.length > want) scene.remove(streetL.pop());
       while (streetL.length < want) { const l = new THREE.PointLight(0xffb05c, 0, 30, 1.6); scene.add(l); streetL.push(l); }
@@ -8461,7 +8463,7 @@ class Music {
       const n = sky.night;
       if (curMap && curMap.setNight) curMap.setNight(n);
       sky.setCityGlow(curMap && curMap.city ? 1 : 0);
-      cityAmb.intensity = curMap && curMap.city ? n * 0.32 : 0;
+      cityAmb.intensity = curMap && curMap.city ? n * (IOS ? 0.42 : 0.32) : 0;
       streetLights(dt, n);
       traffic.setNight(n);
       const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
