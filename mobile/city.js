@@ -279,13 +279,14 @@ class Crowds {
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);
       m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
     const leg = new THREE.BoxGeometry(0.15, 0.82, 0.17); leg.translate(0, -0.41, 0);
-    const armG = new THREE.BoxGeometry(0.11, 0.66, 0.12); armG.translate(0, -0.33, 0);
+    const upG = new THREE.BoxGeometry(0.115, 0.35, 0.125); upG.translate(0, -0.175, 0);   // плечо
+    const loG = new THREE.BoxGeometry(0.1, 0.34, 0.11); loG.translate(0, -0.17, 0);       // предплечье (сгибается в локте)
     const hair = new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
     const hat = new THREE.CylinderGeometry(0.135, 0.14, 0.1, 10); hat.translate(0, 0.08, 0);
     const scarf = new THREE.SphereGeometry(0.16, 12, 9); scarf.scale(1, 1.08, 1.02); scarf.translate(0, -0.01, -0.035);
     const skirt = new THREE.CylinderGeometry(0.2, 0.32, 0.92, 12); skirt.translate(0, -0.46, 0);
     const phone = new THREE.BoxGeometry(0.075, 0.14, 0.018);
-    this.parts = { body: mk(new THREE.BoxGeometry(0.44, 0.62, 0.25)), head: mk(new THREE.SphereGeometry(0.13, 10, 8)), legL: mk(leg), legR: mk(leg), armL: mk(armG), armR: mk(armG),
+    this.parts = { body: mk(new THREE.BoxGeometry(0.44, 0.62, 0.25)), head: mk(new THREE.SphereGeometry(0.13, 10, 8)), legL: mk(leg), legR: mk(leg), upL: mk(upG), upR: mk(upG), loL: mk(loG), loR: mk(loG),
       hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt), phone: mk(phone) };
     this.group = new THREE.Group(); Object.values(this.parts).forEach((m) => this.group.add(m)); scene.add(this.group);
     this._m = new THREE.Matrix4(); this._qy = new THREE.Quaternion(); this._qf = new THREE.Quaternion(); this._qr = new THREE.Quaternion(); this._qp = new THREE.Quaternion();
@@ -330,7 +331,7 @@ class Crowds {
   // поза: позиция, поворот, сальто, ноги/руки
   _pose(p, dt, face, filming) {
     const t = this.t + p.ph, k = p.kind;
-    const ps = p.pose || (p.pose = {}); ps.lift = 0; ps.flip = 0; ps.legL = 0; ps.legR = 0; ps.armL = [0, 0]; ps.armR = [0, 0]; ps.sit = 0; ps.phone = false;
+    const ps = p.pose || (p.pose = {}); ps.lift = 0; ps.flip = 0; ps.legL = 0; ps.legR = 0; ps.armL = [0, 0]; ps.armR = [0, 0]; ps.elbL = [-0.15, 0]; ps.elbR = [-0.15, 0]; ps.sit = 0; ps.phone = false;
     if (k === 'flip') {   // сальто назад: стоит → присел → прыжок с оборотом → приземлился (цикл 3,4 с)
       const T = 3.4, c = ((t % T) + T) % T;
       if (c < 0.9) { ps.armL = [-0.2 + Math.sin(t * 3) * 0.1, 0.15]; ps.armR = [-0.2, -0.15]; }
@@ -344,21 +345,27 @@ class Crowds {
       p.x = p.cx + Math.cos(a) * R; p.z = p.cz + Math.sin(a) * R;
       p.h = Math.atan2(-Math.sin(a) * om, Math.cos(a) * om) + (k === 'lezg' && Math.floor(t / 2.5) % 3 === 2 ? t * 9 : 0);   // иногда кружится
       if (k === 'lezg') {
-        const st = Math.sin(t * 11); ps.legL = st * 0.75; ps.legR = -st * 0.75; ps.lift = Math.abs(st) * 0.12;
-        const sw = Math.floor(t / 2) % 2; ps.armL = sw ? [-1.6, 1.5] : [-0.3, 1.45]; ps.armR = sw ? [-0.3, -1.45] : [-1.6, -1.5];
-      } else { const st = Math.sin(t * 7); ps.legL = st * 0.15; ps.legR = -st * 0.15; ps.armL = [-0.4, 1.2]; ps.armR = [-0.2, -1.25 + Math.sin(t * 1.3) * 0.15]; }
+        // ноги: частые шаги на носках, колено высоко
+        const st = Math.sin(t * 11); ps.legL = Math.max(-0.2, st) * 1.0 - 0.1; ps.legR = Math.max(-0.2, -st) * 1.0 - 0.1; ps.lift = 0.06 + Math.abs(st) * 0.1;
+        // руки: одна вытянута в сторону на уровне плеча (кисть чуть вверх), другая согнута в локте перед грудью; меняются местами.
+        // каждые несколько тактов — обе руки вверх, согнуты в локтях (как с кинжалами)
+        const ph = (t % 6) / 6, side = Math.floor(t / 1.5) % 2;
+        if (ph > 0.83) { ps.armL = [-0.2, 2.5]; ps.elbL = [0, -1.1]; ps.armR = [-0.2, -2.5]; ps.elbR = [0, 1.1]; }
+        else if (side) { ps.armL = [-0.1, 1.55]; ps.elbL = [0, 0.25]; ps.armR = [-1.35, -0.25]; ps.elbR = [0, 1.55]; }
+        else { ps.armR = [-0.1, -1.55]; ps.elbR = [0, -0.25]; ps.armL = [-1.35, 0.25]; ps.elbL = [0, -1.55]; }
+      } else { const st = Math.sin(t * 7); ps.legL = st * 0.15; ps.legR = -st * 0.15; ps.armL = [-0.35, 1.15]; ps.elbL = [0, 0.45]; ps.armR = [-0.2, -1.25 + Math.sin(t * 1.3) * 0.15]; ps.elbR = [0, -0.5]; }   // девушка: руки плавно в стороны, кисти чуть вверх
     } else if (k === 'run') {   // дети бегают кругами
       const a = (p.a0 || 0) + t * 1.6 * (p.dirc || 1), R = p.r || 3;
       p.x = p.cx + Math.cos(a) * R; p.z = p.cz + Math.sin(a) * R; p.h = Math.atan2(-Math.sin(a) * (p.dirc || 1), Math.cos(a) * (p.dirc || 1));
       const st = Math.sin(t * 12); ps.legL = st * 0.8; ps.legR = -st * 0.8; ps.armL = [-st * 0.9, 0.1]; ps.armR = [st * 0.9, -0.1]; ps.lift = Math.abs(st) * 0.08;
     } else if (k === 'clap') {
-      const c = Math.sin(t * 15) * 0.22; ps.armL = [-1.15, 0.35 + c]; ps.armR = [-1.15, -0.35 - c]; ps.lift = Math.abs(Math.sin(t * 7.5)) * 0.03;
+      const c = Math.sin(t * 15) * 0.18; ps.armL = [-0.75, 0.3]; ps.elbL = [-0.7, -0.75 - c]; ps.armR = [-0.75, -0.3]; ps.elbR = [-0.7, 0.75 + c]; ps.lift = Math.abs(Math.sin(t * 7.5)) * 0.03;
       if (p.cx != null) p.h = Math.atan2(p.cx - p.x, p.cz - p.z);
-    } else if (k === 'sit') { ps.sit = 1; ps.armL = [-0.6, 0.1]; ps.armR = [-0.6 + Math.sin(t * 0.9) * 0.15, -0.1]; }
-    else if (k === 'talk') { ps.armL = [Math.max(0, Math.sin(t * 1.7)) * -0.8, 0.12]; ps.armR = [-0.1 + Math.sin(t * 1.1) * 0.1, -0.1]; }
+    } else if (k === 'sit') { ps.sit = 1; ps.armL = [-0.35, 0.1]; ps.elbL = [-0.9, 0]; ps.armR = [-0.35, -0.1]; ps.elbR = [-0.9 + Math.sin(t * 0.9) * 0.2, 0]; }
+    else if (k === 'talk') { const g = Math.max(0, Math.sin(t * 1.7)); ps.armL = [-0.35 * g, 0.12]; ps.elbL = [-1.1 * g - 0.1, 0]; ps.armR = [-0.1 + Math.sin(t * 1.1) * 0.1, -0.1]; }
     else { ps.armL = [0, 0.06]; ps.armR = [0, -0.06]; }
     if (filming && k !== 'flip' && k !== 'lezg' && k !== 'lezgF') {
-      ps.armR = [-1.55, -0.15]; ps.phone = true;
+      ps.armR = [-1.2, -0.2]; ps.elbR = [-0.55, 0.15]; ps.phone = true;
       if (face) p.h += Math.atan2(Math.sin(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h), Math.cos(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h)) * Math.min(1, dt * 4);
       else if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z);
     } else if (k === 'talk' || k === 'stand' || k === 'sit') { if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z); }
@@ -368,10 +375,10 @@ class Crowds {
     const qy = this._qy.setFromAxisAngle(this._Y, p.h), qf = this._qf.setFromAxisAngle(this._X, ps.flip), pivot = 1.0 * sc;
     const sitDrop = ps.sit * 0.42;
     // точка тела (lx,ly,lz) → мир: вокруг таза — сальто, потом поворот, потом позиция
-    const put = (mesh, lx, ly, lz, ex, ez, col, show = true, sx = 1, sy = 1) => {
+    const put = (mesh, lx, ly, lz, ex, ez, col, show = true, sx = 1, sy = 1, ey = 0) => {
       v.set(lx * sc, ly * sc - sitDrop - pivot, lz * sc).applyQuaternion(qf); v.y += pivot; v.applyQuaternion(qy);
       v.x += p.x; v.y += ps.lift; v.z += p.z;
-      e.set(ex, 0, ez); this._qr.setFromEuler(e); this._qp.copy(qy).multiply(qf).multiply(this._qr);
+      e.set(ex, ey, ez); this._qr.setFromEuler(e); this._qp.copy(qy).multiply(qf).multiply(this._qr);
       if (show) s.set(sc * sx, sc * sy, sc); else s.set(0, 0, 0);
       M.compose(v, this._qp, s); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col);
     };
@@ -379,13 +386,25 @@ class Crowds {
     put(P.legL, 0.11, 0.84, 0, ps.legL + legSit, 0, p.pants, !wo); put(P.legR, -0.11, 0.84, 0, ps.legR + legSit, 0, p.pants, !wo);
     put(P.skirt, 0, 0.94, ps.sit * 0.18, 0, 0, p.dress, wo, 1, 1 - ps.sit * 0.45);
     put(P.body, 0, 1.15, 0, 0, 0, wo ? p.dress : p.shirt, true, p.wide); put(P.head, 0, 1.6, 0, 0, 0, p.skin);
-    put(P.armL, 0.29 * p.wide, 1.43, 0, ps.armL[0], ps.armL[1], wo ? p.dress : p.shirt); put(P.armR, -0.29 * p.wide, 1.43, 0, ps.armR[0], ps.armR[1], wo ? p.dress : p.shirt);
+    // руки: плечо от плечевого сустава, предплечье — от локтя (поворот локтя в системе плеча)
+    const sleeve = wo ? p.dress : p.shirt, qu = this._qu || (this._qu = new THREE.Quaternion()), qe = this._qe || (this._qe = new THREE.Quaternion()), el = this._el || (this._el = new THREE.Vector3());
+    const arm = (up, lo, sx, a, eb) => {
+      put(up, sx, 1.43, 0, a[0], a[1], sleeve);
+      e.set(a[0], 0, a[1]); qu.setFromEuler(e); el.set(0, -0.35, 0).applyQuaternion(qu);                       // где локоть
+      e.set(eb[0], 0, eb[1]); qe.setFromEuler(e); qe.premultiply(qu);                                         // поворот предплечья
+      this._e2 = this._e2 || new THREE.Euler(); this._e2.setFromQuaternion(qe);
+      put(lo, sx + el.x, 1.43 + el.y, el.z, this._e2.x, this._e2.z, sleeve, true, 1, 1, this._e2.y);
+      return qe;
+    };
+    arm(P.upL, P.loL, 0.29 * p.wide, ps.armL, ps.elbL);
+    const qR = arm(P.upR, P.loR, -0.29 * p.wide, ps.armR, ps.elbR).clone();
     put(P.hair, 0, 1.61, -0.005, 0, 0, p.hair, !wo && !p.hat);
     put(P.hat, 0, 1.63, 0, 0, 0, p.hat || p.hair, !wo && !!p.hat, 1, p.tall);
     put(P.scarf, 0, 1.6, 0, 0, 0, p.scarf, wo);
     // телефон в правой руке: кисть = плечо + поворот руки × (0, -0.68, 0)
-    e.set(ps.armR[0], 0, ps.armR[1]); this._qr.setFromEuler(e); w.set(0, -0.7, 0).applyQuaternion(this._qr);
-    put(P.phone, -0.29 * p.wide + w.x, 1.43 + w.y, w.z + 0.02, ps.armR[0] + Math.PI / 2, 0, this.phoneCol, ps.phone);
+    e.set(ps.armR[0], 0, ps.armR[1]); this._qr.setFromEuler(e); w.set(0, -0.35, 0).applyQuaternion(this._qr);
+    const w2 = new THREE.Vector3(0, -0.36, 0).applyQuaternion(qR); w.add(w2);
+    put(P.phone, -0.29 * p.wide + w.x, 1.43 + w.y, w.z + 0.02, ps.armR[0] + ps.elbR[0] + Math.PI / 2, 0, this.phoneCol, ps.phone);
   }
 }
 
