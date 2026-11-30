@@ -17,11 +17,16 @@ const FS = 128, FC = 64;
 function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 2147483646 + 1; }
 function rgbOf(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function shade(c, k) { const [r, g, b] = rgbOf(c); const f = (v) => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+// Без чтения пикселей (getImageData): Safari на iPhone подмешивает к прочитанным пикселям цветной шум
+// (защита от «отпечатков»), и текстуры покрывались разноцветными точками. Шум рисуем поверх отдельным слоем.
 function noise(g, x, y, w, h, amp, rnd) {
-  const img = g.getImageData(x, y, w, h), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * amp; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-  g.putImageData(img, x, y);
+  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  const tc = document.createElement('canvas'); tc.width = w; tc.height = h;
+  const tg = tc.getContext('2d'), img = tg.createImageData(w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * amp, v = n > 0 ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = Math.min(255, Math.abs(n) * 2); }
+  tg.putImageData(img, 0, 0); g.drawImage(tc, Math.round(x), Math.round(y));
 }
+const hexRgb = (h) => { const c = new THREE.Color(h); return [c.r * 255, c.g * 255, c.b * 255]; };
 function wallBase(g, kind, wall, rnd) {
   g.fillStyle = wall; g.fillRect(0, 0, FS, FS);
   if (kind === 'brick') {
@@ -56,7 +61,7 @@ function wallBase(g, kind, wall, rnd) {
 // стекло помечаем альфой 150: ночью шейдер атласа зажигает часть окон тёплым светом (какие — случайно по окну)
 function markGlass(g, x, y, w, h) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-  const img = g.getImageData(x, y, w, h), d = img.data; for (let i = 3; i < d.length; i += 4) d[i] = 150; g.putImageData(img, x, y);
+  const op = g.globalCompositeOperation; g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,' + (150 / 255) + ')'; g.fillRect(x, y, w, h); g.globalCompositeOperation = op;
 }
 const CURTAINS = ['#e9dcc4', '#d8c7a8', '#c9d6dd', '#e6c9c9', '#d9e2cf', '#f2efe6'];
 function glassFill(g, x, y, w, h, glass, rnd, tone = 0) {
@@ -186,9 +191,8 @@ function bandTex(wall, band) {
 }
 function tileTex(base, line, cell) {
   const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, S, S);
-  const img = g.getImageData(0, 0, S, S);
-  for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - 0.5) * 18; img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; }
+  const g = cv.getContext('2d'), img = g.createImageData(S, S), [br, bg, bb] = hexRgb(base);
+  for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - 0.5) * 18; img.data[i] = br + n; img.data[i + 1] = bg + n; img.data[i + 2] = bb + n; img.data[i + 3] = 255; }
   g.putImageData(img, 0, 0);
   if (line) { g.strokeStyle = line; g.lineWidth = 2; for (let k = 0; k <= S; k += S / cell) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, S); g.moveTo(0, k); g.lineTo(S, k); g.stroke(); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;

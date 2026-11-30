@@ -17,7 +17,7 @@
 
   // ===================================================== СЦЕНА
   const AA0 = (() => { try { const v = JSON.parse(localStorage.getItem('gfx') || 'null'); return v && v.g ? !!v.g.aa : !isTouch; } catch (_) { return true; } })();
-  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: AA0, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: AA0, powerPreference: 'high-performance', precision: 'highp' });   // на iPhone без highp освещение даёт «крупу»
   let pixelRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.75 : 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -94,11 +94,11 @@
   function asphaltTexture() {
     const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
     const g = cv.getContext('2d');
-    g.fillStyle = '#3a3c40'; g.fillRect(0, 0, s, s);
-    const img = g.getImageData(0, 0, s, s);
+    // пиксели пишем сами (без getImageData): иначе Safari на iPhone подмешивает цветной шум — асфальт в разноцветных точках
+    const img = g.createImageData(s, s);
     for (let i = 0; i < img.data.length; i += 4) {
       const n = (Math.random() - 0.5) * 34;
-      img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+      img.data[i] = 0x3a + n; img.data[i + 1] = 0x3c + n; img.data[i + 2] = 0x40 + n; img.data[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
     for (let i = 0; i < 24; i++) {
