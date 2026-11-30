@@ -301,7 +301,7 @@ class Atlas {
       sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           // ночные окна: тёплый свет в ~40% окон (выбор — по номеру окна и клетке атласа)
           float wh = fract(sin(dot(floor(vUv * 2.0) + vTile * 917.0, vec2(12.9898, 78.233))) * 43758.5453);
-          totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * litMask * step(wh, 0.42) * uNight * (0.9 + wh * 1.2);`);
+          totalEmissiveRadiance += vec3(1.0, 0.74, 0.42) * litMask * step(wh, 0.58) * uNight * (1.15 + wh * 1.4);`);
       sh.vertexShader = sh.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec2 tileOff;\nvarying vec2 vTile;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTile = tileOff;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vTile;')
@@ -428,6 +428,29 @@ function loveSign(x, z, rotY) {
   const led = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, 0.1), new THREE.MeshBasicMaterial({ color: 0xfff1d8, toneMapped: false }));
   led.position.set(0, 1.02, 0.66); grp.add(led);
   return grp;
+}
+
+// ---------- ночное свечение города: тёплые пятна света под фонарями и ореолы вокруг ламп (как на ночных фото Грозного) ----------
+// heads: [[x, y, z]] — где лампы; pools: [[x, z, размер]] — пятна на земле. Возвращает setNight(n).
+let _poolTex = null;
+function glowPoolTex() {
+  if (_poolTex) return _poolTex;
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); _poolTex = new THREE.CanvasTexture(cv); return _poolTex;
+}
+function cityGlow(group, heads, pools, lowSpec) {
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTex(), color: 0xffb25e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.07, 0);
+  const haloG = new THREE.SphereGeometry(0.75, lowSpec ? 6 : 10, lowSpec ? 4 : 6);
+  const S = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Vector3();
+  const start = group.children.length;
+  instancedChunks(group, poolG, poolMat, pools.map(([x, z, sz]) => ({ x, z, m: new THREE.Matrix4().compose(P.set(x, 0, z), Q, S.set(sz, 1, sz)) })), false, false, 220);
+  instancedChunks(group, haloG, haloMat, heads.map(([x, y, z]) => ({ x, z, m: new THREE.Matrix4().makeTranslation(x, y, z) })), false, false, 320);
+  const meshes = group.children.slice(start);
+  meshes.forEach((m) => { m.visible = false; m.renderOrder = 2; });
+  return (n) => { const on = n > 0.08; meshes.forEach((m) => { m.visible = on; }); poolMat.opacity = n * 0.62; haloMat.opacity = n * 0.85; };
 }
 
 // ---------- мечеть: подробная — арочные окна, портал, колоннады, барабан с окнами, минареты с балконами, полумесяцы ----------
@@ -1458,6 +1481,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   const poolStart = group.children.length;
   instancedChunks(group, poolG, poolMat, pools, false, false, 200);
   const poolMeshes = group.children.slice(poolStart);
+  const lampHeads = armIt.map((it, i) => { const [x, z, a] = arms[i]; return [x + Math.sin(a) * 1.75, 8.7, z + Math.cos(a) * 1.75]; });
+  const glowSet = cityGlow(group, lampHeads, [], lowSpec);
 
   // деревья трёх видов: лиственное (0), тополь (1), куст (2)
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
@@ -1516,6 +1541,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (ledMesh) { ledMesh.visible = n > 0.3; ledMesh.material.color.setRGB(1, 0.88, 0.69).multiplyScalar(0.6 + n * 1.4); }
     head.emissiveIntensity = 0.6 + n * 3.5;
     poolMat.opacity = Math.max(0, n - 0.2) * 0.9; poolMeshes.forEach((m) => { m.userData.night = n > 0.25; });
+    glowSet(n); poolMat.color.setHex(0xffb25e);
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
   };
   // мокрый асфальт: темнее и блестит (отражает небо и фары)
@@ -1536,7 +1562,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes, lights: lampHeads, city: true };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов

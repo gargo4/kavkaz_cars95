@@ -915,6 +915,12 @@ function buildGrozny(asphaltMap, lowSpec) {
   // парковые: тёмный столб 4.2 м с тремя шарами
   const pPoleG = new THREE.CylinderGeometry(0.07, 0.1, 4.2, 6); pPoleG.translate(0, 2.1, 0);
   instancedChunks(group, pPoleG, poleM, plamps, true, false, 200);
+  // ночное свечение: ореолы ламп и тёплые пятна на земле
+  const lightHeads = [], lightPools = [];
+  lamps.forEach(({ x, z }) => { for (const d of [-2.6, 2.6]) { lightHeads.push([x + d, 8.9, z]); lightPools.push([x + d, z, 14]); } });
+  slamps.forEach(({ x, z, m }) => { const e = m.elements, hx = x + e[0] * 1.85, hz = z + e[2] * 1.85; lightHeads.push([hx, 7.25, hz]); lightPools.push([hx, hz, 12]); });
+  plamps.forEach(({ x, z }) => { lightHeads.push([x, 4.3, z]); lightPools.push([x, z, 8]); });
+  const glowSet = cityGlow(group, lightHeads, lightPools, lowSpec);
   for (const [dx, dy] of [[-0.45, 3.9], [0.45, 3.9], [0, 4.45]]) { const g = new THREE.SphereGeometry(0.26, 8, 6); g.translate(dx, dy, 0); instancedChunks(group, g, globeM, plamps, false, false, 260); }
 
   // вальмовые крыши (пирамида на 4 ската, черепица)
@@ -962,7 +968,7 @@ function buildGrozny(asphaltMap, lowSpec) {
     if (ledMesh) { ledMesh.visible = n > 0.3; ledMesh.material.color.setRGB(1, 0.88, 0.69).multiplyScalar(0.6 + n * 1.4); }
     ledExtra.visible = n > 0.3; ledMat.color.setRGB(1, 0.88, 0.69).multiplyScalar(0.6 + n * 1.4);
     for (const [m, k] of nightMats) m.emissiveIntensity = n * k;
-    globeM.emissiveIntensity = 0.3 + n * 3;
+    globeM.emissiveIntensity = 0.3 + n * 3; glowSet(n);
     lampHead.emissiveIntensity = 0.4 + n * 3.5;
     if (mosqueMat) { mosqueMat.emissive.setRGB(0.55, 0.52, 0.45).multiplyScalar(n * 0.9); }   // мечеть подсвечена
     skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65);
@@ -977,5 +983,5 @@ function buildGrozny(asphaltMap, lowSpec) {
     L.cross.sort((p, q) => p.t - q.t);
   });
   // старт: проспект Кадырова, правая полоса, лицом на север, к перекрёстку с Путина
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes };
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes, lights: lightHeads, city: true };
 }

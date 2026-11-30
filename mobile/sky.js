@@ -123,6 +123,13 @@ class Sky {
       c.cloud.lerp(grey, r); c.cloudShade.lerp(dark.clone().multiplyScalar(0.7), r); c.cloudA = c.cloudA + (1 - c.cloudA) * r;
       c.sunI *= 1 - 0.72 * r; c.hemiI *= 1 - 0.15 * r; c.stars *= 1 - r; c.exp *= 1 - 0.08 * r;
     }
+    // город ночью: тёплое зарево у горизонта (натриевые фонари), светлее земля — как на ночных фото Грозного
+    const cg = (this.cityGlow || 0) * c.night;
+    if (cg > 0.001) {
+      c.hor.lerp(new THREE.Color('#7a4526'), 0.6 * cg); c.bot.lerp(new THREE.Color('#3e2b22'), 0.5 * cg); c.fog.lerp(new THREE.Color('#47301f'), 0.6 * cg);
+      c.hemiGnd.lerp(new THREE.Color('#8a5326'), 0.8 * cg); c.hemiSky.lerp(new THREE.Color('#8f7766'), 0.4 * cg); c.hemiI += 0.28 * cg; c.exp += 0.12 * cg;
+      c.cloud.lerp(new THREE.Color('#6a4a3a'), 0.5 * cg);
+    }
     const u = this.dome.material.uniforms;
     u.top.value.copy(c.top); u.hor.value.copy(c.hor); u.bot.value.copy(c.bot); u.disc.value.copy(c.disc); u.stars.value = c.stars; u.night.value = c.night;
     const el = (c.sunEl * Math.PI) / 180, az = (c.sunAz * Math.PI) / 180;
@@ -146,5 +153,6 @@ class Sky {
     this.clouds.position.set(cam.position.x, Math.min(320, cam.far * 0.5), cam.position.z); this.clouds.scale.set(R * 2, R * 2, 1);
     cu.wind.value.copy(this.wind); cu.center.value.set(cam.position.x, cam.position.z); cu.radius.value = R;
   }
+  setCityGlow(v) { if (v !== this.cityGlow) { this.cityGlow = v; this.apply(Math.min(1, this.k == null ? 1 : this.k)); } }
   get night() { return this.cur.night; }
 }

@@ -427,6 +427,22 @@
   const loadGlbUrl = (url) => (gltfReady || Promise.resolve(false)).then((ok) => ok ? new Promise((res) => {
     new THREE.GLTFLoader().load(url, (g) => res(g.scene), undefined, () => res(null));
   }) : null);
+  // город ночью: тёплый рассеянный свет улиц + настоящие источники света у ближайших к камере фонарей
+  const cityAmb = new THREE.AmbientLight(0xffa860, 0); scene.add(cityAmb);
+  const streetL = []; let streetT = 0;
+  function streetLights(dt, n) {
+    const want = mode === 'drive' && curMap && curMap.lights && n > 0.1 ? (G.fx ? 6 : G.sh >= 1 ? 3 : 0) : 0;
+    if (streetL.length !== want && (want === 0 || (streetT -= dt) <= 0)) {   // число источников меняем редко (перекомпиляция шейдеров)
+      while (streetL.length > want) scene.remove(streetL.pop());
+      while (streetL.length < want) { const l = new THREE.PointLight(0xffb05c, 0, 30, 1.6); scene.add(l); streetL.push(l); }
+    }
+    if (!streetL.length) return;
+    if ((streetT -= dt) > 0) { streetL.forEach((l) => { l.intensity = 2.2 * n; }); return; }
+    streetT = 0.35;
+    const px = camera.position.x, pz = camera.position.z, best = [];
+    for (const h of curMap.lights) { const d = (h[0] - px) ** 2 + (h[2] - pz) ** 2; if (best.length < streetL.length || d < best[best.length - 1][0]) { best.push([d, h]); best.sort((a, b) => a[0] - b[0]); if (best.length > streetL.length) best.pop(); } }
+    streetL.forEach((l, i) => { const h = best[i] && best[i][1]; if (h) { l.position.set(h[0], h[1] - 0.4, h[2]); l.intensity = 2.2 * n; } else l.intensity = 0; });
+  }
   const traffic = new Traffic(scene, loadGlbUrl);
   const peds = new Pedestrians(scene); traffic.peds = peds;
   let pedLevel = 1;
@@ -2070,6 +2086,9 @@
     { // ночь: фонари, фары, свет фар на дороге
       const n = sky.night;
       if (curMap && curMap.setNight) curMap.setNight(n);
+      sky.setCityGlow(curMap && curMap.city ? 1 : 0);
+      cityAmb.intensity = curMap && curMap.city ? n * 0.32 : 0;
+      streetLights(dt, n);
       traffic.setNight(n);
       const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
       headSpot.intensity = n * 3.2;
