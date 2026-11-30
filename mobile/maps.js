@@ -61,7 +61,8 @@ function wallBase(g, kind, wall, rnd) {
 // стекло помечаем альфой 150: ночью шейдер атласа зажигает часть окон тёплым светом (какие — случайно по окну)
 function markGlass(g, x, y, w, h) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-  const op = g.globalCompositeOperation; g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,' + (150 / 255) + ')'; g.fillRect(x, y, w, h); g.globalCompositeOperation = op;
+  // destination-in действует на ВЕСЬ холст — ограничиваем окном (clip), иначе стирается весь фасад
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,' + (150 / 255) + ')'; g.fillRect(x, y, w, h); g.restore();
 }
 const CURTAINS = ['#e9dcc4', '#d8c7a8', '#c9d6dd', '#e6c9c9', '#d9e2cf', '#f2efe6'];
 function glassFill(g, x, y, w, h, glass, rnd, tone = 0) {
