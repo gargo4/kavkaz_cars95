@@ -832,8 +832,8 @@
   let toastT = 0;
   function toast(msg) {
     let el = $('toast');
-    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'glass'; el.style.cssText = 'position:fixed;left:50%;top:80px;transform:translateX(-50%);padding:8px 14px;z-index:20;font-size:13px;max-width:80%;text-align:center'; document.body.appendChild(el); }
-    el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'glass'; document.body.appendChild(el); }
+    el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, Math.min(3200, 1400 + msg.length * 35));
   }
 
   // в платной сборке (PAID_BUILD) машины с некоммерческой лицензией не показываются
@@ -1585,7 +1585,7 @@
     if (on === photo) return; photo = on;
     document.body.classList.toggle('photo', on);
     $('c').style.filter = on ? PHOTO_FX[photoFx][2] : '';
-    if (on) { orbit.yaw = 0.8; orbit.pitch = 0.15; toast('📸 Фото-режим: крути камеру пальцем/мышью · 🎥 — свободная камера'); }
+    if (on) { orbit.yaw = 0.8; orbit.pitch = 0.15; toast('📸 Крути камеру пальцем · 🎥 — свободная'); }
     else if (freeCam) exitFreeCam();
   }
   {
@@ -2193,7 +2193,7 @@
     const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
     freeCam = { yaw: e.y, pitch: e.x, pos: camera.position.clone() };
     document.body.classList.add('freecam');
-    if (isTouch) { toast('🎥 Джойстик — лететь, ▲▼ — вверх/вниз, палец по экрану — смотреть'); return; }
+    if (isTouch) { toast('🎥 Джойстик — лететь, ▲▼ — высота, палец — смотреть'); return; }
     try { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); } catch (_) { /* ок */ }
     toast('Свободная камера · WASD, мышь, Пробел/Shift · Ctrl — к машине');
   }
