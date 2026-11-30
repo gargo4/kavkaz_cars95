@@ -56,7 +56,7 @@
 
   /* ---------- управление: руль (слева) и педали (справа) ---------- */
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
-  #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(5,14,10,.45); border: 1px solid rgba(31,224,138,.3); font-weight: 700; font-size: 12.5px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; white-space: nowrap; }
+  #mHud { position: fixed; left: calc(10px + var(--sal)); top: calc(92px + var(--sat)); display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(5,14,10,.45); border: 1px solid rgba(31,224,138,.3); font-weight: 700; font-size: 12.5px; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; white-space: nowrap; }
   #wanted { position: fixed; right: calc(12px + var(--sar, 0px)); top: calc(92px + var(--sat)); display: none; font-size: 26px; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 0 8px rgba(255,60,40,.8), 0 1px 2px #000; pointer-events: none; animation: wantedBlink 1s steps(2) infinite; }
   /* свободная камера в фоторежиме (телефон): джойстик слева — лететь, ▲▼ справа, палец по экрану — смотреть */
   #fcCtl { display: none; }
@@ -89,7 +89,8 @@
   #wanted.on { display: block; } @keyframes wantedBlink { 50% { color: #ff4a3a; } }
   body.garage #wanted { display: none !important; }
   #mHud.on { display: flex; } #mText { overflow: hidden; text-overflow: ellipsis; }
-  @media (max-aspect-ratio: 6/5) { #mHud { top: calc(194px + var(--sat)); max-width: 80vw; font-size: 12px; } } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
+  @media (max-aspect-ratio: 6/5) { #mHud { top: calc(96px + var(--sat)); max-width: 60vw; font-size: 12px; } }
+  body.editctl #mHud { display: flex !important; pointer-events: auto !important; } #mHud.placed { max-width: 60vw; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
   #missionPick, #mResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(420px, 92vw); padding: 16px; display: none; z-index: 40; text-align: center; }
   #missionPick.show, #mResult.show { display: block; transform: translate(-50%, -50%); }
   #missionPick h3, #mResult h3 { margin: 0 0 10px; color: #1fe08a; }
@@ -372,7 +373,7 @@
     #remote button[data-r="mode"] { min-width: 90px; height: 46px; }
     #remote button[data-r="mode"] small { font-size: 10px; }
   }
-  @media (max-height: 520px) { #remote { top: 30%; } }
+  @media (max-height: 520px) { #remote { top: 34%; } }
   body.garage #remote, body.photo #remote, body.replay #remote, body.noremote #remote { display: none !important; }
   #remote.placed { left: 0; top: 0; }
   body.editctl #remote { display: block !important; }
@@ -7667,7 +7668,7 @@ class Music {
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -7709,6 +7710,7 @@ class Music {
       ceWasGarage = mode === 'garage'; if (ceWasGarage) startDrive();
       document.body.classList.add('editctl');
       CTL_ITEMS.forEach(([i]) => $(i).classList.add('edt'));
+      if (!$('mText').textContent) $('mText').textContent = '💍 80% · 12 м · ещё 1.2 км';
       ceSelect('b-hb');
     } else {
       document.body.classList.remove('editctl');

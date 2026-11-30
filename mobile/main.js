@@ -1288,7 +1288,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -1330,6 +1330,7 @@
       ceWasGarage = mode === 'garage'; if (ceWasGarage) startDrive();
       document.body.classList.add('editctl');
       CTL_ITEMS.forEach(([i]) => $(i).classList.add('edt'));
+      if (!$('mText').textContent) $('mText').textContent = '💍 80% · 12 м · ещё 1.2 км';
       ceSelect('b-hb');
     } else {
       document.body.classList.remove('editctl');
