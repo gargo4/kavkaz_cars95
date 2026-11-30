@@ -1567,7 +1567,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes, lights: lampHeads, city: true };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34) };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов

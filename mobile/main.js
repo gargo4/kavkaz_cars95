@@ -447,6 +447,7 @@
   }
   const traffic = new Traffic(scene, loadGlbUrl);
   const peds = new Pedestrians(scene); traffic.peds = peds;
+  const crowds = new Crowds(scene);   // люди на местах: выступления, кафе, остановки
   let pedLevel = 1;
   try { const v = localStorage.getItem('peds'); if (v !== null) pedLevel = +v; } catch (_) { /* ок */ }
   traffic.onEvent = (e, w) => {
@@ -1053,6 +1054,22 @@
   });
 
 
+  // барабан лезгинки у круга танцоров: синтез (низкий удар + шлепок), громкость по расстоянию
+  let lezgNext = 0, lezgStep = 0;
+  function lezgDrum() {
+    const ctx = audio.ctx, sp = curMap && curMap.lezgSpot;
+    if (!ctx || !sp || mode !== 'drive' || ctx.state !== 'running') return;
+    const d = Math.hypot(camera.position.x - sp[0], camera.position.z - sp[1]);
+    if (d > 70) { lezgNext = 0; return; }
+    const g0 = 0.5 * vol * Math.pow(1 - d / 70, 1.6), now = ctx.currentTime, step = 60 / 168 / 2;   // 168 уд/мин, восьмые
+    if (lezgNext < now) lezgNext = now + 0.05;
+    while (lezgNext < now + 0.2) {
+      const pat = [1, 0, 2, 2, 1, 0, 2, 0, 1, 2, 2, 0, 1, 0, 2, 2][lezgStep % 16], t = lezgNext;
+      if (pat === 1) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.18); g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.3); }
+      else if (pat === 2) { const b = ctx.createBuffer(1, 2205, 44100), dd = b.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = (Math.random() * 2 - 1) * Math.exp(-i / 300); const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = b; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2; g.gain.value = g0 * 0.8; n.connect(f); f.connect(g); g.connect(ctx.destination); n.start(t); }
+      lezgNext += step; lezgStep++;
+    }
+  }
   // ---------- пульт СГУ слева: MAN и HORN — пока держишь, РЕЖИМ — следующий режим сирены ----------
   let remoteOn = true; try { remoteOn = localStorage.getItem('remote') !== '0'; } catch (_) { /* ок */ }
   const applyRemote = () => { document.body.classList.toggle('noremote', !remoteOn); $('remoteTgl').textContent = '📟 Пульт СГУ: ' + (remoteOn ? 'вкл' : 'выкл'); $('remoteTgl').classList.toggle('sel', remoteOn); };
@@ -1552,7 +1569,7 @@
       if (wed) { hazard = true; traffic.escort = true; traffic._endAll && traffic.chasing && traffic._endAll('escaped'); }
       traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
-        if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); }
+        if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); crowds.setMap(curMap); }
         const route = traffic.leaderRoute(veh.x, veh.z, wed ? 3 : 4);
         M.leader = traffic.spawnLeader(route, wed ? pickArr(['changan', 'gelik', 's63', 'camry']) : pickArr(['changan', 'volga', 'moskvich', 'niva']), wed ? 0xf6f6f4 : pickArr([0x111214, 0xf2f2f0, 0x7a1e1e, 0x23324a]), wed);
         if (!M.leader) { toast('Не удалось построить маршрут, попробуй ещё раз'); stopMission(); return; }
@@ -2061,7 +2078,7 @@
     if (trafMap !== curMap) {
       trafMap = curMap;
       if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap);   // светофоры — часть карты
-      traffic.setMap(curMap); peds.setMap(curMap);
+      traffic.setMap(curMap); peds.setMap(curMap); crowds.setMap(curMap);
     }
     if (curMap && curMap.tl) curMap.tl.update(dt);
     traffic.playerDps = !!CARS[carId].dps;
@@ -2069,7 +2086,14 @@
     updateWanted();
     if (veh.speed > 1) dailyAdd('km', veh.speed * dt / 1000);
     if (hornActive && !hornCounted) dailyAdd('horn', 1); hornCounted = hornActive;
+    {   // кортеж рядом — прохожие и толпы снимают его на телефоны
+      const WLc = M.id === 'cortege' && M.leader ? M.leader : ambWed;
+      const wp = WLc && WLc.convoy ? WLc.convoy.map((c) => [c.x, c.z]) : null;
+      peds.watch = wp; crowds.watch = wp;
+    }
     if (!photo && !replay) peds.update(dt, veh, traffic.cars);
+    crowds.group.visible = mode === 'drive'; if (mode === 'drive') crowds.update(dt, camera);
+    lezgDrum(dt);
     trafAudio.update(dt, traffic.cars, veh.x, veh.z, vol, !photo && !replay);
     // свадьба в городе: раз в 3–6 минут где-то рядом проезжает кортеж
     if (!photo && !replay) {

@@ -767,7 +767,7 @@ function buildGrozny(asphaltMap, lowSpec) {
       const lx = cx + qx * 44, lz = cz + 42;
       for (let k = -2; k <= 2; k++) { const x = lx + k * 3; if (x < -139 || x > -24) continue; rect(paint, x - 0.05, lz - 2.5, x + 0.05, lz + 2.5); if (rnd() < 0.75) parkedCar(x + 1.5, lz, 0); }
     }
-    for (const a of [Math.PI / 8, Math.PI * 3 / 8, Math.PI * 5 / 8, -Math.PI / 8, -Math.PI * 3 / 8, -Math.PI * 5 / 8]) yardTrees.push([cx + Math.cos(a) * 53, cz + Math.sin(a) * 53]);
+    for (const a of [Math.PI * 3 / 8, Math.PI * 5 / 8, -Math.PI * 3 / 8, -Math.PI * 5 / 8]) yardTrees.push([cx + Math.cos(a) * 53, cz + Math.sin(a) * 53]);
   }
 
   // ---------------- зелень ----------------
@@ -870,6 +870,78 @@ function buildGrozny(asphaltMap, lowSpec) {
   if (archI.length) { const ag = new THREE.CylinderGeometry(1, 1, 0.5, 18, 1, false, Math.PI / 2, Math.PI); ag.rotateX(Math.PI / 2); instancedChunks(group, ag, glassBlue, archI, true, false, 320); }
   if (domeI.length) { const dg = new THREE.SphereGeometry(1.7, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2); instancedChunks(group, dg, new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.3, metalness: 0.85 }), domeI, true, false, 360); }
   // все мелкие коробки (заборы, ворота, перила, скамейки, клумбы, машины во дворах) — одним мешем
+  // ---------------- живой город: люди на местах + мелкие предметы для них ----------------
+  const crowds = []; let lezgSpot = null;
+  const ring = (cx, cz, n, r, kind, extra = {}) => { for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * Math.PI * 2 + (extra.rot || 0); if (extra.gap && Math.abs(Math.atan2(Math.sin(a - extra.gap), Math.cos(a - extra.gap))) < 0.5) continue; crowds.push(Object.assign({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, kind, tx: cx, tz: cz, cx, cz }, extra)); } };
+  // 1) GROZNY MALL: лайкеры с задним сальто (у главного входа, к северу) и зрители с телефонами, штатив с кольцевой лампой
+  {
+    const lx = -29, lz = 106;
+    [[-31.5, 101], [-28.5, 106], [-31.5, 111]].forEach(([x, z], i) => crowds.push({ x, z, kind: 'flip', face: Math.PI / 2, ph: i * 1.13, woman: false }));
+    for (let k = 0; k < 6; k++) crowds.push({ x: -23.5 + (k % 2) * 0.9, z: lz - 6 + k * 2.3, kind: 'film', tx: lx - 2, tz: lz, women: 0.35, kids: 0.15 });
+    bbox(-25.5, 0.75, lz + 7.5, 0.06, 1.5, 0.06, 0x222222); bbox(-25.5, 1.55, lz + 7.5, 0.5, 0.5, 0.05, 0xfff4d8);   // штатив + кольцевая лампа
+    bbox(-25.2, 0.3, lz - 8, 0.6, 0.6, 0.4, 0x15171c);                                                                 // колонка
+    // лезгинка (к югу от входа): двое танцуют по кругу, вокруг хлопают, двое снимают
+    const gx = -30, gz = 60;
+    crowds.push({ x: gx, z: gz, kind: 'lezg', cx: gx, cz: gz, r: 2.3, a0: 0, dirc: 1, woman: false });
+    crowds.push({ x: gx, z: gz, kind: 'lezgF', cx: gx, cz: gz, r: 2.3, a0: Math.PI, dirc: 1 });
+    ring(gx, gz, 14, 5.2, 'clap', { women: 0.35, kids: 0.12 });
+    crowds.push({ x: gx + 6.5, z: gz - 2, kind: 'film', tx: gx, tz: gz }, { x: gx + 6.6, z: gz + 2.5, kind: 'film', tx: gx, tz: gz });
+    bbox(gx + 5.7, 0.45, gz + 5, 0.7, 0.9, 0.5, 0x15171c); bbox(gx + 5.7, 0.95, gz + 5, 0.5, 0.1, 0.4, 0x2a6fd0);        // колонка с подсветкой
+    lezgSpot = [gx, gz];
+  }
+  // 2) «Сердце Чечни»: мужчины у ворот двора и на площади
+  for (const [x, z] of [[-121, -65], [-60, -42], [-100, -88]]) ring(x, z, 4 + Math.floor(rnd() * 3), 0.7, 'talk', { women: 0, kids: 0.1 });
+  // 3) бульвар проспекта Путина: скамейки с сидящими, киоски-кафе со столиками, люди у фонтанов
+  roads.filter((r) => r.blvd).forEach((r) => {
+    for (const [t0, t1] of segs(r, (o) => o.h + o.walk + 1)) {
+      if (t1 - t0 < 40 || inRiver((t0 + t1) / 2)) continue;
+      const a = t0 + (t1 - t0) * 0.28, b = t0 + (t1 - t0) * 0.72, m = (t0 + t1) / 2;
+      for (const sd of [-1, 1]) {   // скамейки лицом к центру бульвара
+        const z = r.c + sd * (r.blvd - 3.6);
+        bbox(a, 0.45, z, 2.2, 0.1, 0.55, 0x7a5434); bbox(a, 0.75, z + sd * 0.3, 2.2, 0.5, 0.08, 0x7a5434); bbox(a, 0.22, z, 2.0, 0.44, 0.12, 0x2f3338);
+        if (rnd() < 0.8) crowds.push({ x: a - 0.5, z: z - sd * 0.05, kind: 'sit', h: sd > 0 ? Math.PI : 0, women: 0.5 });
+        if (rnd() < 0.6) crowds.push({ x: a + 0.5, z: z - sd * 0.05, kind: 'sit', h: sd > 0 ? Math.PI : 0, women: 0.5 });
+      }
+      // киоск-кофейня: павильон, навес, вывеска, столики со стульями
+      const kc = [0xd23a3a, 0x23a35a, 0xf0b21a, 0x2a6fd0][Math.floor(rnd() * 4)];
+      bbox(b, 1.3, r.c + 3.5, 3.2, 2.6, 2.4, 0xf1ede4); bbox(b, 2.75, r.c + 3.5, 3.8, 0.25, 3.2, kc); bbox(b, 3.2, r.c + 3.5 - 1.25, 2.6, 0.5, 0.08, kc);
+      bbox(b, 1.2, r.c + 3.5 - 1.22, 2.4, 1.2, 0.05, 0x2a3440);
+      for (const dx of [-2.6, 2.6]) {
+        bbox(b + dx, 0.72, r.c - 1.2, 0.9, 0.06, 0.9, 0xeeeeee); bbox(b + dx, 0.36, r.c - 1.2, 0.08, 0.72, 0.08, 0x333333);
+        bbox(b + dx, 2.2, r.c - 1.2, 2.2, 0.08, 2.2, kc); bbox(b + dx, 1.1, r.c - 1.2, 0.06, 2.2, 0.06, 0xdddddd);   // зонтик
+        crowds.push({ x: b + dx - 0.75, z: r.c - 1.2, kind: 'sit', h: Math.PI / 2, women: 0.4 }, { x: b + dx + 0.75, z: r.c - 1.2, kind: 'sit', h: -Math.PI / 2, women: 0.4 });
+      }
+      crowds.push({ x: b + 0.6, z: r.c + 1.8, kind: 'stand', tx: b, tz: r.c + 3.5 }, { x: b - 0.4, z: r.c + 1.5, kind: 'talk', tx: b, tz: r.c + 3.5 });
+      // у фонтана: компания и дети бегают
+      if (fountains.some(([fx]) => Math.abs(fx - m) < 1)) { ring(m, r.c, 3, 5.6, 'talk', { rot: 0.6, women: 0.4 }); crowds.push({ x: m, z: r.c, kind: 'run', cx: m, cz: r.c, r: 6.6, a0: rnd() * 6, dirc: 1 }); }
+    }
+  });
+  // 4) район Путина: семьи у больших фонтанов, дети бегают, на скамейках сидят
+  bigFount.forEach(([x, z]) => { ring(x, z, 5, 8.2, 'talk', { women: 0.45, kids: 0.25 }); crowds.push({ x, z, kind: 'run', cx: x, cz: z, r: 9.5, a0: 0, dirc: -1 }, { x, z, kind: 'run', cx: x, cz: z, r: 9.8, a0: 2, dirc: -1 }); });
+  // 5) «Грозный-Сити»: селфи и фото на фоне башен, компании
+  for (const [x, z, tx, tz] of [[88, 32, 60, 60], [122, 34, 112, 112], [40, 90, 60, 112], [176, 92, 163, 118]]) {
+    crowds.push({ x, z, kind: 'film', tx, tz, women: 0.4 }, { x: x + 1.2, z: z + 0.3, kind: 'stand', tx, tz });
+    ring(x + 5, z + 3, 3, 0.65, 'talk');
+  }
+  // 6) «Шайба»: дети бегают на площадке, мамы на лавочке
+  crowds.push({ x: 380, z: 330, kind: 'run', cx: 380, cz: 334, r: 3.5, a0: 0, dirc: 1 }, { x: 380, z: 330, kind: 'run', cx: 380, cz: 334, r: 4, a0: 3, dirc: 1 });
+  bbox(372, 0.45, 338, 2.2, 0.1, 0.55, 0x7a5434); crowds.push({ x: 371.5, z: 338, kind: 'sit', h: Math.PI, woman: true }, { x: 372.6, z: 338, kind: 'sit', h: Math.PI, woman: true });
+  // 7) остановки на улицах: навес, скамейка, люди ждут маршрутку
+  {
+    let made = 0;
+    for (const r of roads.filter((q) => !q.wide)) for (const o of crossers(r)) {
+      if (made > 16 || rnd() < 0.55) continue;
+      const sd = rnd() < 0.5 ? -1 : 1, t = o.c + (o.h + o.walk + 16) * (rnd() < 0.5 ? -1 : 1), off = r.h + r.walk - 0.9;
+      if (t < r.a + 10 || t > r.b - 10 || inRiver(r.ns ? r.c : t)) continue;
+      const x = r.ns ? r.c + sd * off : t, z = r.ns ? t : r.c + sd * off, ry = r.ns ? Math.PI / 2 : 0;
+      bbox(x, 2.4, z, 3.6, 0.12, 1.4, 0x3a5a8a, ry); for (const e of [-1.6, 1.6]) bbox(x + (r.ns ? 0 : e), 1.2, z + (r.ns ? e : 0), 0.1, 2.4, 0.1, 0x8d9093);
+      bbox(x + (r.ns ? sd * 0.55 : 0), 1.3, z + (r.ns ? 0 : sd * 0.55), r.ns ? 0.05 : 3.4, 1.8, r.ns ? 3.4 : 0.05, 0xbfe0f2);   // стекло сзади
+      bbox(x + (r.ns ? sd * 0.3 : 0), 0.45, z + (r.ns ? 0 : sd * 0.3), r.ns ? 0.45 : 2.6, 0.1, r.ns ? 2.6 : 0.45, 0x7a5434);
+      const tx = r.ns ? r.c : x, tz = r.ns ? z : r.c;   // смотрят на дорогу
+      for (let k = 0; k < 2 + Math.floor(rnd() * 3); k++) crowds.push({ x: x + (r.ns ? -sd * 0.3 : (k - 1) * 0.8), z: z + (r.ns ? (k - 1) * 0.8 : -sd * 0.3), kind: k === 0 && rnd() < 0.5 ? 'sit' : 'stand', tx, tz, h: Math.atan2(tx - x, tz - z), women: 0.45 });
+      made++;
+    }
+  }
   { const bmM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
     for (const B of Object.values(BBC)) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.C, 3));
@@ -982,6 +1054,10 @@ function buildGrozny(asphaltMap, lowSpec) {
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
+  // компании на тротуарах по всему городу; неподвижные люди — препятствия для машины
+  autoCrowds(lanes, 26, (x, z) => x > RIV0 - 8 && x < RIV1 + 8).forEach((c) => crowds.push(c));
+  crowds.forEach((c) => { if (c.kind !== 'run' && c.kind !== 'lezg' && c.kind !== 'lezgF') circles.push([c.x, c.z, 0.35]); });
+  if (lezgSpot) circles.push([lezgSpot[0], lezgSpot[1], 3]);
   // старт: проспект Кадырова, правая полоса, лицом на север, к перекрёстку с Путина
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes, lights: lightHeads, city: true };
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot };
 }

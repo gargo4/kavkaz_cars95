@@ -112,7 +112,7 @@ const PED_HAT = [0x111111, 0x2a2a2a, 0x3a3a46, 0xe8e4da, 0x1e3a2e];
 class Pedestrians {
   constructor(scene) {
     this.scene = scene; this.peds = []; this.max = 0; this.lanes = null; this.t = 0;
-    const N = this.cap = 60;
+    const N = this.cap = 80;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
     const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);   // буфер цветов на всех (setColorAt создаёт его по count, а count = 0 → были чёрные)
@@ -126,14 +126,15 @@ class Pedestrians {
     this.parts = {
       body: mk(new THREE.BoxGeometry(0.44, 0.62, 0.25)), head: mk(new THREE.SphereGeometry(0.13, 10, 8)),
       legL: mk(leg), legR: mk(leg), armL: mk(armG), armR: mk(armG),
-      hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt),
+      hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt), phone: mk(new THREE.BoxGeometry(0.075, 0.14, 0.018)),
     };
+    this.phoneCol = new THREE.Color(0x15171c); this.watch = null;
     // цвета у инстансов — сразу, до первой отрисовки (иначе шейдер соберётся без них и все будут белыми)
 
     this.group = new THREE.Group(); Object.values(this.parts).forEach((m) => this.group.add(m)); scene.add(this.group);
     this._tmp = new THREE.Vector3(); this._yAxis = new THREE.Vector3(0, 1, 0); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._e = new THREE.Euler();
   }
-  configure(level, isTouch) { this.max = level === 0 ? 0 : level === 1 ? (isTouch ? 14 : 20) : (isTouch ? 28 : 45); }
+  configure(level, isTouch) { this.max = level === 0 ? 0 : level === 1 ? (isTouch ? 22 : 32) : (isTouch ? 40 : 70); }
   setMap(map) { this.peds = []; this.lanes = map && map.lanes ? map.lanes : null; this.tl = map ? map.tl : null; }
   // точка на тротуаре: дорога li, сторона s (±1), позиция t
   _pt(li, s, t) { const L = this.lanes[li], o = L.hw + (L.walk || 3) * 0.5; return L.ns ? [L.c + s * o, t] : [t, L.c + s * o]; }
@@ -211,6 +212,9 @@ class Pedestrians {
         // на переходе: если машина уже вплотную — притормозить
         moving = !cars.some((c) => c.v > 3 && Math.hypot(c.x - p.x, c.z - p.z) < 4);
       }
+      // кортеж рядом — остановиться, повернуться и снимать на телефон
+      p.film = 0;
+      if (this.watch && p.mode === 'walk') { let bd = 30 * 30, fw = null; for (const w of this.watch) { const d = (w[0] - p.x) ** 2 + (w[1] - p.z) ** 2; if (d < bd) { bd = d; fw = w; } } if (fw) { p.film = 1; moving = false; p.fx = fw[0]; p.fz = fw[1]; } }
       if (moving) p.t += p.dir * p.v * dt * (p.mode === 'cross' ? 1.25 : 1);
       // уворот от машины игрока: если едет на пешехода — отпрыгнуть вбок
       const ex = p.x - px, ez = p.z - pz, ah = ex * vfx + ez * vfz, lat = ex * vfz - ez * vfx;
@@ -220,7 +224,8 @@ class Pedestrians {
       const [bx, bz] = this._pt(p.li, p.s, p.t);
       const nx = bx + p.dx, nz = bz + p.dz;
       const mv = Math.hypot(nx - p.x, nz - p.z);
-      if (mv > 1e-4) { const th = Math.atan2(nx - p.x, nz - p.z); let dh = th - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 10); }
+      if (p.film) { const th = Math.atan2(p.fx - p.x, p.fz - p.z); let dh = th - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 5); }
+      else if (mv > 1e-4) { const th = Math.atan2(nx - p.x, nz - p.z); let dh = th - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 10); }
       p.x = nx; p.z = nz; p.spd = mv / Math.max(dt, 1e-3);
       if (p.jump > 0) p.jump -= dt;
       // если всё же задел — оттолкнуть
@@ -249,11 +254,153 @@ class Pedestrians {
       put(P.legL, 0.11, 0.84, 0, sw, p.pants, !w); put(P.legR, -0.11, 0.84, 0, -sw, p.pants, !w);
       put(P.skirt, 0, 0.94, 0, 0, p.dress, w);
       put(P.body, 0, 1.15, 0, 0, w ? p.dress : p.shirt, true, p.wide); put(P.head, 0, 1.6, 0, 0, p.skin);
-      put(P.armL, 0.29 * p.wide, 1.43, 0, -sw * 0.8, w ? p.dress : p.shirt); put(P.armR, -0.29 * p.wide, 1.43, 0, sw * 0.8, w ? p.dress : p.shirt);
+      put(P.armL, 0.29 * p.wide, 1.43, 0, -sw * 0.8, w ? p.dress : p.shirt); put(P.armR, -0.29 * p.wide, 1.43, 0, p.film ? -1.55 : sw * 0.8, w ? p.dress : p.shirt);
+      put(P.phone, -0.29 * p.wide, 1.43 + Math.cos(-1.55) * -0.7, -Math.sin(-1.55) * -0.7 * -1, -1.55 + Math.PI / 2, this.phoneCol, !!p.film);
       put(P.hair, 0, 1.61, -0.005, 0, p.hair, !w && !p.hat);
       put(P.hat, 0, 1.63, 0, 0, p.hat || p.hair, !w && !!p.hat);
       put(P.scarf, 0, 1.6, 0, 0, p.scarf, w);
     }
     for (const k in P) { P[k].instanceMatrix.needsUpdate = true; if (P[k].instanceColor) P[k].instanceColor.needsUpdate = true; }
   }
+}
+
+// ===================================================== ЛЮДИ НА МЕСТАХ (толпы, выступления)
+// Стоят/сидят/болтают у фонтанов, мечетей, кафе, на остановках; у Grozny Mall — лайкеры с задним сальто и круг лезгинки.
+// Когда мимо едет кортеж — поворачиваются и снимают на телефон. Рисуются те же простые фигуры, что и прохожие (InstancedMesh),
+// но с поворотом всего тела (сальто) и руками в стороны (лезгинка).
+// kind: flip — сальто назад; lezg / lezgF — танцоры лезгинки (ходят по кругу); clap — хлопают; film — снимают на телефон;
+//       talk — болтают; sit — сидят; stand — стоят; run — дети бегают кругами
+class Crowds {
+  constructor(scene) {
+    this.scene = scene; this.list = []; this.t = 0; this.watch = null;
+    const N = this.cap = 110;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);
+      m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
+    const leg = new THREE.BoxGeometry(0.15, 0.82, 0.17); leg.translate(0, -0.41, 0);
+    const armG = new THREE.BoxGeometry(0.11, 0.66, 0.12); armG.translate(0, -0.33, 0);
+    const hair = new THREE.SphereGeometry(0.138, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const hat = new THREE.CylinderGeometry(0.135, 0.14, 0.1, 10); hat.translate(0, 0.08, 0);
+    const scarf = new THREE.SphereGeometry(0.16, 12, 9); scarf.scale(1, 1.08, 1.02); scarf.translate(0, -0.01, -0.035);
+    const skirt = new THREE.CylinderGeometry(0.2, 0.32, 0.92, 12); skirt.translate(0, -0.46, 0);
+    const phone = new THREE.BoxGeometry(0.075, 0.14, 0.018);
+    this.parts = { body: mk(new THREE.BoxGeometry(0.44, 0.62, 0.25)), head: mk(new THREE.SphereGeometry(0.13, 10, 8)), legL: mk(leg), legR: mk(leg), armL: mk(armG), armR: mk(armG),
+      hair: mk(hair), hat: mk(hat), scarf: mk(scarf), skirt: mk(skirt), phone: mk(phone) };
+    this.group = new THREE.Group(); Object.values(this.parts).forEach((m) => this.group.add(m)); scene.add(this.group);
+    this._m = new THREE.Matrix4(); this._qy = new THREE.Quaternion(); this._qf = new THREE.Quaternion(); this._qr = new THREE.Quaternion(); this._qp = new THREE.Quaternion();
+    this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._s = new THREE.Vector3(); this._e = new THREE.Euler(); this._X = new THREE.Vector3(1, 0, 0); this._Y = new THREE.Vector3(0, 1, 0);
+    this.phoneCol = new THREE.Color(0x15171c); this.vis = [];
+  }
+  setMap(map) {
+    const pick = (a) => new THREE.Color(a[Math.floor(Math.random() * a.length)]);
+    this.list = (map && map.crowds ? map.crowds : []).map((c) => {
+      const woman = c.kind === 'lezgF' || (c.kind !== 'flip' && c.kind !== 'lezg' && c.woman !== false && Math.random() < (c.women || 0.3));
+      const kid = c.kind === 'run' || (!woman && c.kind !== 'flip' && c.kind !== 'lezg' && Math.random() < (c.kids || 0.08));
+      const sporty = c.kind === 'flip';
+      return Object.assign({ ph: Math.random() * 10, woman, kid, h: c.h || 0, x0: c.x, z0: c.z, x: c.x, z: c.z,
+        shirt: sporty ? pick([0xf2f2f2, 0x141414, 0xd23a3a, 0x2a6fd0, 0xf0b21a]) : c.kind === 'lezg' ? new THREE.Color(0x141414) : pick(PED_SHIRT),
+        pants: c.kind === 'lezg' ? new THREE.Color(0x141414) : pick(PED_PANTS), skin: pick(PED_SKIN), hair: pick(PED_HAIR),
+        dress: c.kind === 'lezgF' ? pick([0xf2efe8, 0x8b1e2e, 0x1f2b44]) : pick(PED_DRESS), scarf: pick(PED_SCARF),
+        hat: c.kind === 'lezg' ? new THREE.Color(0x2a2a2a) : (!woman && Math.random() < 0.25 ? pick(PED_HAT) : null),
+        tall: c.kind === 'lezg' ? 1.6 : 1, scale: kid ? 0.62 + Math.random() * 0.1 : (woman ? 0.9 : 0.95) + Math.random() * 0.12, wide: woman ? 0.9 : 1 + Math.random() * 0.12 }, c);
+    });
+  }
+  update(dt, cam) {
+    this.t += dt;
+    const P = this.parts, cx = cam.position.x, cz = cam.position.z;
+    // рисуем ближайших (до 120 м), не больше cap
+    const vis = this.vis; vis.length = 0;
+    for (const p of this.list) { const d = (p.x0 - cx) ** 2 + (p.z0 - cz) ** 2; if (d < 120 * 120) vis.push([d, p]); }
+    if (vis.length > this.cap) { vis.sort((a, b) => a[0] - b[0]); vis.length = this.cap; }
+    const W = this.watch;
+    let n = 0;
+    for (const [, p] of vis) {
+      // кортеж рядом — все поворачиваются и снимают (кроме выступающих)
+      let filming = p.kind === 'film', face = null;
+      if (W && p.kind !== 'flip' && p.kind !== 'lezg' && p.kind !== 'lezgF') {
+        let bd = 32 * 32; for (const w of W) { const d = (w[0] - p.x) ** 2 + (w[1] - p.z) ** 2; if (d < bd) { bd = d; face = w; } }
+        if (face) filming = true;
+      }
+      this._pose(p, dt, face, filming);
+      this._draw(n++, p);
+    }
+    for (const k in P) { P[k].count = n; P[k].instanceMatrix.needsUpdate = true; if (P[k].instanceColor) P[k].instanceColor.needsUpdate = true; }
+  }
+  // поза: позиция, поворот, сальто, ноги/руки
+  _pose(p, dt, face, filming) {
+    const t = this.t + p.ph, k = p.kind;
+    const ps = p.pose || (p.pose = {}); ps.lift = 0; ps.flip = 0; ps.legL = 0; ps.legR = 0; ps.armL = [0, 0]; ps.armR = [0, 0]; ps.sit = 0; ps.phone = false;
+    if (k === 'flip') {   // сальто назад: стоит → присел → прыжок с оборотом → приземлился (цикл 3,4 с)
+      const T = 3.4, c = ((t % T) + T) % T;
+      if (c < 0.9) { ps.armL = [-0.2 + Math.sin(t * 3) * 0.1, 0.15]; ps.armR = [-0.2, -0.15]; }
+      else if (c < 1.15) { const s = (c - 0.9) / 0.25; ps.lift = -0.28 * s; ps.armL = [0.9 * s, 0.1]; ps.armR = [0.9 * s, -0.1]; ps.legL = ps.legR = -0.7 * s; }
+      else if (c < 1.85) { const s = (c - 1.15) / 0.7, e = s * s * (3 - 2 * s); ps.lift = 4 * 1.35 * s * (1 - s) - 0.28 * (1 - s); ps.flip = -Math.PI * 2 * e; ps.armL = [-2.6, 0.25]; ps.armR = [-2.6, -0.25]; ps.legL = ps.legR = -1.2 * Math.sin(s * Math.PI); }
+      else if (c < 2.1) { const s = (c - 1.85) / 0.25; ps.lift = -0.25 * (1 - s); ps.legL = ps.legR = -0.6 * (1 - s); ps.armL = [-1.4 * (1 - s), 0.9 * (1 - s)]; ps.armR = [-1.4 * (1 - s), -0.9 * (1 - s)]; }
+      else { ps.armL = [0, 0.1]; ps.armR = [0, -0.1]; }
+      p.h = p.face != null ? p.face : p.h;
+    } else if (k === 'lezg' || k === 'lezgF') {   // лезгинка: по кругу, частые шаги; парень — руки в стороны (одна вверх-вбок), девушка плывёт
+      const om = (k === 'lezg' ? 0.9 : 0.55) * (p.dirc || 1), a = (p.a0 || 0) + t * om, R = p.r || 2.2;
+      p.x = p.cx + Math.cos(a) * R; p.z = p.cz + Math.sin(a) * R;
+      p.h = Math.atan2(-Math.sin(a) * om, Math.cos(a) * om) + (k === 'lezg' && Math.floor(t / 2.5) % 3 === 2 ? t * 9 : 0);   // иногда кружится
+      if (k === 'lezg') {
+        const st = Math.sin(t * 11); ps.legL = st * 0.75; ps.legR = -st * 0.75; ps.lift = Math.abs(st) * 0.12;
+        const sw = Math.floor(t / 2) % 2; ps.armL = sw ? [-1.6, 1.5] : [-0.3, 1.45]; ps.armR = sw ? [-0.3, -1.45] : [-1.6, -1.5];
+      } else { const st = Math.sin(t * 7); ps.legL = st * 0.15; ps.legR = -st * 0.15; ps.armL = [-0.4, 1.2]; ps.armR = [-0.2, -1.25 + Math.sin(t * 1.3) * 0.15]; }
+    } else if (k === 'run') {   // дети бегают кругами
+      const a = (p.a0 || 0) + t * 1.6 * (p.dirc || 1), R = p.r || 3;
+      p.x = p.cx + Math.cos(a) * R; p.z = p.cz + Math.sin(a) * R; p.h = Math.atan2(-Math.sin(a) * (p.dirc || 1), Math.cos(a) * (p.dirc || 1));
+      const st = Math.sin(t * 12); ps.legL = st * 0.8; ps.legR = -st * 0.8; ps.armL = [-st * 0.9, 0.1]; ps.armR = [st * 0.9, -0.1]; ps.lift = Math.abs(st) * 0.08;
+    } else if (k === 'clap') {
+      const c = Math.sin(t * 15) * 0.22; ps.armL = [-1.15, 0.35 + c]; ps.armR = [-1.15, -0.35 - c]; ps.lift = Math.abs(Math.sin(t * 7.5)) * 0.03;
+      if (p.cx != null) p.h = Math.atan2(p.cx - p.x, p.cz - p.z);
+    } else if (k === 'sit') { ps.sit = 1; ps.armL = [-0.6, 0.1]; ps.armR = [-0.6 + Math.sin(t * 0.9) * 0.15, -0.1]; }
+    else if (k === 'talk') { ps.armL = [Math.max(0, Math.sin(t * 1.7)) * -0.8, 0.12]; ps.armR = [-0.1 + Math.sin(t * 1.1) * 0.1, -0.1]; }
+    else { ps.armL = [0, 0.06]; ps.armR = [0, -0.06]; }
+    if (filming && k !== 'flip' && k !== 'lezg' && k !== 'lezgF') {
+      ps.armR = [-1.55, -0.15]; ps.phone = true;
+      if (face) p.h += Math.atan2(Math.sin(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h), Math.cos(Math.atan2(face[0] - p.x, face[1] - p.z) - p.h)) * Math.min(1, dt * 4);
+      else if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z);
+    } else if (k === 'talk' || k === 'stand' || k === 'sit') { if (p.tx != null) p.h = Math.atan2(p.tx - p.x, p.tz - p.z); }
+  }
+  _draw(i, p) {
+    const P = this.parts, ps = p.pose, sc = p.scale, M = this._m, v = this._v, w = this._w, s = this._s, e = this._e;
+    const qy = this._qy.setFromAxisAngle(this._Y, p.h), qf = this._qf.setFromAxisAngle(this._X, ps.flip), pivot = 1.0 * sc;
+    const sitDrop = ps.sit * 0.42;
+    // точка тела (lx,ly,lz) → мир: вокруг таза — сальто, потом поворот, потом позиция
+    const put = (mesh, lx, ly, lz, ex, ez, col, show = true, sx = 1, sy = 1) => {
+      v.set(lx * sc, ly * sc - sitDrop - pivot, lz * sc).applyQuaternion(qf); v.y += pivot; v.applyQuaternion(qy);
+      v.x += p.x; v.y += ps.lift; v.z += p.z;
+      e.set(ex, 0, ez); this._qr.setFromEuler(e); this._qp.copy(qy).multiply(qf).multiply(this._qr);
+      if (show) s.set(sc * sx, sc * sy, sc); else s.set(0, 0, 0);
+      M.compose(v, this._qp, s); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col);
+    };
+    const wo = p.woman, legSit = -1.45 * ps.sit;
+    put(P.legL, 0.11, 0.84, 0, ps.legL + legSit, 0, p.pants, !wo); put(P.legR, -0.11, 0.84, 0, ps.legR + legSit, 0, p.pants, !wo);
+    put(P.skirt, 0, 0.94, ps.sit * 0.18, 0, 0, p.dress, wo, 1, 1 - ps.sit * 0.45);
+    put(P.body, 0, 1.15, 0, 0, 0, wo ? p.dress : p.shirt, true, p.wide); put(P.head, 0, 1.6, 0, 0, 0, p.skin);
+    put(P.armL, 0.29 * p.wide, 1.43, 0, ps.armL[0], ps.armL[1], wo ? p.dress : p.shirt); put(P.armR, -0.29 * p.wide, 1.43, 0, ps.armR[0], ps.armR[1], wo ? p.dress : p.shirt);
+    put(P.hair, 0, 1.61, -0.005, 0, 0, p.hair, !wo && !p.hat);
+    put(P.hat, 0, 1.63, 0, 0, 0, p.hat || p.hair, !wo && !!p.hat, 1, p.tall);
+    put(P.scarf, 0, 1.6, 0, 0, 0, p.scarf, wo);
+    // телефон в правой руке: кисть = плечо + поворот руки × (0, -0.68, 0)
+    e.set(ps.armR[0], 0, ps.armR[1]); this._qr.setFromEuler(e); w.set(0, -0.7, 0).applyQuaternion(this._qr);
+    put(P.phone, -0.29 * p.wide + w.x, 1.43 + w.y, w.z + 0.02, ps.armR[0] + Math.PI / 2, 0, this.phoneCol, ps.phone);
+  }
+}
+
+// компании людей на тротуарах любой карты: у перекрёстков болтают (2–4 чел.), ждут переход; dist — не ближе к старту
+function autoCrowds(lanes, n, avoid) {
+  const out = [], R = Math.random;
+  for (let k = 0, tries = 0; k < n && tries < n * 20; tries++) {
+    const L = lanes[Math.floor(R() * lanes.length)]; if (!L.cross || !L.cross.length) continue;
+    const cr = L.cross[Math.floor(R() * L.cross.length)], Q = lanes[cr.o], sd = R() < 0.5 ? -1 : 1, s = R() < 0.5 ? -1 : 1;
+    const t = cr.t + sd * (Q.hw + (Q.walk || 3) + 6 + R() * 14); if (t < L.a + 4 || t > L.b - 4) continue;
+    const o = L.hw + (L.walk || 3) * 0.72, x = L.ns ? L.c + s * o : t, z = L.ns ? t : L.c + s * o;
+    if (avoid && avoid(x, z)) continue;
+    const m = 2 + Math.floor(R() * 3);
+    for (let j = 0; j < m; j++) { const a = j / m * Math.PI * 2 + R(), r = 0.55 + R() * 0.2; out.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, kind: R() < 0.15 ? 'stand' : 'talk', tx: x, tz: z, women: 0.25, kids: 0.12 }); }
+    k++;
+  }
+  return out;
 }
