@@ -4,7 +4,7 @@
 // впереди, старые исчезают сзади). Иногда — тоннели (сквозь холм, с лампами на стенах).
 // Поток: односторонний (4 полосы в нашу сторону) или двусторонний (2 + 2, встречка слева, двойная сплошная).
 
-const HW = { LW: 3.6, HALF: 9.2, RAIL: 9.7, STEP: 36, BACK: 108, AHEAD: 468 };
+const HW = { LW: 3.6, HALF: 9.2, RAIL: 9.7, STEP: 36, BACK: 36, AHEAD: 396 };   // сзади камеры почти ничего не держим
 
 function hwHash(i, k) { let h = Math.imul(i ^ 0x5bd1e995, 0x27d4eb2d) ^ Math.imul(k + 77, 0x165667b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return ((h >>> 0) % 100000) / 100000; }
 
@@ -95,7 +95,7 @@ function buildHighway(asphaltMap, lowSpec) {
   const tlampM = new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb050, emissiveIntensity: 1.6 });
   const hillM = new THREE.MeshStandardMaterial({ color: 0x55703a, roughness: 1, flatShading: true });
   const rockM = new THREE.MeshStandardMaterial({ color: 0x8a8070, roughness: 1, flatShading: true });
-  const tunObjs = new Map();
+  const tunObjs = new Map(), signTex = {};
   const makeTunnel = ([z0, z1]) => {
     const g = new THREE.Group(), L = z1 - z0, zm = (z0 + z1) / 2, W = HW.RAIL + 0.5;
     const ad = (geo, mat, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
@@ -117,7 +117,7 @@ function buildHighway(asphaltMap, lowSpec) {
     for (const [pz, dz] of [[z0, -1], [z1, 1]]) {
       ad(new THREE.BoxGeometry(2 * W + 8, 4.5, 1.6), rockM, 0, 10, pz + dz * 0.4);                     // перемычка над въездом
       for (const s of [-1, 1]) ad(new THREE.BoxGeometry(6, 14, 1.6), rockM, s * (W + 3.8), 7, pz + dz * 0.4);
-      const st = cvs(512, 96, (gg, w, h) => { gg.fillStyle = '#16794a'; gg.fillRect(0, 0, w, h); gg.fillStyle = '#fff'; gg.font = 'bold 54px Arial, sans-serif'; gg.textAlign = 'center'; gg.fillText('ТОННЕЛЬ  ' + (L / 1000).toFixed(2).replace('.', ',') + ' км', w / 2, 66); });
+      const st = signTex[L] || (signTex[L] = cvs(512, 96, (gg, w, h) => { gg.fillStyle = '#16794a'; gg.fillRect(0, 0, w, h); gg.fillStyle = '#fff'; gg.font = 'bold 54px Arial, sans-serif'; gg.textAlign = 'center'; gg.fillText('ТОННЕЛЬ  ' + (L / 1000).toFixed(2).replace('.', ',') + ' км', w / 2, 66); }));
       const sm = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.7), new THREE.MeshStandardMaterial({ map: tex(st, 1, 1), roughness: 0.6 })); sm.position.set(0, 9.4, pz + dz * 1.25); if (dz < 0) sm.rotation.y = Math.PI; g.add(sm);
     }
     group.add(g); return g;
@@ -198,7 +198,7 @@ function buildHighway(asphaltMap, lowSpec) {
   const setNight = (n) => { headM.emissiveIntensity = n * 2.4; };
   const setFlow = (isTwo) => { if (two === isTwo && slot0 !== null) return; two = isTwo; roadM.map = isTwo ? roadTex.two : roadTex.one; roadM.needsUpdate = true; if (slot0 !== null) rebuild(slot0); };
   update({ position: { z: 0 } });
-  return { group, boxes, circles: [], spawn: [-1.8, 0, 0], fogFar: 420, update, setNight, lights, hw: true, endless: true, setFlow, inTunnel };
+  return { group, boxes, circles: [], spawn: [-1.8, 0, 0], fogFar: 380, update, setNight, lights, hw: true, endless: true, setFlow, inTunnel };
 }
 
 // ===================================================== Поток машин и очки
@@ -208,7 +208,18 @@ class Rush {
   constructor(scene, traffic) { this.scene = scene; this.traffic = traffic; this.cars = []; this.on = false; this.opts = { two: false, dens: 1, lc: true }; this.reset(); }
   reset() { this.score = 0; this.combo = 0; this.comboT = 0; this.dist = 0; this.near = 0; this.oncT = 0; this.maxKmh = 0; this.over = false; this.spawnT = 0; }
   lanesFor(dir) { return this.opts.two ? (dir > 0 ? [-5.4, -1.8] : [1.8, 5.4]) : [-5.4, -1.8, 1.8, 5.4]; }
-  clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
+  // машины не создаём и не удаляем на ходу (это и давало подвисания): уехавшие прячем в пул и ставим заново впереди
+  clear() { this.cars.forEach((c) => this._free(c)); this.cars = []; }
+  _free(c) { c.obj.visible = false; (this.pool || (this.pool = [])).push(c.p); }
+  _take(T) {
+    const pool = this.pool || (this.pool = []);
+    let tp = null, tot = 0; T.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot; for (const t of T) { r -= t.m.w; if (r <= 0) { tp = t; break; } } tp = tp || T[0];
+    let i = pool.findIndex((p) => p.tp === tp); if (i < 0 && pool.length > 6) i = 0;   // нужной модели нет — берём любую из запаса
+    if (i >= 0) { const p = pool.splice(i, 1)[0]; p.obj.visible = true; return p; }
+    const obj = tp.obj.clone(true), paint = [], shadow = [];
+    obj.traverse((o) => { if (!o.isMesh) return; if (o.material && o.material.name === 'paint') { o.material = o.material.clone(); paint.push(o.material); } if (o.castShadow) shadow.push(o); });
+    this.scene.add(obj); return { obj, tp, paint, shadow, sh: true };
+  }
   get max() { return [9, 15, 22][this.opts.dens]; }
   // сколько машин одного направления может идти «в ряд» (в окне ±24 м): всегда остаётся свободный ряд, чтобы пролететь
   limit() { return this.opts.two ? 1 : 2; }
@@ -216,16 +227,14 @@ class Rush {
   _spawn(vz, first) {
     const T = this.traffic.templates; if (!T || !T.length) return;
     const dir = this.opts.two && Math.random() < 0.45 ? -1 : 1, lanes = this.lanesFor(dir), lane = lanes[Math.floor(Math.random() * lanes.length)];
-    const z = vz + (first ? 40 + Math.random() * 380 : 260 + Math.random() * 180);
+    const z = vz + (first ? 40 + Math.random() * 320 : 240 + Math.random() * 120);
     if (this.cars.some((c) => Math.abs(c.x - lane) < 2 && Math.abs(c.z - z) < 24)) return;
     if (this.rowCount(dir, z) >= this.limit()) return;   // не ставим «стену» поперёк дороги
-    let tot = 0; T.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot, tp = T[0];
-    for (const t of T) { r -= t.m.w; if (r <= 0) { tp = t; break; } }
-    const obj = tp.obj.clone(true), col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
-    obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
+    const p = this._take(T), obj = p.obj, tp = p.tp, col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
+    p.paint.forEach((m) => m.color.setHex(col));
     const big = tp.m.id === 'sprinter', vmax = (big ? 15 : 17) + Math.random() * (dir > 0 ? 7 : 9);
-    const c = { obj, x: lane, tx: lane, z, dir, v: vmax, vmax, passed: false, hit: false, lcT: 3 + Math.random() * 8, big };
-    obj.position.set(lane, 0, z); obj.rotation.y = dir > 0 ? 0 : Math.PI; this.scene.add(obj); this.cars.push(c);
+    const c = { obj, p, x: lane, tx: lane, z, dir, v: vmax, vmax, passed: false, hit: false, lcT: 3 + Math.random() * 8, big };
+    obj.position.set(lane, 0, z); obj.rotation.y = dir > 0 ? 0 : Math.PI; this.cars.push(c);
   }
   start(map, opts) {
     Object.assign(this.opts, opts); this.map = map; map.setFlow(this.opts.two);
@@ -234,13 +243,19 @@ class Rush {
   stop() { this.clear(); this.on = false; }
   update(dt, veh, ui) {
     if (!this.on) return;
-    if (this.pending) { if (!this.traffic.templates) return; this.pending = false; for (let k = 0; k < this.max; k++) this._spawn(veh.z, true); }
+    if (this.pending) {
+      const T = this.traffic.templates; if (!T) return; this.pending = false;
+      const pool = this.pool || (this.pool = []), need = this.max + 4 - pool.length - this.cars.length;   // запас машин создаём один раз — на старте
+      if (need > 0) { const tmp = []; for (let k = 0; k < need; k++) { this.pool = []; tmp.push(this._take(T)); } this.pool = pool; tmp.forEach((p) => { p.obj.visible = false; pool.push(p); }); }
+      for (let k = 0; k < this.max; k++) this._spawn(veh.z, true);
+    }
     const vz = veh.z;
     // поток
     if (this.cars.length < this.max && (this.spawnT -= dt) <= 0) { this._spawn(vz, false); this.spawnT = 0.25; }
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i];
-      if (c.z < vz - 70 || c.z > vz + 520) { this.scene.remove(c.obj); this.cars.splice(i, 1); continue; }
+      if (c.z < vz - 16 || c.z > vz + 400) { this._free(c); this.cars.splice(i, 1); continue; }   // проехала за камеру — сразу убираем
+      { const near = Math.abs(c.z - vz) < 45; if (near !== c.p.sh) { c.p.sh = near; c.p.shadow.forEach((o) => { o.castShadow = near; }); } }   // тени — только у машин рядом
       // держим дистанцию до впереди идущего в своём ряду
       let gap = 1e9, lead = null;
       for (const o of this.cars) { if (o === c || o.dir !== c.dir || Math.abs(o.x - c.x) > 2.2) continue; const d = (o.z - c.z) * c.dir; if (d > 0 && d < gap) { gap = d; lead = o; } }
