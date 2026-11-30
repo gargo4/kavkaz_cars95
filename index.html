@@ -4944,8 +4944,51 @@ function buildGrozny(asphaltMap, lowSpec) {
     { const rg = new THREE.RingGeometry(0.66, 1.03, 96, 1); rg.rotateX(-Math.PI / 2); const r = mesh(rg, roofM, sx, H + 0.2, sz); r.scale.set(A, 1, Bz); }
     ell(new THREE.CylinderGeometry(0.66, 0.66, 1.4, 96, 1, true), roofM, H - 0.5);
     // трибуны: наклонная воронка с рядами кресел (зелёные с белой надписью-полосой)
-    const seatC = cvx(64, 128, (g, w, h) => { for (let y = 0; y < h; y += 4) { g.fillStyle = (y / 4) % 2 ? '#1f7a43' : '#166235'; g.fillRect(0, y, w, 4); } g.fillStyle = '#f2f2f2'; g.fillRect(0, 56, w, 8); g.fillStyle = '#2b3138'; g.fillRect(30, 0, 4, h); });
-    const seatM = new THREE.MeshStandardMaterial({ map: txx(seatC, 32, 1), roughness: 0.8, side: THREE.DoubleSide });
+    // трибуны: наклонная воронка; на креслах нарисована толпа (на всю трибуну, а не только живые болельщики) —
+    // ряды людей в зелёном/белом, шарфы, флажки, и иногда «персонажи»: волк-талисман, барабанщик, парень в папахе, ребёнок на плечах, растяжка
+    const seatC = cvx(512, 512, (g, w, h) => {
+      g.translate(w, 0); g.scale(-1, 1);   // трибуну видим изнутри — зеркалим, чтобы надписи читались
+      const RH = 16, rows = h / RH;
+      for (let r = 0; r < rows; r++) { g.fillStyle = r % 2 ? '#1f7a43' : '#166235'; g.fillRect(0, r * RH, w, RH); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, r * RH + RH - 2, w, 2); }
+      g.fillStyle = '#2b3138'; for (const x of [0, 170, 340]) g.fillRect(x, 0, 8, h);   // лестницы-проходы
+      const skin = ['#e0b896', '#c99a76', '#b07e5a', '#ecc7a5'], shirt = ['#1f8a43', '#ffffff', '#1f8a43', '#ffffff', '#20262c', '#c8302c', '#3a6fb0', '#f2c94c', '#2f2f2f'];
+      const pk = (a) => a[Math.floor(rnd() * a.length)];
+      const busy = new Set();
+      // персонажи (крупнее, на 2–3 ряда)
+      const chars = [
+        (x, y) => { g.fillStyle = '#7d8790'; g.fillRect(x - 9, y - 6, 18, 22); g.beginPath(); g.arc(x, y - 12, 10, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 9, y - 18); g.lineTo(x - 5, y - 30); g.lineTo(x - 1, y - 20); g.moveTo(x + 9, y - 18); g.lineTo(x + 5, y - 30); g.lineTo(x + 1, y - 20); g.fill();
+                    g.fillStyle = '#e6e6e6'; g.beginPath(); g.ellipse(x, y - 8, 5, 4, 0, 0, 7); g.fill(); g.fillStyle = '#111'; g.fillRect(x - 5, y - 15, 3, 3); g.fillRect(x + 2, y - 15, 3, 3); g.fillRect(x - 1, y - 10, 3, 2);
+                    g.fillStyle = '#1f8a43'; g.fillRect(x - 9, y + 2, 18, 5); },                                                     // волк-талисман
+        (x, y) => { g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 10, 5, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.fillRect(x - 6, y - 5, 12, 14);
+                    g.fillStyle = '#c8302c'; g.beginPath(); g.ellipse(x, y + 10, 10, 6, 0, 0, 7); g.fill(); g.fillStyle = '#f2c94c'; g.fillRect(x - 10, y + 9, 20, 2); g.strokeStyle = '#3a2a1a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 6, y - 3); g.lineTo(x - 3, y + 6); g.moveTo(x + 6, y - 3); g.lineTo(x + 3, y + 6); g.stroke(); },   // барабанщик
+        (x, y) => { g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 7, 5, 0, 7); g.fill(); g.fillStyle = '#e6e2da'; g.fillRect(x - 6, y - 17, 12, 7); g.fillStyle = '#20262c'; g.fillRect(x - 7, y - 2, 14, 12); g.fillStyle = '#d8d6d0'; g.fillRect(x - 4, y - 4, 8, 3); },   // в папахе
+        (x, y) => { g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 2, 5, 0, 7); g.fill(); g.fillStyle = pk(shirt); g.fillRect(x - 7, y + 3, 14, 10); g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 14, 4, 0, 7); g.fill(); g.fillStyle = '#f2c94c'; g.fillRect(x - 4, y - 10, 8, 6);
+                    g.strokeStyle = '#ddd'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 4, y - 12); g.lineTo(x + 10, y - 26); g.stroke(); g.fillStyle = '#c8302c'; g.beginPath(); g.arc(x + 10, y - 29, 5, 0, 7); g.fill(); },   // ребёнок на плечах с шариком
+        (x, y) => { g.strokeStyle = '#ddd'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 22, y + 6); g.lineTo(x - 22, y - 16); g.moveTo(x + 22, y + 6); g.lineTo(x + 22, y - 16); g.stroke();
+                    g.fillStyle = '#ffffff'; g.fillRect(x - 24, y - 18, 48, 14); g.fillStyle = '#1f8a43'; g.font = 'bold 11px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('АХМАТ ♥', x, y - 7);
+                    for (const dx of [-22, 22]) { g.fillStyle = pk(skin); g.beginPath(); g.arc(x + dx, y + 2, 4, 0, 7); g.fill(); g.fillStyle = pk(shirt); g.fillRect(x + dx - 5, y + 6, 10, 8); } },   // растяжка
+        (x, y) => { g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 4, 5, 0, 7); g.fill(); g.fillStyle = '#1f8a43'; g.fillRect(x - 7, y + 1, 14, 11);
+                    g.strokeStyle = '#ccc'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 6, y + 2); g.lineTo(x + 6, y - 24); g.stroke(); g.fillStyle = '#1f8a43'; g.fillRect(x + 6, y - 24, 18, 7); g.fillStyle = '#fff'; g.fillRect(x + 6, y - 17, 18, 2); g.fillStyle = '#c8302c'; g.fillRect(x + 6, y - 15, 18, 4); },   // с большим флагом
+        (x, y) => { g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x, y - 4, 9, 10, 0, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(x - 3, y - 7, 1.6, 0, 7); g.arc(x + 3, y - 7, 1.6, 0, 7); g.fill();
+                    g.strokeStyle = '#111'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y - 3, 4, 0.2, Math.PI - 0.2); g.stroke(); g.fillStyle = '#f2c94c'; g.fillRect(x - 8, y + 5, 16, 8); },   // смайлик-маска
+      ];
+      for (let k = 0; k < 14; k++) {
+        const r = 2 + Math.floor(rnd() * (rows - 3)), x = 24 + Math.floor(rnd() * (w - 48)), key = r * 100 + Math.floor(x / 40);
+        if (busy.has(key) || busy.has(key - 100) || busy.has(key + 100)) continue; busy.add(key);
+        chars[k % chars.length](x, r * RH + 8);
+      }
+      // обычные болельщики: голова + плечи, иногда руки вверх или шарф
+      for (let r = 0; r < rows; r++) for (let x = 14; x < w - 6; x += 9 + rnd() * 3) {
+        if (rnd() < 0.18 || busy.has(r * 100 + Math.floor(x / 40)) || [0, 170, 340].some((q) => x > q - 6 && x < q + 14)) continue;
+        const y = r * RH + RH - 3, c = pk(shirt);
+        g.fillStyle = c; g.fillRect(x - 4, y - 6, 8, 6);
+        g.fillStyle = pk(skin); g.beginPath(); g.arc(x, y - 9, 3, 0, 7); g.fill();
+        if (rnd() < 0.35) { g.fillStyle = rnd() < 0.5 ? '#222' : '#5a3a22'; g.fillRect(x - 3, y - 13, 6, 2.5); }
+        if (rnd() < 0.12) { g.fillStyle = pk(skin); g.fillRect(x - 5, y - 15, 1.5, 7); g.fillRect(x + 3.5, y - 15, 1.5, 7); }
+        else if (rnd() < 0.1) { g.fillStyle = '#1f8a43'; g.fillRect(x - 6, y - 16, 12, 3); g.fillStyle = '#fff'; g.fillRect(x - 2, y - 16, 4, 3); }
+      }
+    });
+    const seatM = new THREE.MeshStandardMaterial({ map: txx(seatC, 14, 1), roughness: 0.85, side: THREE.DoubleSide });
     ell(new THREE.CylinderGeometry(0.98, 0.64, H - 2.4, 96, 1, true, Math.PI + 0.13, Math.PI * 2 - 0.26), seatM, 0.6 + (H - 2.4) / 2);
     // поле с разметкой
     const pitchC = cvx(512, 340, (g, w, h) => {
@@ -4954,8 +4997,8 @@ function buildGrozny(asphaltMap, lowSpec) {
       g.beginPath(); g.arc(w / 2, h / 2, 42, 0, Math.PI * 2); g.stroke();
       g.strokeRect(14, h / 2 - 80, 74, 160); g.strokeRect(w - 88, h / 2 - 80, 74, 160); g.strokeRect(14, h / 2 - 36, 26, 72); g.strokeRect(w - 40, h / 2 - 36, 26, 72);
     });
-    { const pg = new THREE.PlaneGeometry(Bz * 1.2, A * 1.2); pg.rotateX(-Math.PI / 2); pg.rotateY(Math.PI / 2); mesh(pg, new THREE.MeshStandardMaterial({ map: txx(pitchC, 1, 1), roughness: 0.95 }), sx, 0.6, sz).castShadow = false; }
-    for (const sd of [-1, 1]) { mesh(new THREE.BoxGeometry(7.3, 2.4, 0.15), new THREE.MeshStandardMaterial({ color: 0xffffff }), sx, 1.8, sz + sd * Bz * 0.56); }   // ворота
+    { const pg = new THREE.PlaneGeometry(Bz * 1.2, A * 1.2); pg.rotateX(-Math.PI / 2); pg.rotateY(Math.PI / 2); mesh(pg, new THREE.MeshStandardMaterial({ map: txx(pitchC, 1, 1), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), sx, 0.05, sz).castShadow = false; }   // в уровень с землёй — по полю едем, а не тонем
+    for (const sd of [-1, 1]) { mesh(new THREE.BoxGeometry(7.3, 2.4, 0.15), new THREE.MeshStandardMaterial({ color: 0xffffff }), sx, 1.2, sz + sd * Bz * 0.56); }   // ворота
     // прожекторы по кругу на крыше (ночью светят)
     const flM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 0 }); nightMats.push([flM, 3]);
     for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; mesh(new THREE.BoxGeometry(4, 1.2, 0.5), flM, sx + Math.cos(a) * A * 0.7, H + 0.6, sz + Math.sin(a) * Bz * 0.7).rotation.y = -a + Math.PI / 2; }
@@ -5021,8 +5064,8 @@ function buildGrozny(asphaltMap, lowSpec) {
       rect(road, sx - tw / 2, tz0 - 12, sx + tw / 2, tz1 + 2);      // асфальт к тоннелю
       arena = { x: sx, z: sz, a: A * 0.62, b: Bz * 0.62 }; }
     // болельщики на трибунах (в зелёном и белом): сидят; когда дрифтишь на поле — встают и хлопают
-    for (const rr of [0.71, 0.8, 0.89]) {
-      const y = 0.6 + (rr - 0.64) / 0.34 * (H - 2.4), n = Math.round(30 * rr);
+    for (const rr of [0.69, 0.76, 0.83, 0.9]) {
+      const y = 0.6 + (rr - 0.64) / 0.34 * (H - 2.4), n = Math.round((lowSpec ? 30 : 44) * rr);
       for (let k = 0; k < n; k++) {
         const a = (k + 0.5) / n * Math.PI * 2 + rr * 3; if (Math.abs(Math.atan2(Math.sin(a - Math.PI * 1.5), Math.cos(a - Math.PI * 1.5))) < 0.25 || rnd() < 0.25) continue;
         const x = sx + Math.cos(a) * A * rr, z = sz + Math.sin(a) * Bz * rr;
