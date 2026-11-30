@@ -324,7 +324,10 @@
     #remote button[data-r="mode"] small { font-size: 10px; }
   }
   @media (max-height: 520px) { #remote { top: 30%; } }
-  body.garage #remote, body.photo #remote, body.replay #remote, body.editctl #remote, body.noremote #remote { display: none !important; }
+  body.garage #remote, body.photo #remote, body.replay #remote, body.noremote #remote { display: none !important; }
+  #remote.placed { left: 0; top: 0; }
+  body.editctl #remote { display: block !important; }
+  body.editctl.noremote #remote { display: none !important; }
   #sgu { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + var(--sat)); display: none; flex-wrap: wrap; justify-content: center; max-width: min(96vw, 560px); gap: 6px; padding: 6px; border-radius: 16px; z-index: 6; }
   #sgu.open { display: flex; }
   .sguvol { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-size: 12px; font-weight: 700; }
@@ -401,7 +404,7 @@
 </div>
 
 <div id="remote" aria-label="Пульт СГУ">
-  <svg class="rcable" viewBox="0 0 170 64"><path d="M135 58 C 135 40, 128 30, 118 30 C 104 30, 106 48, 116 46 C 126 44, 122 20, 104 20 C 90 20, 94 38, 102 35 C 110 32, 100 8, 80 12 C 50 18, 20 22, -40 16" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/></svg>
+  <svg class="rcable" viewBox="0 0 170 64"><path d="M135 58 C 135 40, 128 30, 118 30 C 104 30, 106 48, 116 46 C 126 44, 122 20, 104 20 C 90 20, 94 38, 102 35 C 110 32, 100 8, 80 12 C 50 18, 20 22, -40 16 L -3000 16" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/></svg>
   <div class="rbody"><div class="rplug"></div>
     <button data-r="man">MAN</button><button data-r="horn">HORN</button>
     <button data-r="mode">РЕЖИМ<small id="rMode">STANDBY</small></button>
