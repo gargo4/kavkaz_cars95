@@ -896,17 +896,38 @@
   let ambWed = null, ambWedT = 70 + Math.random() * 110, ambWedBusy = false;   // свадьба, проезжающая по городу
   const trafAudio = new TrafficAudio(audio);
   // зацикленный звук через Web Audio: url или файл (Blob); возвращает { vol(v), stop() }
+  // зацикленный звук через Web Audio. Трек распаковывается один раз и запоминается (распаковка тяжёлая — десятки МБ);
+  // если звук игры ещё не «проснулся» — ждём и стартуем сами; при сбое загрузки — до 3 повторов
+  const sndCache = new Map();
+  function getBuf(src) {
+    const ctx = audio.ctx; if (!ctx) return null;
+    if (!sndCache.has(src)) {
+      const p = (typeof src === 'string' ? fetch(src).then((r) => { if (!r.ok) throw new Error('нет файла'); return r.arrayBuffer(); }) : src.arrayBuffer())
+        .then((buf) => new Promise((res, rej) => ctx.decodeAudioData(buf, res, rej)));
+      p.catch(() => sndCache.delete(src));
+      sndCache.set(src, p);
+    }
+    return sndCache.get(src);
+  }
   function loopSound(src) {
-    const ctx = audio.ctx; const h = { g: null, s: null, dead: false, v: 0, vol(v) { this.v = v; if (this.g) this.g.gain.setTargetAtTime(v, ctx.currentTime, 0.15); }, stop() { this.dead = true; try { if (this.s) this.s.stop(); } catch (_) { /* ок */ } } };
-    if (!ctx) return h;
-    const data = typeof src === 'string' ? fetch(src).then((r) => { if (!r.ok) throw new Error('нет файла'); return r.arrayBuffer(); }) : src.arrayBuffer();
-    data.then((buf) => new Promise((res, rej) => ctx.decodeAudioData(buf, res, rej))).then((ab) => {
-      if (h.dead) return;
-      const s = ctx.createBufferSource(); s.buffer = ab; s.loop = true; const g = ctx.createGain(); g.gain.value = h.v;
-      s.connect(g); g.connect(ctx.destination); s.start(); h.s = s; h.g = g;
-    }).catch(() => { toast('Не удалось загрузить звук кортежа'); });
+    const h = { g: null, s: null, dead: false, v: 0, tries: 0,
+      vol(v) { this.v = v; if (this.g && audio.ctx) this.g.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.15); },
+      stop() { this.dead = true; try { if (this.s) this.s.stop(); } catch (_) { /* ок */ } } };
+    const attempt = () => {
+      if (h.dead || h.s) return;
+      const ctx = audio.ctx, bp = getBuf(src);
+      if (!ctx || !bp) { setTimeout(attempt, 600); return; }
+      bp.then((ab) => {
+        if (h.dead || h.s) return;
+        const s = ctx.createBufferSource(); s.buffer = ab; s.loop = true; const g = ctx.createGain(); g.gain.value = h.v;
+        s.connect(g); g.connect(ctx.destination); s.start(); h.s = s; h.g = g;
+      }).catch(() => { if (++h.tries < 3) setTimeout(attempt, 2000); else toast('Не удалось загрузить звук кортежа'); });
+    };
+    attempt();
     return h;
   }
+  // заранее распаковать трек и гудки кортежа, чтобы при встрече со свадьбой играли сразу
+  const preloadCortege = () => { if (IS_ARTIFACT) return; [cortegeBlob || CORTEGE_DEFAULT, CORTEGE_HORNS].forEach((src) => { if (src) { const p = getBuf(src); if (p) p.catch(() => {}); } }); };
   let wedHorns = null; const wedHornsOk = !!CORTEGE_HORNS && !IS_ARTIFACT;   // запись гудков колонны
   // трек кортежа — файл с устройства игрока, хранится у него в браузере (IndexedDB) и никуда не загружается
   let cortegeBlob = null;
@@ -1363,6 +1384,7 @@
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
     requestAnimationFrame(() => applyLayout());   // кнопки стали видны — расставить по сохранённой раскладке
+    setTimeout(() => { if (mapId === 'gudermes' || mapId === 'grozny') preloadCortege(); }, 2500);
     radio.set(radioSt);
     setSheet(false);
     applyMap(); spawnAt(); skidCount = 0; skidMesh.count = 0;
@@ -1563,7 +1585,8 @@
     if (on === photo) return; photo = on;
     document.body.classList.toggle('photo', on);
     $('c').style.filter = on ? PHOTO_FX[photoFx][2] : '';
-    if (on) { orbit.yaw = 0.8; orbit.pitch = 0.15; toast('📸 Фото-режим: крути камеру пальцем/мышью'); }
+    if (on) { orbit.yaw = 0.8; orbit.pitch = 0.15; toast('📸 Фото-режим: крути камеру пальцем/мышью · 🎥 — свободная камера'); }
+    else if (freeCam) exitFreeCam();
   }
   {
     const fr = $('phFx');
@@ -1572,6 +1595,7 @@
     fr.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; photoFx = +b.dataset.i; $('c').style.filter = PHOTO_FX[photoFx][2]; showFx(); });
     showFx();
     $('phExit').addEventListener('click', () => photoMode(false));
+    $('phFree').addEventListener('click', () => { if (freeCam) exitFreeCam(); else enterFreeCam(); });
     $('phShot').addEventListener('click', () => {
       // кадр: рендер → в canvas с фильтром и подписью → скачать
       renderer.render(scene, camera);
@@ -2168,11 +2192,13 @@
   function enterFreeCam() {
     const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
     freeCam = { yaw: e.y, pitch: e.x, pos: camera.position.clone() };
+    document.body.classList.add('freecam');
+    if (isTouch) { toast('🎥 Джойстик — лететь, ▲▼ — вверх/вниз, палец по экрану — смотреть'); return; }
     try { renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); } catch (_) { /* ок */ }
     toast('Свободная камера · WASD, мышь, Пробел/Shift · Ctrl — к машине');
   }
   function exitFreeCam() {
-    freeCam = null;
+    freeCam = null; document.body.classList.remove('freecam'); fcIn.mx = fcIn.mz = fcIn.up = 0;
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* ок */ }
     camYaw = veh.heading; orbit.yaw = 0; orbit.pitch = 0;
   }
@@ -2183,14 +2209,45 @@
     freeCam.pitch = clamp(freeCam.pitch - e.movementY * 0.0025, -1.5, 1.5);
   });
   addEventListener('mousedown', () => { if (freeCam && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock(); } catch (_) { /* ок */ } } });
+  // сенсорное управление свободной камерой
+  const fcIn = { mx: 0, mz: 0, up: 0, fast: false, stick: null, look: null };
+  {
+    const st = $('fcStick'), kn = $('fcKnob');
+    const setStick = (e) => {
+      const r = st.getBoundingClientRect(), R = r.width / 2;
+      let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const l = Math.hypot(dx, dy);
+      if (l > R) { dx *= R / l; dy *= R / l; }
+      kn.style.transform = `translate(${dx}px, ${dy}px)`; fcIn.mx = dx / R; fcIn.mz = -dy / R;
+    };
+    st.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fcIn.stick = e.pointerId; try { st.setPointerCapture(e.pointerId); } catch (_) { /* ок */ } setStick(e); });
+    st.addEventListener('pointermove', (e) => { if (e.pointerId === fcIn.stick) setStick(e); });
+    const stEnd = (e) => { if (e.pointerId !== fcIn.stick) return; fcIn.stick = null; fcIn.mx = fcIn.mz = 0; kn.style.transform = ''; };
+    st.addEventListener('pointerup', stEnd); st.addEventListener('pointercancel', stEnd); st.addEventListener('lostpointercapture', stEnd);
+    for (const [id, v] of [['fcUp', 1], ['fcDn', -1]]) {
+      const b = $(id);
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fcIn.up = v; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) { /* ок */ } });
+      const up = () => { if (fcIn.up === v) fcIn.up = 0; b.classList.remove('on'); };
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    }
+    $('fcFast').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fcIn.fast = !fcIn.fast; $('fcFast').classList.toggle('on', fcIn.fast); });
+    // смотреть: палец по экрану (не по кнопкам)
+    $('c').addEventListener('pointerdown', (e) => { if (!freeCam || !isTouch || fcIn.look) return; fcIn.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+    addEventListener('pointermove', (e) => {
+      const L = fcIn.look; if (!freeCam || !L || e.pointerId !== L.id) return;
+      freeCam.yaw -= (e.clientX - L.x) * 0.005; freeCam.pitch = clamp(freeCam.pitch - (e.clientY - L.y) * 0.005, -1.5, 1.5); L.x = e.clientX; L.y = e.clientY;
+    });
+    const lookEnd = (e) => { if (fcIn.look && e.pointerId === fcIn.look.id) fcIn.look = null; };
+    addEventListener('pointerup', lookEnd); addEventListener('pointercancel', lookEnd);
+  }
   function updateFreeCam(dt) {
-    const f = freeCam, sp = (keys.has('KeyX') ? 60 : 18) * dt;
+    const f = freeCam, sp = (keys.has('KeyX') || fcIn.fast ? 60 : 18) * dt;
     const fx = -Math.sin(f.yaw) * Math.cos(f.pitch), fy = Math.sin(f.pitch), fz = -Math.cos(f.yaw) * Math.cos(f.pitch);
     const rx = Math.cos(f.yaw), rz = -Math.sin(f.yaw);
     const mv = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const up = (keys.has('Space') ? 1 : 0) - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
-    f.pos.x += (fx * mv + rx * st) * sp; f.pos.y += (fy * mv + up) * sp; f.pos.z += (fz * mv + rz * st) * sp;
+    const up = (keys.has('Space') ? 1 : 0) - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) + fcIn.up;
+    const mvT = mv + fcIn.mz, stT = st + fcIn.mx;
+    f.pos.x += (fx * mvT + rx * stT) * sp; f.pos.y += (fy * mvT + up) * sp; f.pos.z += (fz * mvT + rz * stT) * sp;
     f.pos.y = clamp(f.pos.y, 0.4, 300);
     camera.position.copy(f.pos);
     camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');

@@ -58,6 +58,16 @@
   #steer { position: fixed; left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); }
   #mHud { position: fixed; left: 50%; top: calc(92px + var(--sat)); transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(5,14,10,.45); border: 1px solid rgba(31,224,138,.3); font-weight: 700; font-size: 12.5px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; white-space: nowrap; }
   #wanted { position: fixed; right: calc(12px + var(--sar, 0px)); top: calc(92px + var(--sat)); display: none; font-size: 26px; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 0 8px rgba(255,60,40,.8), 0 1px 2px #000; pointer-events: none; animation: wantedBlink 1s steps(2) infinite; }
+  /* свободная камера в фоторежиме (телефон): джойстик слева — лететь, ▲▼ справа, палец по экрану — смотреть */
+  #fcCtl { display: none; }
+  body.photo.freecam #fcCtl { display: block; }
+  #fcStick { position: fixed; left: calc(22px + var(--sal)); bottom: calc(120px + var(--sab)); width: 124px; height: 124px; border-radius: 50%; background: rgba(0,0,0,.28); border: 2px solid rgba(255,255,255,.35); z-index: 46; touch-action: none; }
+  #fcKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.4); pointer-events: none; }
+  #fcRight { position: fixed; right: calc(22px + var(--sar)); bottom: calc(120px + var(--sab)); display: flex; flex-direction: column; gap: 10px; z-index: 46; }
+  #fcRight .ibtn { width: 54px; height: 54px; font-size: 18px; font-weight: 800; touch-action: none; }
+  #fcFast.on { color: var(--accInk); }
+  @media (max-height: 520px) { #fcStick, #fcRight { bottom: calc(96px + var(--sab)); } #fcStick { width: 110px; height: 110px; } }
+  body.photo.freecam #phFree { background: linear-gradient(180deg, var(--acc), var(--acc2)); color: var(--accInk); }
   #photoBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; text-align: center; }
   #replayBar { position: fixed; left: 50%; bottom: calc(14px + var(--sab, 0px)); transform: translateX(-50%); display: none; padding: 10px; z-index: 45; width: min(460px, 92vw); text-align: center; }
   #rpBar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-bottom: 8px; overflow: hidden; } #rpBarIn { height: 100%; width: 0; background: #1fe08a; }
@@ -403,7 +413,9 @@
 <div id="driftPop"></div>
 <div id="wanted">☆☆☆</div>
 <div id="replayBar" class="glass"><div id="rpBar"><div id="rpBarIn"></div></div><div class="chips"><button class="chip sel" id="rpPlay">⏸</button><button class="chip" id="rpSlow">🐢 Замедлить</button><button class="chip" id="rpShot">🎥 Ракурс</button><button class="chip" id="rpExit">✖ Выйти</button></div></div>
-<div id="photoBar" class="glass"><div class="chips" id="phFx"></div><div class="chips"><button class="chip sel" id="phShot">📸 Снимок</button><button class="chip" id="phExit">✖ Выйти</button></div></div>
+<div id="fcCtl"><div id="fcStick"><div id="fcKnob"></div></div>
+  <div id="fcRight"><button class="ibtn" id="fcUp" aria-label="Вверх">▲</button><button class="ibtn" id="fcFast" aria-label="Быстрее">×3</button><button class="ibtn" id="fcDn" aria-label="Вниз">▼</button></div></div>
+<div id="photoBar" class="glass"><div class="chips" id="phFx"></div><div class="chips"><button class="chip sel" id="phShot">📸 Снимок</button><button class="chip" id="phFree">🎥 Свободная камера</button><button class="chip" id="phExit">✖ Выйти</button></div></div>
 <div id="tacho" class="glass">
   <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
     <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
