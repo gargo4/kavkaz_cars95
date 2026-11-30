@@ -7221,6 +7221,8 @@ class Music {
         ctx.resume();
         // старые iPhone: короткий беззвучный буфер внутри жеста окончательно «разблокирует» звук
         const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0);
+        // плеер трека кортежа: запустить и сразу остановить внутри жеста — потом iPhone даст играть без касания
+        if (!IS_ARTIFACT && CORTEGE_DEFAULT && !musWant && typeof Audio !== 'undefined') { try { const el = musElement(); musRoute(); const p = el.play(); if (p && p.then) p.then(() => { if (!musWant) el.pause(); }).catch(() => {}); } catch (_) { /* ок */ } }
       }
       if (ctx) music.start(ctx);
     } catch (_) { /* звук необязателен */ }
@@ -7324,8 +7326,34 @@ class Music {
     attempt();
     return h;
   }
+  // длинный трек кортежа — потоком через <audio> (без распаковки всего файла в память: на iPhone десятки МБ не влезали,
+  // и песня молчала). Громкость — через Web Audio (iPhone игнорирует audio.volume). Элемент «разблокируется» первым касанием.
+  let musEl = null, musSrc = null, musGain = null, musWant = false;
+  function musElement() {
+    if (musEl) return musEl;
+    musEl = new Audio(); musEl.loop = true; musEl.preload = 'auto'; musEl.crossOrigin = 'anonymous'; musEl.setAttribute('playsinline', '');
+    if (!IS_ARTIFACT && CORTEGE_DEFAULT) musEl.src = CORTEGE_DEFAULT;
+    return musEl;
+  }
+  function musRoute() {
+    const ctx = audio.ctx; if (!ctx || musSrc) return;
+    try { musSrc = ctx.createMediaElementSource(musElement()); musGain = ctx.createGain(); musGain.gain.value = 0; musSrc.connect(musGain); musGain.connect(ctx.destination); } catch (_) { musSrc = null; }
+  }
+  const musTry = () => { if (!musWant || !musEl) return; const p = musEl.play(); if (p && p.catch) p.catch(() => { /* ждём следующего касания */ }); };
+  addEventListener('pointerdown', () => { if (musWant && musEl && musEl.paused) musTry(); }, true);
+  function streamSound(src) {
+    if (typeof Audio === 'undefined') return loopSound(src);
+    const el = musElement(); musRoute();
+    const url = typeof src === 'string' ? src : URL.createObjectURL(src);
+    if (el.getAttribute('data-src') !== url) { el.src = url; el.setAttribute('data-src', url); }
+    musWant = true; try { el.currentTime = 0; } catch (_) { /* ок */ } musTry();
+    return {
+      vol(v) { if (musGain && audio.ctx) musGain.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.15); else el.volume = Math.min(1, v); },
+      stop() { musWant = false; try { el.pause(); } catch (_) { /* ок */ } if (musGain && audio.ctx) musGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); },
+    };
+  }
   // заранее распаковать трек и гудки кортежа, чтобы при встрече со свадьбой играли сразу
-  const preloadCortege = () => { if (IS_ARTIFACT) return; [cortegeBlob || CORTEGE_DEFAULT, CORTEGE_HORNS].forEach((src) => { if (src) { const p = getBuf(src); if (p) p.catch(() => {}); } }); };
+  const preloadCortege = () => { if (IS_ARTIFACT) return; [CORTEGE_HORNS].forEach((src) => { if (src) { const p = getBuf(src); if (p) p.catch(() => {}); } }); };
   let wedHorns = null; const wedHornsOk = !!CORTEGE_HORNS && !IS_ARTIFACT;   // запись гудков колонны
   // трек кортежа — файл с устройства игрока, хранится у него в браузере (IndexedDB) и никуда не загружается
   let cortegeBlob = null;
@@ -8344,8 +8372,8 @@ class Music {
       // трек кортежа (Web Audio, звучит от колонны)
       if (wedOn && !wedMusic) {
         const mission = WL === M.leader;   // в задании — своя музыка вместо магнитолы; в городе — свадьба просто слышна, когда рядом
-        if (cortegeBlob) { wedMusic = loopSound(cortegeBlob); if (mission) radio.set('off'); }
-        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { wedMusic = loopSound(CORTEGE_DEFAULT); if (mission) radio.set('off'); }   // трек по умолчанию
+        if (cortegeBlob) { wedMusic = streamSound(cortegeBlob); if (mission) radio.set('off'); }
+        else if (CORTEGE_DEFAULT && !IS_ARTIFACT) { wedMusic = streamSound(CORTEGE_DEFAULT); if (mission) radio.set('off'); }   // трек по умолчанию
         else if (mission) { wedMusic = { synth: true, stop() {}, vol() {} }; radio.set('kavkaz'); }   // нет трека — «Кавказ FM»
         else wedMusic = { synth: true, stop() {}, vol() {} };
         wedMusic.mission = mission;
