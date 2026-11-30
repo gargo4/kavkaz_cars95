@@ -181,7 +181,9 @@
   // ---- выбор карты ----
   let mapId = 'yard', curMap = null; const mapCache = {};
   try { const m = localStorage.getItem('map'); if (MAPS.some(([id]) => id === m)) mapId = m; } catch (_) { /* ок */ }
+  const effMap = () => (gmode === 'rush' ? 'highway' : mapId);   // в «Шашках» — всегда трасса
   function applyMap() {
+    const mapId = effMap();
     mapYard.visible = mapId === 'yard';
     Object.values(mapCache).forEach((m) => { m.group.visible = false; });
     if (mapId === 'yard') { curMap = null; if (typeof applyFar === 'function') applyFar(); return; }
@@ -191,7 +193,7 @@
       old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       delete mapCache[mapId]; trafMap = undefined;
     }
-    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
+    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : mapId === 'highway' ? buildHighway : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
@@ -448,6 +450,36 @@
   const traffic = new Traffic(scene, loadGlbUrl);
   const peds = new Pedestrians(scene); traffic.peds = peds;
   const crowds = new Crowds(scene);   // люди на местах: выступления, кафе, остановки
+  // ---- режим «Шашки» ----
+  const rush = new Rush(scene, traffic);
+  let rushOpts = { two: false, dens: 1, lc: true };
+  try { Object.assign(rushOpts, JSON.parse(localStorage.getItem('rushOpts') || '{}')); } catch (_) { /* ок */ }
+  const rushKey = () => 'rushBest_' + (rushOpts.two ? 2 : 1);
+  let rushPopT = 0;
+  const rushUi = {
+    pop(txt, col) { const el = $('rushPop'); el.textContent = txt; el.style.color = col; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); rushPopT = 1.4; },
+    hud(score, combo, ck, onc, kmh) {
+      $('rushScore').textContent = score.toLocaleString('ru-RU');
+      $('rushMul').textContent = (combo > 1 ? 'комбо ×' + combo : '') + (onc ? (combo > 1 ? ' · ' : '') + 'ВСТРЕЧКА ×2' : '');
+      $('rushMul').classList.toggle('onc', onc);
+      $('rushBar').style.width = Math.round(Math.max(0, ck) * 100) + '%';
+    },
+  };
+  function rushBegin() {
+    traffic._load().catch(() => {});
+    rush.start(curMap, rushOpts);
+    let best = 0; try { best = +localStorage.getItem(rushKey()) || 0; } catch (_) { /* ок */ }
+    $('rushBest').textContent = best ? 'рекорд ' + best.toLocaleString('ru-RU') : '';
+    toast(rushOpts.two ? '🚗 Шашки: двусторонка. Встречка — очки ×2, но осторожно!' : '🚗 Шашки: проходи машины впритирку — комбо до ×10');
+  }
+  function rushCrash() {
+    rush.on = false; rush.over = true;
+    const sc = Math.floor(rush.score); let best = 0; try { best = +localStorage.getItem(rushKey()) || 0; } catch (_) { /* ок */ }
+    const rec = sc > best; if (rec) try { localStorage.setItem(rushKey(), sc); } catch (_) { /* ок */ }
+    $('mrOther').style.display = 'none';
+    missionResult(rec ? '🏆 Новый рекорд!' : '💥 Авария', 'Очки: ' + sc.toLocaleString('ru-RU') + (rec ? '' : ' · рекорд ' + best.toLocaleString('ru-RU')) + ' · впритирку: ' + rush.near + ' · ' + (rush.dist / 1000).toFixed(1) + ' км · макс. ' + Math.round(rush.maxKmh) + ' км/ч');
+  }
+  function rushRestart() { $('mrOther').style.display = ''; spawnAt(); skidCount = 0; skidMesh.count = 0; rushBegin(); }
   let pedLevel = 1;
   try { const v = localStorage.getItem('peds'); if (v !== null) pedLevel = +v; } catch (_) { /* ок */ }
   traffic.onEvent = (e, w) => {
@@ -1462,6 +1494,7 @@
   function enterGarage() {
     traffic.wanted = 0; ambWed = null; traffic.clear(); if (traffic.balloons) traffic.balloons.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
+    rush.stop(); rush.over = false; $('mrOther').style.display = ''; document.body.classList.remove('rush');
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
@@ -1479,7 +1512,7 @@
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
     requestAnimationFrame(() => applyLayout());   // кнопки стали видны — расставить по сохранённой раскладке
-    setTimeout(() => { if (mapId === 'gudermes' || mapId === 'grozny') preloadCortege(); }, 2500);
+    setTimeout(() => { if (gmode !== 'rush' && (mapId === 'gudermes' || mapId === 'grozny')) preloadCortege(); }, 2500);
     radio.set(radioSt);
     setSheet(false);
     applyMap(); spawnAt(); skidCount = 0; skidMesh.count = 0;
@@ -1487,18 +1520,28 @@
     camYaw = veh.heading; camera.position.set(veh.x - Math.sin(veh.heading) * 8, 3, veh.z - Math.cos(veh.heading) * 8);
     resize();
     stopMission();
+    document.body.classList.toggle('rush', gmode === 'rush');
+    if (gmode === 'rush') rushBegin(); else rush.stop();
     if (gmode === 'tasks') showMissionPick(true);
   }
   $('playBtn').addEventListener('click', startDrive);
 
   // ===================================================== РЕЖИМЫ: свободный мир / задания
   let gmode = 'free';
-  try { if (localStorage.getItem('gmode') === 'tasks') gmode = 'tasks'; } catch (_) { /* ок */ }
+  try { const g = localStorage.getItem('gmode'); if (g === 'tasks' || g === 'rush') gmode = g; } catch (_) { /* ок */ }
   {
     const row = $('modeRow');
-    [['free', '🌍 Свободный мир'], ['tasks', '🏁 Задания']].forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.gm = id; b.textContent = name; row.appendChild(b); });
-    const show = () => row.querySelectorAll('[data-gm]').forEach((b) => b.classList.toggle('sel', b.dataset.gm === gmode));
+    [['free', '🌍 Свободный мир'], ['tasks', '🏁 Задания'], ['rush', '🚗 Шашки']].forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.gm = id; b.textContent = name; row.appendChild(b); });
+    const show = () => { row.querySelectorAll('[data-gm]').forEach((b) => b.classList.toggle('sel', b.dataset.gm === gmode)); $('rushCard').style.display = gmode === 'rush' ? '' : 'none'; $('mapCard').style.display = gmode === 'rush' ? 'none' : ''; };
     row.addEventListener('click', (e) => { const b = e.target.closest('[data-gm]'); if (!b) return; gmode = b.dataset.gm; try { localStorage.setItem('gmode', gmode); } catch (_) { /* ок */ } show(); });
+    show();
+  }
+  {   // настройки «Шашек»
+    const box = $('rushRow');
+    const OPTS = [['two', [[false, '➡ В одну сторону'], [true, '⇅ Двусторонка']]], ['dens', [[0, 'Машин мало'], [1, 'Средне'], [2, 'Много']]], ['lc', [[true, 'Перестраиваются'], [false, 'Едут ровно']]]];
+    OPTS.forEach(([k, vals]) => { const r = document.createElement('div'); r.className = 'chips maprow'; vals.forEach(([v, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.rk = k; b.dataset.rv = JSON.stringify(v); b.textContent = name; r.appendChild(b); }); box.appendChild(r); });
+    const show = () => box.querySelectorAll('[data-rk]').forEach((b) => b.classList.toggle('sel', JSON.stringify(rushOpts[b.dataset.rk]) === b.dataset.rv));
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-rk]'); if (!b) return; rushOpts[b.dataset.rk] = JSON.parse(b.dataset.rv); try { localStorage.setItem('rushOpts', JSON.stringify(rushOpts)); } catch (_) { /* ок */ } show(); });
     show();
   }
   const MISSIONS = [
@@ -1516,9 +1559,9 @@
     MISSIONS.forEach((m) => { const b = document.createElement('button'); b.className = 'mpItem' + (m.soon ? ' soon' : ''); b.dataset.mid = m.id; b.innerHTML = `<b>${m.name}</b><span>${m.desc}</span>`; list.appendChild(b); });
     list.addEventListener('click', (e) => { const b = e.target.closest('[data-mid]'); if (!b || b.classList.contains('soon')) return; showMissionPick(false); startMission(b.dataset.mid); });
     $('mpFree').addEventListener('click', () => showMissionPick(false));
-    $('mrAgain').addEventListener('click', () => { $('mResult').classList.remove('show'); startMission(lastMission); });
+    $('mrAgain').addEventListener('click', () => { $('mResult').classList.remove('show'); if (rush.over) { rushRestart(); return; } startMission(lastMission); });
     $('mrOther').addEventListener('click', () => { $('mResult').classList.remove('show'); showMissionPick(true); });
-    $('mrClose').addEventListener('click', () => $('mResult').classList.remove('show'));
+    $('mrClose').addEventListener('click', () => { $('mResult').classList.remove('show'); if (rush.over) rushRestart(); });
   }
   function showMissionPick(on) { $('missionPick').classList.toggle('show', on); if (on) renderDaily(); }
   // ---------------- задания дня: 3 штуки, свои на каждый день ----------------
@@ -2151,7 +2194,7 @@
       const rk = sky.rain || 0;
       rainFx.update(dt, camera, mode === 'drive' ? rk : 0, vol);
       if (Math.abs(rk - wetShown) > 0.02) { wetShown = rk; if (curMap && curMap.setWet) curMap.setWet(rk); }
-      veh.gripMul = 1 - 0.18 * rk;
+      veh.gripMul = (1 - 0.18 * rk) * (curMap && curMap.hw ? 1.5 : 1);
       if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);
@@ -2168,7 +2211,7 @@
     if (take('KeyV') && !freeCam) enterFreeCam();
     if (freeCam && (keys.has('ControlLeft') || keys.has('ControlRight'))) exitFreeCam();
     if (!freeCam && take('KeyC')) { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); }
-    if (take('KeyR') || take('act:reset')) { spawnAt(); skidCount = 0; skidMesh.count = 0; }
+    if (take('KeyR') || take('act:reset')) { if (rush.on || rush.over) { $('mResult').classList.remove('show'); rushRestart(); } else { spawnAt(); skidCount = 0; skidMesh.count = 0; } }
     let inp = readInput();
     if (freeCam) inp = { gas: 0, brake: 0, steer: 0, handbrake: 1, rideUp: false, rideDown: false };   // машина стоит на ручнике
     if (take('KeyB') || take('act:dance')) nextDance();
@@ -2197,6 +2240,15 @@
     acc += photo || replay ? 0 : dt;   // фото-режим и повтор — пауза
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
+      if (curMap && curMap.hw) {   // «Шашки»: цепкая аркадная физика — машину не уносит в занос, перестроения резкие
+        veh.v *= Math.exp(-STEP * 5);
+        const rMax = 0.3 + 14 / Math.max(6, Math.abs(veh.u));
+        veh.r = Math.max(-rMax, Math.min(rMax, veh.r));
+        const rh = rush.over ? 0 : 1; if (!rh) { veh.u *= Math.exp(-STEP * 1.5); }
+        const tr = rush.collide(veh, CARS[carId]);
+        if (tr > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, tr / 8)); }
+        if (tr > 2 && rush.on) { if (tr > 9) rushCrash(); else if (rush.combo) { rush.combo = 0; rush.comboT = 0; rushUi.pop('КАСАНИЕ — комбо сгорело', '#ff6a5a'); } }
+      }
       const hit = collideMap(veh, curMap, CARS[carId]);
       if (hit > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, hit / 8)); }
       if (hit > 3) hitNow = Math.max(hitNow, hit);
@@ -2247,7 +2299,7 @@
         }
       }
     }
-    if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
+    if (curMap && curMap.hw) { if (Math.abs(veh.x) > 40 || veh.z < -200) spawnAt(); } else if (Math.hypot(veh.x, veh.z) > (curMap ? 1200 : 600)) spawnAt();
     // «корч» / пончики: газ + тормоз на месте — задние колёса буксуют в дыму; с рулём машина крутится вокруг передних
     const burn = inp.gas > 0.7 && inp.brake > 0.4 && veh.speed < 3.5 && veh.grounded;
     if (burn) {
@@ -2260,6 +2312,7 @@
       burnT += dt; inp.gas = 1;
     } else burnT = 0;
     driftTick(dt, hitNow);
+    if (!photo && !replay && rush.on && curMap && curMap.hw) { rush.update(dt, veh, rushUi); if (hitNow > 9 && rush.on) rushCrash(); }
     if (!photo && !replay) tickMission(dt);
     hitNow = 0;
 
