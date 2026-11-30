@@ -452,10 +452,10 @@
   const crowds = new Crowds(scene);   // люди на местах: выступления, кафе, остановки
   // ---- режим «Шашки» ----
   const rush = new Rush(scene, traffic);
-  let rushOpts = { two: false, dens: 1, lc: true };
+  let rushOpts = { two: false, dens: 1, lc: true, st: 1 };
   try { Object.assign(rushOpts, JSON.parse(localStorage.getItem('rushOpts') || '{}')); } catch (_) { /* ок */ }
   const rushKey = () => 'rushBest_' + (rushOpts.two ? 2 : 1);
-  let rushPopT = 0;
+  let rushPopT = 0, rushSteer = 0;
   const rushUi = {
     pop(txt, col) { const el = $('rushPop'); el.textContent = txt; el.style.color = col; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); rushPopT = 1.4; },
     hud(score, combo, ck, onc, kmh) {
@@ -1538,7 +1538,7 @@
   }
   {   // настройки «Шашек»
     const box = $('rushRow');
-    const OPTS = [['two', [[false, '➡ В одну сторону'], [true, '⇅ Двусторонка']]], ['dens', [[0, 'Машин мало'], [1, 'Средне'], [2, 'Много']]], ['lc', [[true, 'Перестраиваются'], [false, 'Едут ровно']]]];
+    const OPTS = [['two', [[false, '➡ В одну сторону'], [true, '⇅ Двусторонка']]], ['dens', [[0, 'Машин мало'], [1, 'Средне'], [2, 'Много']]], ['lc', [[true, 'Перестраиваются'], [false, 'Едут ровно']]], ['st', [[0, 'Руль плавный'], [1, 'Обычный'], [2, 'Резкий']]]];
     OPTS.forEach(([k, vals]) => { const r = document.createElement('div'); r.className = 'chips maprow'; vals.forEach(([v, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.rk = k; b.dataset.rv = JSON.stringify(v); b.textContent = name; r.appendChild(b); }); box.appendChild(r); });
     const show = () => box.querySelectorAll('[data-rk]').forEach((b) => b.classList.toggle('sel', JSON.stringify(rushOpts[b.dataset.rk]) === b.dataset.rv));
     box.addEventListener('click', (e) => { const b = e.target.closest('[data-rk]'); if (!b) return; rushOpts[b.dataset.rk] = JSON.parse(b.dataset.rv); try { localStorage.setItem('rushOpts', JSON.stringify(rushOpts)); } catch (_) { /* ок */ } show(); });
@@ -2241,9 +2241,12 @@
     while (acc >= STEP) {
       veh.step(STEP, inp); acc -= STEP;
       if (curMap && curMap.hw) {   // «Шашки»: цепкая аркадная физика — машину не уносит в занос, перестроения резкие
-        veh.v *= Math.exp(-STEP * 5);
-        const rMax = 0.3 + 14 / Math.max(6, Math.abs(veh.u));
-        veh.r = Math.max(-rMax, Math.min(rMax, veh.r));
+        // аркадный руль: руль задаёт угол машины к дороге (не скорость поворота) — отпустил руль, машина сама выровнялась вдоль полос
+        const ST = [[0.75, 6], [1, 9], [1.3, 13]][rushOpts.st == null ? 1 : rushOpts.st];
+        rushSteer += ((inp.steer || 0) - rushSteer) * Math.min(1, STEP * ST[1] * 1.6);
+        const Hmax = Math.max(0.17, Math.min(0.5, 0.5 - Math.abs(veh.u) * 0.008)) * ST[0];
+        veh.r = Math.max(-2.5, Math.min(2.5, (rushSteer * Hmax - veh.heading) * ST[1]));
+        veh.v *= Math.exp(-STEP * 30);   // без бокового скольжения
         const rh = rush.over ? 0 : 1; if (!rh) { veh.u *= Math.exp(-STEP * 1.5); }
         const tr = rush.collide(veh, CARS[carId]);
         if (tr > 2.5 && clock - lastHit > 0.25) { lastHit = clock; audio.thump(Math.min(1.5, tr / 8)); }

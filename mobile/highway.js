@@ -183,8 +183,8 @@ function buildHighway(asphaltMap, lowSpec) {
   const mts = new THREE.Group(); group.add(mts);
   { const mm = new THREE.MeshStandardMaterial({ color: 0x6f7f8f, roughness: 1, flatShading: true }), sm = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 1, flatShading: true });
     for (let k = 0; k < 18; k++) {
-      const s = k % 2 ? 1 : -1, h = 60 + rnd0() * 90, x = s * (170 + rnd0() * 160), z = -80 + rnd0() * 520;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(h * 1.4, h, 7), mm); m.position.set(x, h / 2 - 4, z); m.rotation.y = rnd0() * 3; mts.add(m);
+      const s = k % 2 ? 1 : -1, h = 50 + rnd0() * 80, R = h * 1.3, x = s * (R + 90 + rnd0() * 140), z = -80 + rnd0() * 520;   // подошва горы не ближе 90 м от трассы
+      const m = new THREE.Mesh(new THREE.ConeGeometry(R, h, 7), mm); m.position.set(x, h / 2 - 4, z); m.rotation.y = rnd0() * 3; mts.add(m);
       if (h > 110) { const c = new THREE.Mesh(new THREE.ConeGeometry(h * 0.36, h * 0.26, 7), sm); c.position.set(x, h - 4 - h * 0.13, z); c.rotation.y = m.rotation.y; mts.add(c); }
     } }
 
