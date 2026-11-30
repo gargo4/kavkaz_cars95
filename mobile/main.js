@@ -832,12 +832,23 @@
   // iPhone: просим режим «воспроизведение», чтобы звук шёл даже при включённом беззвучном переключателе.
   const music = new Music(LOBBY_MUSIC);
   try { music.vol = parseFloat(localStorage.getItem('musVol') || '0.5'); } catch (_) { /* ок */ }
+  // записи настоящего СГУ Hazard 7007 (из саундпада): на сайте играют они, в копии на claude.ai — синтез
+  let sguLoaded = false;
+  function loadSgu() {
+    if (sguLoaded || IS_ARTIFACT || !audio.ctx || typeof fetch === 'undefined') return; sguLoaded = true;
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
+    Promise.all(names.map((n) => fetch('assets/sgu/' + n + '.wav').then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
+      .then((b) => new Promise((res, rej) => audio.ctx.decodeAudioData(b, res, rej)))))
+      .then((bufs) => { const S = {}; names.forEach((n, i) => { S[n] = bufs[i]; }); [siren, wedSiren, dpsSiren].forEach((x) => x && x.setSamples(S)); })
+      .catch(() => { sguLoaded = false; });
+  }
   const startAudio = () => {
     try {
       if (!audioOn) {
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* старые браузеры */ }
         audio.start(); audioOn = true; applyVolume();
       }
+      loadSgu();
       const ctx = audio.ctx;
       if (ctx && ctx.state !== 'running') {
         ctx.resume();

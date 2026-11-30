@@ -85,6 +85,25 @@ class Siren {
     this.manHeld = on;
   }
   quack(on) { if (on && !this.hornHeld) this.hornT = 0; this.hornHeld = on; }
+  // записи настоящего Hazard 7007 (wail, yelp, phaser, horn, tone): когда загружены — играют они, синтез молчит.
+  // tone (ровный 904 Гц) с нужной скоростью воспроизведения даёт HI-LO и ручную сирену MAN.
+  setSamples(S) { this.S = S; this.V = null; }
+  _voices() {
+    if (this.V || !this.S || !this.n) return this.V;
+    const ctx = this.audio.ctx, V = {};
+    for (const name of ['wail', 'yelp', 'phaser', 'tone', 'horn']) {
+      const g = ctx.createGain(); g.gain.value = 0; g.connect(this.n.out);
+      V[name] = { g, src: null, on: false };
+    }
+    this.V = V; return V;
+  }
+  _start(name) {   // (пере)запуск петли с начала
+    const v = this.V[name], ctx = this.audio.ctx, b = this.S[name]; if (!b) return;
+    try { if (v.src) v.src.stop(); } catch (_) { /* ок */ }
+    const s = ctx.createBufferSource(); s.buffer = b; s.loop = true;
+    if (name === 'horn') { s.loopStart = 0.06; s.loopEnd = b.duration; }
+    s.connect(v.g); s.start(); v.src = s;
+  }
   update(dt) {
     if (this._fail > 2) return;
     try { if (!this._init()) return; } catch (e) { this.n = null; this._fail = (this._fail || 0) + 1; return; }   // сбой звука не должен ронять игру
@@ -125,6 +144,26 @@ class Siren {
     n.h1.frequency.setTargetAtTime(hf, now, 0.004);
         n.hg.gain.setTargetAtTime(h * HORN_LEVEL, now, this.hornHeld ? 0.004 : 0.02);   // спад после отпускания ~60 мс, как на записи
     n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.22 : 0, now, 0.01);
+    // ---- записи вместо синтеза ----
+    const V = this._voices();
+    if (V) {
+      n.sg.gain.setTargetAtTime(0, now, 0.01); n.hg.gain.setTargetAtTime(0, now, 0.01);
+      const manual = this.manHeld || this.manualF > 0;
+      const want = a <= 0.001 ? null : manual || this.mode === 'hilo' ? 'tone' : this.mode === 'wail' ? 'wail' : this.mode === 'yelp' ? 'yelp' : this.mode === 'pulsar' ? 'phaser' : 'tone';
+      for (const name of ['wail', 'yelp', 'phaser', 'tone']) {
+        const v = V[name], on = name === want;
+        if (on && !v.on && v.g.gain.value < 0.02) this._start(name);   // включили — с начала цикла
+        v.on = on; v.g.gain.setTargetAtTime(on ? a * 2.6 : 0, now, 0.012);   // переход ~35 мс
+      }
+      if (want === 'tone' && V.tone.src) {
+        const tr = trill > 0 ? (Math.sin(this.manT * 2 * Math.PI * 22) > 0 ? 1 : -1) * 0.08 * trill : 0;
+        V.tone.src.playbackRate.setTargetAtTime(Math.max(0.3, fc / 904.4 * (1 + tr)), now, 0.004);
+      }
+      if (h > 0 && !V.horn.on) { this._start('horn'); V.horn.on = true; }
+      if (h <= 0.001 && V.horn.on && this.hornT > 0.3) { V.horn.on = false; }
+      V.horn.g.gain.setTargetAtTime(h * 2.6, now, this.hornHeld ? 0.004 : 0.02);
+      n.out.gain.setTargetAtTime(Math.min(1, a + h) > 0 ? mv * 0.3 : 0, now, 0.01);
+    }
   }
 }
 
