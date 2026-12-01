@@ -39,6 +39,7 @@ parts = [
     (root / "mobile" / "extras.js").read_text(encoding="utf-8"),
     (root / "mobile" / "traffic.js").read_text(encoding="utf-8"),
     (root / "mobile" / "music.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "garage.js").read_text(encoding="utf-8"),
     (root / "mobile" / "main.js").read_text(encoding="utf-8"),
 ]
 script = "\n".join(parts).replace("</script>", "<\\/script>")

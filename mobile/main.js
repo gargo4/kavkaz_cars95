@@ -202,30 +202,12 @@
   // ===================================================== ГАРАЖ (лобби)
   const garage = new THREE.Scene();
   garage.background = new THREE.Color(0x090b10);
-  garage.fog = new THREE.Fog(0x090b10, 12, 26);
+  garage.fog = new THREE.Fog(0x090b10, 20, 44);
   garage.environment = scene.environment;
   const turntable = new THREE.Group(); garage.add(turntable);
+  let garageRoom = null;
   {
-    const floorTex = (() => {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
-      g.fillStyle = '#16191f'; g.fillRect(0, 0, 512, 512);
-      g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 3;
-      for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
-      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.encoding = THREE.sRGBEncoding; return t;
-    })();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55, metalness: 0.2 }));
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; garage.add(floor);
-    const plat = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.08, 72), new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.35, metalness: 0.6 }));
-    plat.position.y = 0.04; plat.receiveShadow = true; turntable.add(plat);
-    const ringM = new THREE.MeshBasicMaterial({ color: 0xff9a20 });
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(3.36, 0.018, 8, 96), ringM); rim.rotation.x = Math.PI / 2; rim.position.y = 0.075; turntable.add(rim);
-    // световые панели на потолке (для бликов на краске) и стены-фон
-    const panelM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    [-1.6, 0, 1.6].forEach((z) => { const p = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.05, 0.35), panelM); p.position.set(0, 5.4, z); garage.add(p); });
-    const wallM = new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.9 });
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 8, 48, 1, true), wallM); wall.material.side = THREE.BackSide; wall.position.y = 4; garage.add(wall);
-    const stripM = new THREE.MeshBasicMaterial({ color: 0xff8a10 });
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.6, 0.06), stripM); st.position.set(Math.sin(a) * 10.9, 1.6, Math.cos(a) * 10.9); garage.add(st); }
+    garageRoom = buildGarageRoom(garage, turntable, isTouch);
     garage.add(new THREE.HemisphereLight(0xbfcfff, 0x202020, 0.5));
     const key = new THREE.SpotLight(0xffffff, 1.9, 30, 0.6, 0.5, 1.2); key.position.set(4, 7, 5); key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; garage.add(key, key.target);
@@ -1799,6 +1781,9 @@
     showFx();
     $('phExit').addEventListener('click', () => photoMode(false));
     $('phFree').addEventListener('click', () => { if (freeCam) exitFreeCam(); else enterFreeCam(); });
+    let wmOn = true; try { wmOn = localStorage.getItem('photoWm') !== '0'; } catch (_) { /* ок */ }
+    const showWm = () => $('phWm').classList.toggle('off', !wmOn); showWm();
+    $('phWm').addEventListener('click', () => { wmOn = !wmOn; showWm(); try { localStorage.setItem('photoWm', wmOn ? '1' : '0'); } catch (_) { /* ок */ } toast(wmOn ? 'Подпись на снимках: вкл' : 'Подпись на снимках: выкл'); });
     $('phShot').addEventListener('click', () => {
       // кадр: рендер → в canvas с фильтром и подписью → скачать
       renderer.render(scene, camera);
@@ -1807,8 +1792,8 @@
       if (PHOTO_FX[photoFx][0] === 'film' || PHOTO_FX[photoFx][0] === 'noir') {   // виньетка
         const gr = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.35, cv.width / 2, cv.height / 2, cv.height * 0.85); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
       }
-      const fs = Math.round(cv.height * 0.035); g.font = `900 ${fs}px Arial, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.85)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
-      g.fillText('kavkaz_cars · ' + CARS[carId].name, cv.width - fs, cv.height - fs);
+      const fs = Math.round(cv.height * 0.035); if (wmOn) { g.font = `900 ${fs}px Arial, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.85)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
+      g.fillText('kavkaz_cars · ' + CARS[carId].name, cv.width - fs, cv.height - fs); }
       const name = 'kavkaz_cars_' + Date.now() + '.png';
       // внутри Claude (артефакт) скачивание — через его «downloads», на сайте — обычной ссылкой
       cv.toBlob(async (blob) => {
@@ -2077,6 +2062,12 @@
   $('pmTune').addEventListener('click', () => { pauseMenu(false); setSheet(true); });
   $('pmControls').addEventListener('click', () => { pauseMenu(false); editControls(true); });
   $('pmRestart').addEventListener('click', () => { pauseMenu(false); if (rush.on || rush.over) { $('mResult').classList.remove('show'); rushRestart(); } else { spawnAt(); skidCount = 0; skidMesh.count = 0; } });
+  // предложка в Telegram (юзернейм бота вписать сюда — кнопка появится в меню паузы)
+  const TG_BOT = '';
+  if (TG_BOT) {
+    $('pmIdea').hidden = false;
+    $('pmIdea').addEventListener('click', () => { const u = 'https://t.me/' + TG_BOT; if (location.host === 'appassets.androidplatform.net') location.href = u; else window.open(u, '_blank'); });
+  }
   $('pmGarage').addEventListener('click', () => { pauseMenu(false); enterGarage(); });
   // свернули приложение во время езды — при возврате игра стоит на паузе
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pauseMenu(true); });
@@ -2461,6 +2452,7 @@
       for (const m of v.tailMats) m.emissiveIntensity = 0.7;
     }
     tickNeon();
+    if (garageRoom) garageRoom.update(dt, clock);
     audio.update(0, 0, 0, { dt, garage: true });
     if (currentView && currentView.exhaust) updateExhaust(currentView.exhaust, dt);
     if (manual) { take('ArrowUp'); take('ArrowDown'); }
@@ -2660,10 +2652,13 @@
     const TIPS = [['ПНЕВМА', 'Пневма регулируется: опускай зад, перед или всю машину'], ['КНОПКИ', 'Стрелка ‹ у правого края — там спрятаны редкие кнопки'],
       ['ШАШКИ', 'Проходи машины впритирку — комбо до ×10, на встречке очки ×2'], ['ПОГОДА', 'Включи снег: Настройки → Мир → Погода'],
       ['АРЕНА', 'Дрифтуй на Ахмат-Арене — трибуны встанут и захлопают'], ['ПАУЗА', 'Кнопка «Назад» на телефоне ставит игру на паузу'],
-      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на 3 оборота — остроту можно настроить']];
+      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить']];
     let ti = Math.floor(Math.random() * TIPS.length); const tipEl = $('ldTip');
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);
+    // скриншоты на фоне сменяются плавно
+    const slides = [...document.querySelectorAll('#loading .ldBg')]; let si = 0;
+    const slideTimer = setInterval(() => { if (slides.length < 2) return; slides[si].classList.remove('on'); si = (si + 1) % slides.length; slides[si].classList.add('on'); }, 3800);
     try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
     const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;
     const prog = (what) => { const k = Math.min(1, done / total); $('ldFill').style.width = Math.round(k * 100) + '%'; $('ldPct').textContent = Math.round(k * 100) + '%'; if (what) $('ldWhat').textContent = what; };
@@ -2676,7 +2671,7 @@
       $('newsX').addEventListener('click', () => { $('news').classList.remove('show'); removeEventListener('resize', fit); try { localStorage.setItem('news_beta2', '1'); } catch (_) { /* ок */ } then(); }, { once: true });
     };
     const finish = () => {
-      if (finished) return; finished = true; clearInterval(tipTimer); done = total; prog('Готово');
+      if (finished) return; finished = true; clearInterval(tipTimer); clearInterval(slideTimer); done = total; prog('Готово');
       setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => window.__runOnboard && window.__runOnboard()); }, 350);
     };
     (async () => {

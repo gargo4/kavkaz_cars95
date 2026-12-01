@@ -128,7 +128,8 @@
   /* загрузочный экран (как в больших играх): картинка, логотип, советы, полоса загрузки */
   #loading { position: fixed; inset: 0; z-index: 100; background: #020805; display: flex; overflow: hidden; transition: opacity .6s; }
   #loading.done { opacity: 0; pointer-events: none; }
-  #ldBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: ldPan 18s ease-in-out infinite alternate; }
+  #loading .ldBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s ease; animation: ldPan 18s ease-in-out infinite alternate; }
+  #loading .ldBg.on { opacity: 1; }
   @keyframes ldPan { from { transform: scale(1.06) translateX(-1.5%); } to { transform: scale(1.14) translateX(1.5%); } }
   .ldShade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(2,10,6,.55), rgba(2,10,6,0) 35%, rgba(2,10,6,.15) 60%, rgba(2,10,6,.92)); }
   .ldLogo { position: absolute; left: calc(26px + var(--sal)); top: calc(20px + var(--sat)); transform: skewX(-11deg); font-family: 'Russo One', 'Arial Black', sans-serif; }
@@ -154,7 +155,9 @@
   #pauseMenu button:active { background: rgba(31,224,138,.25); }
   #pauseMenu .pmBig { background: #1fe08a; color: #04130b; border: 0; font-size: 17px; padding: 14px; }
   #pauseMenu .pmGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  #pauseMenu .pmIdea { background: rgba(31,224,138,.12); border-color: rgba(31,224,138,.4); }
   #pauseMenu .pmExit { background: rgba(255,90,90,.12); border-color: rgba(255,90,90,.35); }
+  #pauseMenu button[hidden] { display: none; }
   body.paused::after { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 25; pointer-events: none; }
   body.garage #pauseMenu { display: none !important; }
   @media (max-height: 460px) { #pauseMenu { padding: 12px; } #pauseMenu h3 { margin-bottom: 8px; font-size: 17px; } #pauseMenu button { padding: 9px; } #pauseMenu .pmBig { padding: 11px; } }
@@ -518,6 +521,7 @@
     .ibtn { width: 40px; height: 40px; }
     #quick { top: calc(56px + var(--sat)); } #quick2 { top: calc(100px + var(--sat)); } .qrow { gap: 6px; }
   }
+  #phWm.off { opacity: .4; text-decoration: line-through; }
 </style>
 <link id="gfonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&amp;family=Rubik:wght@500;700;900&amp;display=swap">
 </head>
@@ -527,7 +531,7 @@
 <div id="flash"></div>
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
 <div id="loading">
-  <img id="ldBg" src="assets/promo/shot.jpg" alt="">
+  <img class="ldBg on" src="assets/promo/shot.jpg" alt=""><img class="ldBg" src="assets/promo/ls1.jpg" alt=""><img class="ldBg" src="assets/promo/ls2.jpg" alt=""><img class="ldBg" src="assets/promo/ls3.jpg" alt=""><img class="ldBg" src="assets/promo/ls4.jpg" alt=""><img class="ldBg" src="assets/promo/ls5.jpg" alt="">
   <div class="ldShade"></div>
   <div class="ldLogo"><b>KAVKAZ CARS</b><span>БЕТА 2.0</span></div>
   <div class="ldTip" id="ldTip"></div>
@@ -625,6 +629,7 @@
     <button id="pmSettings">⚙ Настройки</button><button id="pmTune">🔧 Машина</button>
     <button id="pmControls">🎮 Кнопки</button><button id="pmRestart">↺ Заново</button>
   </div>
+  <button class="pmIdea" id="pmIdea" hidden>💡 Предложить идею / машину</button>
   <button class="pmExit" id="pmGarage">⌂ Выйти в гараж</button>
 </div>
 <div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><div id="mpDaily"></div><button class="chip" id="mpFree">Просто покататься</button></div>
@@ -635,7 +640,7 @@
 <div id="replayBar" class="glass"><div id="rpBar"><div id="rpBarIn"></div></div><div class="chips"><button class="chip sel" id="rpPlay">⏸</button><button class="chip" id="rpSlow">🐢 Замедлить</button><button class="chip" id="rpShot">🎥 Ракурс</button><button class="chip" id="rpExit">✖ Выйти</button></div></div>
 <div id="fcCtl"><div id="fcStick"><div id="fcKnob"></div></div>
   <div id="fcRight"><button class="ibtn" id="fcUp" aria-label="Вверх">▲</button><button class="ibtn" id="fcFast" aria-label="Быстрее">×3</button><button class="ibtn" id="fcDn" aria-label="Вниз">▼</button></div></div>
-<div id="photoBar" class="glass"><div id="phFx"></div><div class="phBtns"><button class="phB shot" id="phShot" aria-label="Снимок">📸</button><button class="phB" id="phFree" aria-label="Свободная камера">🎥</button><button class="phB" id="phExit" aria-label="Выйти">✖</button></div></div>
+<div id="photoBar" class="glass"><div id="phFx"></div><div class="phBtns"><button class="phB shot" id="phShot" aria-label="Снимок">📸</button><button class="phB" id="phFree" aria-label="Свободная камера">🎥</button><button class="phB" id="phWm" aria-label="Подпись на снимке">©</button><button class="phB" id="phExit" aria-label="Выйти">✖</button></div></div>
 <div id="tacho" class="glass">
   <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="rgba(5,14,10,.55)" stroke="rgba(31,224,138,.35)" stroke-width="1.5"/>
     <path id="tRed" d="" fill="none" stroke="#ff3b30" stroke-width="4" opacity=".75"/>
