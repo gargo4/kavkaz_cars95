@@ -13,10 +13,20 @@ const SNOW_U = { value: 0 };
     if (prev) prev.call(this, shader, r);
     if (shader.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
     shader.uniforms.uSnow = SNOW_U;
-    shader.fragmentShader = 'uniform float uSnow;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (shader.vertexShader.indexOf('#include <project_vertex>') >= 0) {
+      shader.vertexShader = 'varying vec3 vSnowW;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 snW = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          snW = instanceMatrix * snW;
+        #endif
+        vSnowW = (modelMatrix * snW).xyz;`);
+    }
+    shader.fragmentShader = 'uniform float uSnow;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (uSnow > 0.001) {
         vec3 snN = inverseTransformDirection(normal, viewMatrix);
-        float snK = uSnow * smoothstep(0.28, 0.78, snN.y);
+        // неровный покров: крупные проплешины + мелкие пятна (снег не ложится ровной заливкой)
+        float snP = snNoise(vSnowW.xz * 0.12) * 0.65 + snNoise(vSnowW.xz * 0.9) * 0.35;
+        float snK = uSnow * smoothstep(0.28, 0.78, snN.y) * smoothstep(0.18, 0.55, snP + uSnow * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snK);
         #ifdef STANDARD
           roughnessFactor = mix(roughnessFactor, 0.85, snK); metalnessFactor = mix(metalnessFactor, 0.0, snK);

@@ -1330,5 +1330,8 @@ function buildGrozny(asphaltMap, lowSpec) {
   crowds.forEach((c) => { if (c.kind !== 'run' && c.kind !== 'lezg' && c.kind !== 'lezgF') circles.push([c.x, c.z, 0.35]); });
   if (lezgSpot) circles.push([lezgSpot[0], lezgSpot[1], 3]);
   // старт: проспект Кадырова, правая полоса, лицом на север, к перекрёстку с Путина
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
+  // жизнь во дворах между домами и башнями: площадки, нарды, лавочки, футбол, гаражи, прохожие, зимой — снеговики
+  const yardL = yardLife(group, freeAt, boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
+  const update0 = update;
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
 }

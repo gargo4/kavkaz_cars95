@@ -3943,7 +3943,8 @@ function buildGudermes(asphaltMap, lowSpec) {
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: update2, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34) };
+  const yardL = yardLife(group, freeAt, boxes, mapRand(9071), lowSpec ? 35 : 70, lowSpec);   // жизнь во дворах
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов
@@ -5484,7 +5485,10 @@ function buildGrozny(asphaltMap, lowSpec) {
   crowds.forEach((c) => { if (c.kind !== 'run' && c.kind !== 'lezg' && c.kind !== 'lezgF') circles.push([c.x, c.z, 0.35]); });
   if (lezgSpot) circles.push([lezgSpot[0], lezgSpot[1], 3]);
   // старт: проспект Кадырова, правая полоса, лицом на север, к перекрёстку с Путина
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
+  // жизнь во дворах между домами и башнями: площадки, нарды, лавочки, футбол, гаражи, прохожие, зимой — снеговики
+  const yardL = yardLife(group, freeAt, boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
+  const update0 = update;
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
 }
 
 // ===================================================== Режим «Шашки»: бесконечная трасса
@@ -6171,6 +6175,10 @@ class Crowds {
         else if (side) { ps.armL = [-0.1, 1.55]; ps.elbL = [0, 0.25]; ps.armR = [-1.35, -0.25]; ps.elbR = [0, 1.55]; }
         else { ps.armR = [-0.1, -1.55]; ps.elbR = [0, -0.25]; ps.armL = [-1.35, 0.25]; ps.elbL = [0, -1.55]; }
       } else { const st = Math.sin(t * 7); ps.legL = st * 0.15; ps.legR = -st * 0.15; ps.armL = [-0.35, 1.15]; ps.elbL = [0, 0.45]; ps.armR = [-0.2, -1.25 + Math.sin(t * 1.3) * 0.15]; ps.elbR = [0, -0.5]; }   // девушка: руки плавно в стороны, кисти чуть вверх
+    } else if (k === 'walk') {   // ходит по двору туда-обратно между двумя точками
+      const dx = p.wx - p.x0, dz = p.wz - p.z0, L = Math.hypot(dx, dz) || 1, per = 2 * L / (p.spd || 1.2), c = ((t % per) + per) % per, there = c < per / 2, f = there ? c / (per / 2) : 2 - c / (per / 2);
+      p.x = p.x0 + dx * f; p.z = p.z0 + dz * f; p.h = Math.atan2(there ? dx : -dx, there ? dz : -dz);
+      const st = Math.sin(t * 6.5); ps.legL = st * 0.5; ps.legR = -st * 0.5; ps.armL = [-st * 0.4, 0.06]; ps.armR = [st * 0.4, -0.06];
     } else if (k === 'run') {   // дети бегают кругами
       const a = (p.a0 || 0) + t * 1.6 * (p.dirc || 1), R = p.r || 3;
       p.x = p.cx + Math.cos(a) * R; p.z = p.cz + Math.sin(a) * R; p.h = Math.atan2(-Math.sin(a) * (p.dirc || 1), Math.cos(a) * (p.dirc || 1));
@@ -6246,6 +6254,120 @@ function autoCrowds(lanes, n, avoid) {
   return out;
 }
 
+// ---------------- Жизнь во дворах: площадки, нарды, бабушки на лавках, футбол, гаражи, бельё, мусорки, прохожие ----------------
+// всё — одной сеткой с цветами вершин (1 вызов отрисовки на весь город), люди — через Crowds.
+// snowmen — снеговики, видны только когда лежит снег.
+function yardLife(group, freeAt, boxes, rnd, count, lowSpec) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const b of boxes) { if (b[0] < x0) x0 = b[0]; if (b[2] > x1) x1 = b[2]; if (b[1] < z0) z0 = b[1]; if (b[3] > z1) z1 = b[3]; }
+  const P = [], C = [], N = [], crowds = [], snow = [];
+  const col = new THREE.Color();
+  const box = (cx, cy, cz, w, h, d, c, ry = 0) => {   // коробка в общую сетку
+    col.set(c); const cs = Math.cos(ry), sn = Math.sin(ry), hw = w / 2, hh = h / 2, hd = d / 2;
+    const F = [[[1, 0, 0], [[hw, -hh, -hd], [hw, hh, -hd], [hw, hh, hd], [hw, -hh, hd]]], [[-1, 0, 0], [[-hw, -hh, hd], [-hw, hh, hd], [-hw, hh, -hd], [-hw, -hh, -hd]]],
+      [[0, 1, 0], [[-hw, hh, -hd], [-hw, hh, hd], [hw, hh, hd], [hw, hh, -hd]]], [[0, 0, 1], [[hw, -hh, hd], [hw, hh, hd], [-hw, hh, hd], [-hw, -hh, hd]]], [[0, 0, -1], [[-hw, -hh, -hd], [-hw, hh, -hd], [hw, hh, -hd], [hw, -hh, -hd]]]];
+    for (const [n, q] of F) {
+      const nx = n[0] * cs + n[2] * sn, nz = -n[0] * sn + n[2] * cs;
+      for (const i of [0, 1, 2, 0, 2, 3]) { const [x, y, z] = q[i]; P.push(cx + x * cs + z * sn, cy + y, cz - x * sn + z * cs); N.push(nx, n[1], nz); C.push(col.r, col.g, col.b); }
+    }
+  };
+  const solid = (cx, cz, w, d) => boxes.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const bench = (x, z, ry) => { box(x, 0.45, z, 1.8, 0.08, 0.45, 0x8a5a32, ry); box(x - 0.75 * Math.cos(ry), 0.22, z + 0.75 * Math.sin(ry), 0.1, 0.45, 0.4, 0x2b2b2b, ry); box(x + 0.75 * Math.cos(ry), 0.22, z - 0.75 * Math.sin(ry), 0.1, 0.45, 0.4, 0x2b2b2b, ry); box(x - 0.2 * Math.sin(ry), 0.75, z - 0.2 * Math.cos(ry), 1.8, 0.4, 0.06, 0x8a5a32, ry); };
+  const SETS = {
+    playground(x, z) {   // песочница, качели, горка, турник, лавка, дети и мамы
+      box(x - 3, 0.15, z - 2, 2.6, 0.3, 2.6, 0xd23a3a); box(x - 3, 0.2, z - 2, 2.3, 0.3, 2.3, 0xe8d39a);
+      for (const sx of [-1.1, 1.1]) for (const sz of [-0.5, 0.5]) box(x + 2 + sx, 1.1, z - 2 + sz, 0.08, 2.2, 0.08, 0x2a6fd0);
+      box(x + 2, 2.2, z - 2, 2.4, 0.1, 1.2, 0x2a6fd0); box(x + 2, 0.55, z - 2, 0.6, 0.06, 0.35, 0xf0b21a);
+      for (let k = 0; k < 4; k++) box(x - 2.6 + k * 0.5, 0.3 + k * 0.42, z + 2.6, 0.9, 0.08, 0.9, 0xf0b21a);      // горка ступеньками
+      box(x - 0.4, 1.4, z + 2.6, 0.9, 0.08, 0.9, 0xd23a3a); box(x + 0.8, 0.8, z + 2.6, 1.8, 0.08, 0.8, 0x1fa85a, 0);
+      box(x + 3, 1.0, z + 2.5, 0.07, 2, 0.07, 0x555555); box(x + 4.4, 1.0, z + 2.5, 0.07, 2, 0.07, 0x555555); box(x + 3.7, 2, z + 2.5, 1.5, 0.06, 0.06, 0x555555);
+      bench(x - 5.5, z + 1, Math.PI / 2);
+      solid(x - 3, z - 2, 2.6, 2.6); solid(x + 2, z - 2, 2.6, 1.4);
+      const n = 2 + Math.floor(rnd() * 3); for (let k = 0; k < n; k++) crowds.push({ x, z, kind: 'run', cx: x - 1 + rnd() * 2, cz: z + rnd() * 2 - 1, r: 1.5 + rnd() * 2, a0: rnd() * 6, dirc: rnd() < 0.5 ? 1 : -1 });
+      crowds.push({ x: x - 5.4, z: z + 0.6, kind: 'sit', h: Math.PI / 2, women: 0.9 }, { x: x - 4.5, z: z + 3, kind: 'talk', tx: x, tz: z, women: 0.8 });
+    },
+    nardy(x, z) {        // стол, лавки, двое играют в нарды, рядом смотрят
+      box(x, 0.72, z, 1.2, 0.06, 0.8, 0x7a5232); box(x, 0.36, z, 0.12, 0.72, 0.12, 0x3a3a3a); box(x, 0.77, z, 0.5, 0.04, 0.35, 0xc8a060);
+      box(x, 0.4, z - 1.0, 1.4, 0.07, 0.35, 0x7a5232); box(x, 0.4, z + 1.0, 1.4, 0.07, 0.35, 0x7a5232);
+      box(x, 2.6, z, 3.2, 0.12, 3.2, 0x3f6b4a); for (const sx of [-1.5, 1.5]) for (const sz of [-1.5, 1.5]) box(x + sx, 1.3, z + sz, 0.1, 2.6, 0.1, 0x5a4030);   // беседка
+      solid(x, z, 3.2, 3.2);
+      crowds.push({ x, z: z - 0.95, kind: 'sit', h: 0, woman: false, kids: 0 }, { x, z: z + 0.95, kind: 'sit', h: Math.PI, woman: false, kids: 0 });
+      crowds.push({ x: x + 1.2, z: z + 0.3, kind: 'stand', tx: x, tz: z, woman: false, kids: 0 }); if (rnd() < 0.6) crowds.push({ x: x - 1.25, z: z - 0.2, kind: 'talk', tx: x, tz: z, woman: false, kids: 0 });
+    },
+    babushki(x, z) {     // две лавки у подъезда, бабушки, урна, клумба
+      bench(x, z, 0); bench(x + 2.4, z, 0); box(x + 1.2, 0.35, z - 0.1, 0.35, 0.7, 0.35, 0x3a4a3a);
+      box(x + 1.2, 0.2, z + 2, 3, 0.4, 1, 0x9a8a78); box(x + 1.2, 0.45, z + 2, 2.8, 0.1, 0.8, 0x3f7a35);
+      for (let k = 0; k < 3; k++) box(x + 0.2 + k * 1, 0.62, z + 2, 0.25, 0.25, 0.25, pick([0xff6b8a, 0xffd23f, 0xff8c3a, 0xffffff]));
+      const n = 2 + Math.floor(rnd() * 3); for (let k = 0; k < n; k++) crowds.push({ x: x - 0.5 + k * 0.9 + (k > 1 ? 0.6 : 0), z: z + 0.05, kind: 'sit', h: Math.PI, women: 0.95, kids: 0 });
+    },
+    football(x, z) {     // коробка: поле, бортики, ворота, дети гоняют мяч
+      box(x, 0.03, z, 16, 0.04, 10, 0x2f8a46); box(x, 0.06, z, 0.12, 0.02, 10, 0xffffff);
+      for (const sx of [-1, 1]) { box(x + sx * 8, 0.5, z, 0.1, 1, 10, 0x2a6fd0); box(x + sx * 7.6, 1, z, 0.08, 2, 3, 0xffffff); box(x + sx * 7.6, 2, z, 0.6, 0.08, 3, 0xffffff); }
+      for (const sz of [-1, 1]) box(x, 0.5, z + sz * 5, 16, 1, 0.1, 0x2a6fd0);
+      solid(x, z - 5, 16, 0.4); solid(x, z + 5, 16, 0.4); solid(x - 8, z, 0.4, 10); solid(x + 8, z, 0.4, 10);
+      const n = 4 + Math.floor(rnd() * 4); for (let k = 0; k < n; k++) crowds.push({ x, z, kind: 'run', cx: x + (rnd() - 0.5) * 8, cz: z + (rnd() - 0.5) * 4, r: 1.2 + rnd() * 2.2, a0: rnd() * 6, dirc: rnd() < 0.5 ? 1 : -1 });
+    },
+    garages(x, z) {      // ряд гаражей-«ракушек», у одного открыт — мужик с машиной
+      const n = 3 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) { const gx = x - (n - 1) * 1.7 + k * 3.4, c = pick([0x7a8590, 0x5a6b55, 0x8a6a4a, 0x6a6a7a, 0x9a9488]);
+        box(gx, 1.2, z, 3.2, 2.4, 6, c); box(gx, 1.05, z + 3.02, 2.6, 2.1, 0.05, k === 1 ? 0x111111 : 0x4a4f55); box(gx, 2.45, z, 3.4, 0.1, 6.3, 0x3a3a3a); }
+      solid(x, z, n * 3.4, 6.2);
+      box(x - (n - 1) * 1.7 + 3.4, 0.62, z + 6, 1.8, 0.7, 4.2, pick([0xd9d4c5, 0x7a1d1d, 0x1d2f4a, 0x3a3f36])); box(x - (n - 1) * 1.7 + 3.4, 1.15, z + 6.2, 1.6, 0.5, 2.1, 0x1b2228);
+      solid(x - (n - 1) * 1.7 + 3.4, z + 6, 1.9, 4.4);
+      crowds.push({ x: x - (n - 1) * 1.7 + 4.8, z: z + 4.2, kind: 'stand', tx: x, tz: z + 6, woman: false, kids: 0 });
+    },
+    laundry(x, z) {      // бельё на верёвках
+      for (const sx of [-3, 3]) { box(x + sx, 1.2, z - 1, 0.08, 2.4, 0.08, 0x666666); box(x + sx, 1.2, z + 1, 0.08, 2.4, 0.08, 0x666666); }
+      for (const sz of [-1, 1]) { box(x, 2.2, z + sz, 6, 0.02, 0.02, 0xdddddd); for (let k = 0; k < 5; k++) box(x - 2.4 + k * 1.2, 1.85, z + sz, 0.8, 0.7, 0.03, pick([0xffffff, 0xff9ac8, 0x8fd3ff, 0xffd23f, 0xd23a3a, 0x7ad08a])); }
+      if (rnd() < 0.5) crowds.push({ x: x + 1, z: z + 2, kind: 'stand', tx: x, tz: z, women: 1 });
+    },
+    trash(x, z) {        // контейнерная площадка
+      box(x, 0.05, z, 5.4, 0.1, 2.4, 0x9a9a96); box(x, 1, z - 1.15, 5.4, 2, 0.08, 0x8d8a80);
+      for (let k = 0; k < 3; k++) box(x - 1.7 + k * 1.7, 0.65, z, 1.4, 1.3, 1.1, pick([0x2f6b3a, 0x2a5aa0, 0x6a6a6a, 0xd2962a]));
+      solid(x, z, 5.4, 2.4);
+    },
+    walkers(x, z) {      // прохожие идут через двор
+      const n = 2 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const a = rnd() * Math.PI * 2, L = 8 + rnd() * 14, wx = x + Math.cos(a) * L, wz = z + Math.sin(a) * L;
+        if (!freeAt(wx, wz, 1) || !freeAt((x + wx) / 2, (z + wz) / 2, 1)) continue;
+        crowds.push({ x, z, kind: 'walk', wx, wz, spd: 1 + rnd() * 0.5, women: 0.45, kids: 0.15 });
+      }
+    },
+  };
+  const W = [['playground', 3], ['nardy', 2], ['babushki', 3], ['football', 1], ['garages', 1.5], ['laundry', 1], ['trash', 1.5], ['walkers', 4]];
+  const tot = W.reduce((a, b) => a + b[1], 0);
+  const NEED = { playground: 7, nardy: 3, babushki: 3.5, football: 9.5, garages: 9, laundry: 4, trash: 3.5, walkers: 3 };
+  let placed = 0;
+  for (let tries = 0; placed < count && tries < count * 40; tries++) {
+    const x = x0 + 20 + rnd() * (x1 - x0 - 40), z = z0 + 20 + rnd() * (z1 - z0 - 40);
+    let r = rnd() * tot, kind = W[0][0]; for (const [k, w] of W) { r -= w; if (r <= 0) { kind = k; break; } }
+    if (!freeAt(x, z, NEED[kind])) continue;
+    // двор = место, окружённое домами: рядом (до 35 м) должны быть стены хотя бы с двух сторон
+    let sides = 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { for (let d = 8; d <= 35; d += 6) if (!freeAt(x + dx * d, z + dz * d, 1)) { sides++; break; } }
+    if (sides < 2) continue;
+    SETS[kind](x, z); placed++;
+    if (rnd() < 0.35 && freeAt(x + 6, z + 6, 1.5)) snow.push([x + 6, z + 6]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })); mesh.castShadow = !lowSpec; mesh.receiveShadow = true; group.add(mesh);
+  // снеговики: 3 шара + морковка; показываем, когда лежит снег
+  const sg = new THREE.Group(); sg.visible = false; group.add(sg);
+  if (snow.length) {
+    const ball = new THREE.SphereGeometry(1, 12, 9), wm = new THREE.MeshStandardMaterial({ color: 0xf4f7fc, roughness: 0.9 });
+    const balls = new THREE.InstancedMesh(ball, wm, snow.length * 3), nose = new THREE.InstancedMesh(new THREE.ConeGeometry(0.05, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0xff7a1a }), snow.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    snow.forEach(([x, z], i) => {
+      const ry = rnd() * 6.28;
+      [[0.5, 0.45], [1.2, 0.34], [1.72, 0.24]].forEach(([y, r], k) => { m4.compose(new THREE.Vector3(x, y, z), q.identity(), new THREE.Vector3(r, r, r)); balls.setMatrixAt(i * 3 + k, m4); });
+      e.set(Math.PI / 2, ry, 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(x + Math.sin(ry) * 0.25, 1.72, z + Math.cos(ry) * 0.25), q, new THREE.Vector3(1, 1, 1)); nose.setMatrixAt(i, m4);
+    });
+    balls.castShadow = true; sg.add(balls, nose);
+  }
+  return { crowds, update() { const on = typeof SNOW_U !== 'undefined' && SNOW_U.value > 0.45; if (sg.visible !== on) sg.visible = on; } };
+}
+
 // ===================================================== Атмосфера и тюнинг+
 // Дождь (капли вокруг камеры + шум), магнитола (свои радиостанции из синтезатора + свои треки),
 // мелодичные клаксоны, наклейки/полосы/крыша/диски на машине.
@@ -6261,10 +6383,20 @@ const SNOW_U = { value: 0 };
     if (prev) prev.call(this, shader, r);
     if (shader.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
     shader.uniforms.uSnow = SNOW_U;
-    shader.fragmentShader = 'uniform float uSnow;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (shader.vertexShader.indexOf('#include <project_vertex>') >= 0) {
+      shader.vertexShader = 'varying vec3 vSnowW;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 snW = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          snW = instanceMatrix * snW;
+        #endif
+        vSnowW = (modelMatrix * snW).xyz;`);
+    }
+    shader.fragmentShader = 'uniform float uSnow;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (uSnow > 0.001) {
         vec3 snN = inverseTransformDirection(normal, viewMatrix);
-        float snK = uSnow * smoothstep(0.28, 0.78, snN.y);
+        // неровный покров: крупные проплешины + мелкие пятна (снег не ложится ровной заливкой)
+        float snP = snNoise(vSnowW.xz * 0.12) * 0.65 + snNoise(vSnowW.xz * 0.9) * 0.35;
+        float snK = uSnow * smoothstep(0.28, 0.78, snN.y) * smoothstep(0.18, 0.55, snP + uSnow * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snK);
         #ifdef STANDARD
           roughnessFactor = mix(roughnessFactor, 0.85, snK); metalnessFactor = mix(metalnessFactor, 0.0, snK);
