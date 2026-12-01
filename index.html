@@ -6826,7 +6826,7 @@ function textTex(text, fg, bg, w = 1024, h = 160, font = 'italic 900 120px Arial
 // берём сами треугольники кузова, попавшие в коробку проекции, обрезаем по её краям и чуть приподнимаем над краской:
 // наклейка повторяет каждый изгиб, не висит в воздухе и не тонет в кузове. Стёкла, зеркала, ручки — не трогаем (только краска).
 function decalProject(meshes, C, U, V, N, su, sv, depth, minDot, mat, lift = 0.006) {
-  const P = [], UV = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
   const loc = (p) => { const d = p.clone().sub(C); return [d.dot(U), d.dot(V), d.dot(N), p]; };
   const clip = (poly, k, lim) => {   // обрезка многоугольника по плоскости |coord k| <= lim (обе стороны)
     for (const sgn of [1, -1]) {
@@ -6840,28 +6840,41 @@ function decalProject(meshes, C, U, V, N, su, sv, depth, minDot, mat, lift = 0.0
     }
     return poly;
   };
+  // 1) все подходящие куски кузова в коробке
+  const cand = [];
+  const r2 = (su * su + sv * sv + depth * depth) * 0.25 + 0.3;
   for (const m of meshes) {
     const g = m.geometry, pos = g.attributes.position; if (!pos) continue;
     const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count, M = m.matrixWorld;
     for (let t = 0; t < n; t += 3) {
       const ia = idx ? idx[t] : t, ib = idx ? idx[t + 1] : t + 1, ic = idx ? idx[t + 2] : t + 2;
       a.fromBufferAttribute(pos, ia).applyMatrix4(M); b.fromBufferAttribute(pos, ib).applyMatrix4(M); c.fromBufferAttribute(pos, ic).applyMatrix4(M);
-      // быстрый отсев: центр треугольника далеко от коробки
       const cx = (a.x + b.x + c.x) / 3 - C.x, cy = (a.y + b.y + c.y) / 3 - C.y, cz = (a.z + b.z + c.z) / 3 - C.z;
-      if (cx * cx + cy * cy + cz * cz > (su * su + sv * sv + depth * depth) * 0.5 + 0.5) continue;
+      if (cx * cx + cy * cy + cz * cz > r2) continue;
       fn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); const len = fn.length(); if (len < 1e-10) continue; fn.multiplyScalar(1 / len);
       const facing = fn.dot(N);
       if (Math.abs(facing) < minDot) continue;
-      const flip = facing < 0;   // треугольник «смотрит» внутрь (нормали модели бывают вывернуты) — разворачиваем
       let poly = [loc(a.clone()), loc(b.clone()), loc(c.clone())];
       poly = clip(poly, 0, su / 2); if (poly.length < 3) continue;
       poly = clip(poly, 1, sv / 2); if (poly.length < 3) continue;
       poly = clip(poly, 2, depth / 2); if (poly.length < 3) continue;
-      const off = fn.clone().multiplyScalar(flip ? -lift : lift);
-      for (let k = 1; k < poly.length - 1; k++) {
-        const tri = flip ? [poly[0], poly[k + 1], poly[k]] : [poly[0], poly[k], poly[k + 1]];
-        for (const p of tri) { const w = p[3].clone().add(off); P.push(w.x, w.y, w.z); UV.push(p[0] / su + 0.5, p[1] / sv + 0.5); }
-      }
+      let pu = 0, pv = 0, pd = 0; for (const p of poly) { pu += p[0]; pv += p[1]; pd += p[2]; }
+      cand.push({ poly, fn: fn.clone(), flip: facing < 0, u: pu / poly.length, v: pv / poly.length, d: pd / poly.length });
+    }
+  }
+  if (!cand.length) return null;
+  // 2) только внешний слой: у кузовов бывает 2–3 слоя (обшивка, изнанка, внутренние панели) — наклейка ложится на ближайший к «проектору»
+  const cell = Math.max(0.025, Math.min(su, sv) / 24), GW = Math.ceil(su / cell) + 1, GH = Math.ceil(sv / cell) + 1;
+  const top = new Float32Array(GW * GH).fill(-1e9);
+  const ci = (u, v) => Math.min(GW - 1, Math.max(0, Math.floor((u + su / 2) / cell))) + GW * Math.min(GH - 1, Math.max(0, Math.floor((v + sv / 2) / cell)));
+  for (const q of cand) for (const p of q.poly) { const k = ci(p[0], p[1]); if (p[2] > top[k]) top[k] = p[2]; }
+  const P = [], UV = [];
+  for (const q of cand) {
+    if (q.d < top[ci(q.u, q.v)] - 0.045) continue;    // глубже внешнего слоя — изнанка, не трогаем
+    const off = q.fn.clone().multiplyScalar(q.flip ? -lift : lift);
+    for (let k = 1; k < q.poly.length - 1; k++) {
+      const tri = q.flip ? [q.poly[0], q.poly[k + 1], q.poly[k]] : [q.poly[0], q.poly[k], q.poly[k + 1]];
+      for (const p of tri) { const w = p[3].clone().add(off); P.push(w.x, w.y, w.z); UV.push(p[0] / su + 0.5, p[1] / sv + 0.5); }
     }
   }
   if (!P.length) return null;
@@ -6869,34 +6882,68 @@ function decalProject(meshes, C, U, V, N, su, sv, depth, minDot, mat, lift = 0.0
   return new THREE.Mesh(g, mat);
 }
 // построить наклейку на кузове (body — группа кузова в своей системе координат, машина стоит в начале координат)
-function buildDecal(body, st, excl) {
-  const all = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible && !/^emblem/.test(o.name)) all.push(o); });
+// geo: { wheels: [Vector3 центров колёс], wheelR } — по ним ставим наклейки между арками, а не «по габаритам»
+function buildDecal(body, st, excl, geo) {
+  const all = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible && !/^emblem/.test(o.name) && !/^(plate|neon|fx)/i.test(o.name)) all.push(o); });
   const isPaint = (o) => /paint/i.test(o.name) || (o.material && /paint$/i.test(o.material.name || ''));
-  let meshes = all.filter(isPaint); if (!meshes.length) meshes = all.filter((o) => !(o.material && (o.material.transparent || /glass|window|light|lens/i.test((o.material.name || '') + o.name))));
-  const box = new THREE.Box3(); all.forEach((m) => box.expandByObject(m));
-  const pbox = new THREE.Box3(); meshes.forEach((m) => pbox.expandByObject(m));
-  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z;
+  const isGlass = (o) => o.material && (o.material.transparent || /glass|window|vidro|steklo/i.test((o.material.name || '') + o.name));
+  let meshes = all.filter(isPaint); if (!meshes.length) meshes = all.filter((o) => !isGlass(o) && !/light|lens/i.test((o.material && o.material.name || '') + o.name));
+  const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
+  const W = box.max.x - box.min.x, H = box.max.y - box.min.y;
   const col = new THREE.Color(st.col || '#ffffff'), grp = new THREE.Group(); grp.name = 'decal';
   const mat = (o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-  const zc = (pbox.min.z + pbox.max.z) / 2, Lp = pbox.max.z - pbox.min.z;
   const add = (m) => { if (m) grp.add(m); };
+  // геометрия машины: оси, арки; линия окон и крыша — лучами по самой краске (кэш на модели)
+  const wz = geo && geo.wheels && geo.wheels.length === 4 ? geo.wheels.map((v) => v.z) : null;
+  const zF = wz ? Math.max(...wz) : box.max.z - (box.max.z - box.min.z) * 0.2, zR = wz ? Math.min(...wz) : box.min.z + (box.max.z - box.min.z) * 0.2;
+  const wR = (geo && geo.wheelR) || 0.33, wy = wz ? geo.wheels[0].y : wR;
+  const archTop = wy + wR + 0.06;
+  const doorZ = (zF + zR) / 2, doorLen = Math.max(0.8, (zF - zR) - 2 * (wR + 0.14));
+  let M = body.userData.decalGeo;
+  if (!M) {
+    const rc = new THREE.Raycaster(), sides = meshes.map((m) => m.material.side);
+    meshes.forEach((m) => { m.material.side = THREE.DoubleSide; });
+    const hit = (o, d) => { rc.set(o, d); rc.far = 20; const h = rc.intersectObjects(meshes, false)[0]; return h ? h.point : null; };
+    // боковой профиль у середины базы: где краска «на всю ширину» — там дверь; выше — окна
+    const ys = [], hx = [];
+    for (let y = box.min.y + 0.04; y < box.max.y; y += 0.04) { const p = hit(new THREE.Vector3(box.max.x + 1, y, doorZ), new THREE.Vector3(-1, 0, 0)); ys.push(y); hx.push(p ? p.x : -9); }
+    const near = hx.filter((x, i) => ys[i] > archTop - 0.1 && ys[i] < archTop + 0.3).sort((p, q) => p - q);
+    const ref = near.length ? near[near.length >> 1] : box.max.x;
+    let i0 = 0; ys.forEach((y, i) => { if (Math.abs(y - archTop) < Math.abs(ys[i0] - archTop)) i0 = i; });
+    let lo = i0, hi = i0;
+    while (hi + 1 < ys.length && hx[hi + 1] > ref - 0.07) hi++;
+    while (lo - 1 >= 0 && hx[lo - 1] > ref - 0.07) lo--;
+    const bandLo = Math.max(ys[lo], archTop - 0.25), bandHi = Math.max(bandLo + 0.25, ys[hi] - 0.03);
+    // крыша: лучи сверху вдоль оси — участок, где краска почти на самом верху
+    const top = box.max.y; let rz0 = null, rz1 = null;
+    for (let z = box.min.z; z <= box.max.z; z += 0.05) {
+      const p = hit(new THREE.Vector3(0, top + 1, z), new THREE.Vector3(0, -1, 0));
+      if (p && p.y > top - 0.09) { if (rz0 === null) rz0 = z; rz1 = z; }
+    }
+    meshes.forEach((m, i) => { m.material.side = sides[i]; });
+    M = body.userData.decalGeo = { side: ref, bandLo, bandHi, roofZ: rz0 === null ? doorZ - 0.2 : (rz0 + rz1) / 2, roofL: rz0 === null ? (zF - zR) * 0.5 : Math.max(0.4, rz1 - rz0) };
+  }
+  const doorY = (M.bandLo + M.bandHi) / 2, doorH = M.bandHi - M.bandLo;
   if (st.type === 'stripes') {
-    // две полосы сверху по всей длине: капот → крыша → багажник
-    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * 0.2, box.max.y, zc), X, Z, Y, 0.2, Lp + 0.2, H * 2.2, 0.3, mat()));
+    // две полосы сверху по всей длине: капот → крыша → багажник (только верхний слой краски)
+    const sx0 = Math.min(0.22, W * 0.12), Lp = box.max.z - box.min.z;
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * sx0, box.max.y + 0.05, (box.min.z + box.max.z) / 2), X, Z, Y, 0.2, Lp + 0.3, H * 2.4, 0.4, mat()));
   } else if (st.type === 'roof') {
-    add(decalProject(meshes, new THREE.Vector3(0, box.max.y, zc), X, Z, Y, W * 0.8, L * 0.5, H * 0.5, 0.55,
+    add(decalProject(meshes, new THREE.Vector3(0, box.max.y, M.roofZ), X, Z, Y, W * 0.74, M.roofL * 0.92, 0.3, 0.6,
       new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
   } else if (st.type === 'side') {
     const tex = textTex(st.text || 'КАВКАЗ', '#ffffff', null);
-    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.38, zc), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), Lp * 0.56, Lp * 0.56 * 160 / 1024, W, 0.35, mat({ map: tex, transparent: true, alphaTest: 0.3 })));
+    const len = doorLen * 0.92, h = Math.min(len * 160 / 1024, doorH * 0.7), l2 = h * 1024 / 160;
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * (M.side + 0.05), doorY, doorZ), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), Math.min(len, l2), h, 0.5, 0.5, mat({ map: tex, transparent: true, alphaTest: 0.3 })));
   } else if (st.type === 'num') {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#111'; g.font = '900 150px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('95', 128, 138);
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-    const d = Math.min(0.6, H * 0.36);
-    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.42, pbox.min.z + Lp * 0.56), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), d, d, W, 0.35,
+    const d = Math.min(0.55, doorH * 0.75, doorLen * 0.35);
+    const z = doorZ + doorLen * 0.22;    // на передней двери
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * (M.side + 0.05), doorY, z), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), d, d, 0.5, 0.5,
       new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
   }
   grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
@@ -8644,7 +8691,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
       // лучи — в системе кузова: временно ставим машину в начало координат
       const R = view.root, B = view.body, save = [R.position.clone(), R.rotation.y, B.position.clone(), B.rotation.x, B.rotation.z];
       R.position.set(0, 0, 0); R.rotation.y = 0; B.position.set(0, 0, 0); B.rotation.x = B.rotation.z = 0; R.updateMatrixWorld(true);
-      try { view.decal = buildDecal(view.sc, st, new Set()); B.add(view.decal); } catch (e) { view.decal = null; }
+      try { view.decal = buildDecal(view.sc, st, new Set(), { wheels: view.pivots ? view.pivots.map((p) => p.position) : null, wheelR: CARS[view.id] && CARS[view.id].wheelR }); B.add(view.decal); } catch (e) { view.decal = null; }
       R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
     }
     if (view.pivots) paintRims(view.pivots, st.rim);

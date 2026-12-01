@@ -378,7 +378,7 @@
       // лучи — в системе кузова: временно ставим машину в начало координат
       const R = view.root, B = view.body, save = [R.position.clone(), R.rotation.y, B.position.clone(), B.rotation.x, B.rotation.z];
       R.position.set(0, 0, 0); R.rotation.y = 0; B.position.set(0, 0, 0); B.rotation.x = B.rotation.z = 0; R.updateMatrixWorld(true);
-      try { view.decal = buildDecal(view.sc, st, new Set()); B.add(view.decal); } catch (e) { view.decal = null; }
+      try { view.decal = buildDecal(view.sc, st, new Set(), { wheels: view.pivots ? view.pivots.map((p) => p.position) : null, wheelR: CARS[view.id] && CARS[view.id].wheelR }); B.add(view.decal); } catch (e) { view.decal = null; }
       R.position.copy(save[0]); R.rotation.y = save[1]; B.position.copy(save[2]); B.rotation.x = save[3]; B.rotation.z = save[4];
     }
     if (view.pivots) paintRims(view.pivots, st.rim);
