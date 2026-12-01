@@ -203,6 +203,74 @@ function addEmblems(root, key) {
   const r = new THREE.Mesh(geo, emblemMaterial()); r.name = 'emblem_r'; r.position.set(0, e[2], e[3]); r.rotation.y = Math.PI; root.add(r);
 }
 
+// ---- склейка машины трафика в несколько мешей (главная оптимизация для телефонов) ----
+// модель приходит из 30–75 отдельных деталей = 30–75 «вызовов отрисовки» на каждую машину (×2 с тенями).
+// Склеиваем: краска (одна, чтобы перекрашивать), стёкла (одна), всё остальное (одна, цвет деталей — в цвете вершин),
+// каждое колесо — отдельно (крутится). Было ~50 вызовов на машину, стало ~8. Картинка почти та же.
+const _avgCol = new Map();
+function texAvgColor(tex) {
+  if (!tex || !tex.image) return null;
+  if (_avgCol.has(tex.image)) return _avgCol.get(tex.image);
+  let c = null;
+  try { const cv = document.createElement('canvas'); cv.width = cv.height = 4; const g = cv.getContext('2d'); g.drawImage(tex.image, 0, 0, 4, 4); const d = g.getImageData(0, 0, 4, 4).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < 64; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } c = new THREE.Color(r / 16 / 255, gg / 16 / 255, b / 16 / 255).convertSRGBToLinear(); } catch (_) { c = null; }
+  _avgCol.set(tex.image, c); return c;
+}
+let _mergeMats = null;
+function mergeMats() {
+  if (_mergeMats) return _mergeMats;
+  _mergeMats = {
+    rest: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25, side: THREE.DoubleSide }),
+    glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+  };
+  return _mergeMats;
+}
+function mergeCar(root) {
+  if (!root || root.userData.merged) return; root.userData.merged = true;
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4();
+  const groups = new Map();   // key -> {space, list:[{mesh, col}]}
+  const take = (space, key, mesh, col, mat) => { const k = space.uuid + '|' + key; if (!groups.has(k)) groups.set(k, { space, key, mat, list: [] }); groups.get(k).list.push({ mesh, col }); };
+  const wheelOf = (o) => { for (let p = o; p && p !== root; p = p.parent) if (/^wheel_/.test(p.name)) return p; return null; };
+  const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const m = o.material; if (!m || Array.isArray(m) || o.userData.fx || /^emblem/.test(o.name) || m.name === 'emblem') continue;
+    if ((m.transparent && m.map) || m.polygonOffset || (m.map && m.map.isCanvasTexture)) continue;   // наклейки, ливрея ДПС — оставляем как есть
+    if (o.isSkinnedMesh || o.isInstancedMesh) continue;
+    const space = wheelOf(o) || root;
+    const col = (m.color ? m.color.clone() : new THREE.Color(1, 1, 1)); const tc = m.map ? texAvgColor(m.map) : null; if (tc) col.multiply(tc);
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.3 && !m.map) col.lerp(m.emissive, 0.5);
+    if (m.name === 'paint' && space === root) take(space, 'paint', o, null, m);
+    else if (m.transparent || m.opacity < 0.95) take(space, 'glass', o, col, null);
+    else take(space, 'rest', o, col, null);
+  }
+  const M = new THREE.Matrix4(), NM = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const { space, key, mat, list } of groups.values()) {
+    if (list.length < 2 && key !== 'rest') continue;   // одна деталь — склеивать нечего
+    inv.copy(space.matrixWorld).invert();
+    let nv = 0, ni = 0; for (const { mesh } of list) { const g = mesh.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = key === 'paint' ? null : new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let vo = 0, io = 0;
+    for (const { mesh, col } of list) {
+      const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, vc = g.attributes.color;
+      M.multiplyMatrices(inv, mesh.matrixWorld); NM.getNormalMatrix(M);
+      const vk = vc && vc.normalized ? (vc.array instanceof Uint8Array ? 1 / 255 : vc.array instanceof Uint16Array ? 1 / 65535 : 1) : 1;   // r128 не нормализует сам
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(M); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
+        if (nor) { v.fromBufferAttribute(nor, i).applyMatrix3(NM).normalize(); N[(vo + i) * 3] = v.x; N[(vo + i) * 3 + 1] = v.y; N[(vo + i) * 3 + 2] = v.z; }
+        if (C) { let r = col.r, gg = col.g, b = col.b; if (vc) { r *= vc.getX(i) * vk; gg *= vc.getY(i) * vk; b *= vc.getZ(i) * vk; } C[(vo + i) * 3] = r; C[(vo + i) * 3 + 1] = gg; C[(vo + i) * 3 + 2] = b; }
+      }
+      if (g.index) { const ia = g.index.array; for (let k = 0; k < ia.length; k++) I[io + k] = ia[k] + vo; io += ia.length; }
+      else { for (let k = 0; k < pos.count; k++) I[io + k] = vo + k; io += pos.count; }
+      vo += pos.count;
+      mesh.parent.remove(mesh);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (C) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    g.computeBoundingSphere();
+    const mm = mat || mergeMats()[key];
+    const out = new THREE.Mesh(g, mm); out.name = key === 'paint' ? 'paint_merged' : key + '_merged'; out.castShadow = key !== 'glass'; out.receiveShadow = false; space.add(out);
+  }
+}
+
 class Traffic {
   constructor(scene, loadGlb) {
     this.scene = scene; this.loadGlb = loadGlb;
@@ -235,6 +303,7 @@ class Traffic {
   }
   // качественные модели для свадебной колонны (грузятся только для кортежа)
   loadHQ() {
+    if (this.hqOK === false) return Promise.resolve();   // слабая графика: в кортеже обычные (лёгкие) модели
     if (this.hqLoading) return this.hqLoading;
     const ids = ['changan', 'gelik', 's63', 'camry'].filter((id) => !(this.paid && id === 'camry'));
     const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };   // качественные, −¼ полигонов от оригинала
@@ -244,8 +313,9 @@ class Traffic {
     });
     return this.hqLoading;
   }
-  _tpl(id) { return (this.hq && this.hq.find((t) => t.m.id === id)) || (this.templates && this.templates.find((t) => t.m.id === id)) || this.templates[0]; }
+  _tpl(id) { return (this.hqOK !== false && this.hq && this.hq.find((t) => t.m.id === id)) || (this.templates && this.templates.find((t) => t.m.id === id)) || this.templates[0]; }
   _prep(obj) {
+    if (this.merge !== false) mergeCar(obj);
     // тень отбрасывают только крупные детали (кузов, стёкла): мелочь в тени не видна, а рисуется второй раз
     obj.traverse((o) => { if (o.isMesh) { const g = o.geometry, tri = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0); o.castShadow = tri >= 1500; o.receiveShadow = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     this._addLamps(obj);

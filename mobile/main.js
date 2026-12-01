@@ -22,7 +22,7 @@
   renderer.setPixelRatio(pixelRatio);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // мягкие тени на телефоне — дорого
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
@@ -1703,6 +1703,7 @@
       toast(wed ? '💍 Кортеж! Аварийка включена — держись в хвосте колонны и сигналь в розовых кольцах' : '🚗 Покатушки! Держись за лидером с зелёной меткой');
       if (ambWed) { traffic.removeLeader(ambWed); ambWed = null; }
       if (wed) { hazard = true; traffic.escort = true; traffic._endAll && traffic.chasing && traffic._endAll('escaped'); }
+      traffic.hqOK = !isTouch || G.fx > 0;   // HQ-модели кортежа — только на высокой графике
       traffic._load().then(() => (wed ? traffic.loadHQ() : null)).then(() => {
         if (M.id !== id) return;
         if (trafMap !== curMap) { trafMap = curMap; if (curMap && curMap.lanes && !curMap.tl) curMap.tl = new TrafficLights(curMap); traffic.setMap(curMap); peds.setMap(curMap); crowds.setMap(curMap); }
@@ -2353,6 +2354,7 @@
         ambWedT -= dt;
         if (ambWedT <= 0) {
           ambWedBusy = true;
+          traffic.hqOK = !isTouch || G.fx > 0;   // HQ-модели кортежа — только на высокой графике
           traffic._load().then(() => traffic.loadHQ()).then(() => {
             ambWedBusy = false;
             if (M.id || ambWed || !traffic.graph && !traffic.lanes) return;
