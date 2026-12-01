@@ -213,29 +213,82 @@ function textTex(text, fg, bg, w = 1024, h = 160, font = 'italic 900 120px Arial
   g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 6);
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
 }
+// ---- наклейки «как настоящие»: проекция на треугольники краски кузова (decal) ----
+// берём сами треугольники кузова, попавшие в коробку проекции, обрезаем по её краям и чуть приподнимаем над краской:
+// наклейка повторяет каждый изгиб, не висит в воздухе и не тонет в кузове. Стёкла, зеркала, ручки — не трогаем (только краска).
+function decalProject(meshes, C, U, V, N, su, sv, depth, minDot, mat, lift = 0.006) {
+  const P = [], UV = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+  const loc = (p) => { const d = p.clone().sub(C); return [d.dot(U), d.dot(V), d.dot(N), p]; };
+  const clip = (poly, k, lim) => {   // обрезка многоугольника по плоскости |coord k| <= lim (обе стороны)
+    for (const sgn of [1, -1]) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length], dp = sgn * p[k] - lim, dq = sgn * q[k] - lim;
+        if (dp <= 0) out.push(p);
+        if ((dp <= 0) !== (dq <= 0)) { const t = dp / (dp - dq); const m = [0, 0, 0, p[3].clone().lerp(q[3], t)]; for (let j = 0; j < 3; j++) m[j] = p[j] + (q[j] - p[j]) * t; out.push(m); }
+      }
+      poly = out; if (poly.length < 3) return poly;
+    }
+    return poly;
+  };
+  for (const m of meshes) {
+    const g = m.geometry, pos = g.attributes.position; if (!pos) continue;
+    const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count, M = m.matrixWorld;
+    for (let t = 0; t < n; t += 3) {
+      const ia = idx ? idx[t] : t, ib = idx ? idx[t + 1] : t + 1, ic = idx ? idx[t + 2] : t + 2;
+      a.fromBufferAttribute(pos, ia).applyMatrix4(M); b.fromBufferAttribute(pos, ib).applyMatrix4(M); c.fromBufferAttribute(pos, ic).applyMatrix4(M);
+      // быстрый отсев: центр треугольника далеко от коробки
+      const cx = (a.x + b.x + c.x) / 3 - C.x, cy = (a.y + b.y + c.y) / 3 - C.y, cz = (a.z + b.z + c.z) / 3 - C.z;
+      if (cx * cx + cy * cy + cz * cz > (su * su + sv * sv + depth * depth) * 0.5 + 0.5) continue;
+      fn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); const len = fn.length(); if (len < 1e-10) continue; fn.multiplyScalar(1 / len);
+      const facing = fn.dot(N);
+      if (Math.abs(facing) < minDot) continue;
+      const flip = facing < 0;   // треугольник «смотрит» внутрь (нормали модели бывают вывернуты) — разворачиваем
+      let poly = [loc(a.clone()), loc(b.clone()), loc(c.clone())];
+      poly = clip(poly, 0, su / 2); if (poly.length < 3) continue;
+      poly = clip(poly, 1, sv / 2); if (poly.length < 3) continue;
+      poly = clip(poly, 2, depth / 2); if (poly.length < 3) continue;
+      const off = fn.clone().multiplyScalar(flip ? -lift : lift);
+      for (let k = 1; k < poly.length - 1; k++) {
+        const tri = flip ? [poly[0], poly[k + 1], poly[k]] : [poly[0], poly[k], poly[k + 1]];
+        for (const p of tri) { const w = p[3].clone().add(off); P.push(w.x, w.y, w.z); UV.push(p[0] / su + 0.5, p[1] / sv + 0.5); }
+      }
+    }
+  }
+  if (!P.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.computeVertexNormals();
+  return new THREE.Mesh(g, mat);
+}
 // построить наклейку на кузове (body — группа кузова в своей системе координат, машина стоит в начале координат)
 function buildDecal(body, st, excl) {
-  const meshes = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible) meshes.push(o); });
-  const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
-  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z, top = box.max.y + 1;
-  const notGlass = (h) => !(h.object.material && (h.object.material.transparent || /glass|стекл|window/i.test(h.object.material.name || '')));
+  const all = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible && !/^emblem/.test(o.name)) all.push(o); });
+  const isPaint = (o) => /paint/i.test(o.name) || (o.material && /paint$/i.test(o.material.name || ''));
+  let meshes = all.filter(isPaint); if (!meshes.length) meshes = all.filter((o) => !(o.material && (o.material.transparent || /glass|window|light|lens/i.test((o.material.name || '') + o.name))));
+  const box = new THREE.Box3(); all.forEach((m) => box.expandByObject(m));
+  const pbox = new THREE.Box3(); meshes.forEach((m) => pbox.expandByObject(m));
+  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z;
   const col = new THREE.Color(st.col || '#ffffff'), grp = new THREE.Group(); grp.name = 'decal';
   const mat = (o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const zc = (pbox.min.z + pbox.max.z) / 2, Lp = pbox.max.z - pbox.min.z;
+  const add = (m) => { if (m) grp.add(m); };
   if (st.type === 'stripes') {
-    for (const sx of [-1, 1]) { const m = topSkin(meshes, sx * 0.12, sx * 0.36, box.min.z + 0.05, box.max.z - 0.05, 4, 0.09, top, notGlass, mat()); if (m) grp.add(m); }
+    // две полосы сверху по всей длине: капот → крыша → багажник
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * 0.2, box.max.y, zc), X, Z, Y, 0.2, Lp + 0.2, H * 2.2, 0.3, mat()));
   } else if (st.type === 'roof') {
-    const m = topSkin(meshes, box.min.x + W * 0.17, box.max.x - W * 0.17, box.min.z + L * 0.3, box.max.z - L * 0.3, 12, 0.08, top, (h) => notGlass(h) && h.point.y > box.min.y + H * 0.8, new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.008);
-    if (m) grp.add(m);
+    add(decalProject(meshes, new THREE.Vector3(0, box.max.y, zc), X, Z, Y, W * 0.8, L * 0.5, H * 0.5, 0.55,
+      new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
   } else if (st.type === 'side') {
     const tex = textTex(st.text || 'КАВКАЗ', '#ffffff', null);
-    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.3, box.min.y + H * 0.46, box.min.z + L * 0.22, box.max.z - L * 0.22, sx, mat({ map: tex, transparent: true, alphaTest: 0.3 })); if (m) grp.add(m); }
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.38, zc), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), Lp * 0.56, Lp * 0.56 * 160 / 1024, W, 0.35, mat({ map: tex, transparent: true, alphaTest: 0.3 })));
   } else if (st.type === 'num') {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#111'; g.font = '900 150px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('95', 128, 138);
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-    const zc = box.min.z + L * 0.56, r = Math.min(0.32, H * 0.2);
-    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.32 - r, box.min.y + H * 0.32 + r, zc - r, zc + r, sx, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); if (m) grp.add(m); }
+    const d = Math.min(0.6, H * 0.36);
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.42, pbox.min.z + Lp * 0.56), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), d, d, W, 0.35,
+      new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
   }
   grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
   return grp;

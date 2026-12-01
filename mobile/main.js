@@ -453,8 +453,12 @@
   // ---- режим «Шашки» ----
   // кнопка «Назад» в Android-версии: закрыть окно → в гараж → свернуть приложение
   window.__androidBack = () => {
-    for (const id of ['mResult', 'settings']) { const el = $(id); if (el && (el.classList.contains('show') || el.classList.contains('open'))) { if (id === 'settings') openSettings(false); else el.classList.remove('show'); return true; } }
-    if (mode === 'drive') { enterGarage(); return true; }
+    if (document.body.classList.contains('editctl')) { editControls(false); return true; }
+    if ($('settings').classList.contains('open')) { openSettings(false); if (mode === 'drive') pauseMenu(true); return true; }
+    if ($('sheet').classList.contains('open')) { setSheet(false); if (mode === 'drive') pauseMenu(true); return true; }
+    if ($('pauseMenu').classList.contains('show')) { pauseMenu(false); return true; }
+    if ($('mResult').classList.contains('show')) { $('mResult').classList.remove('show'); if (rush.over) rushRestart(); return true; }
+    if (mode === 'drive') { pauseMenu(true); return true; }
     return false;
   };
   const rush = new Rush(scene, traffic);
@@ -799,7 +803,7 @@
   let ctlMode = 'arrows';
   try { const s = localStorage.getItem('ctlMode'); if (s === 'arrows' || s === 'wheel' || s === 'strip') ctlMode = s; } catch (_) { /* нет хранилища — ок */ }
   let wheelRot = 0, wheelId = null, wheelLast = 0;
-  const WHEEL_MAX = (100 * Math.PI) / 180;
+  const WHEEL_MAX = 3 * 2 * Math.PI;   // руль: 3 полных оборота в каждую сторону до упора колёс
 
   // полоса: положение пальца по горизонтали = угол руля
   {
@@ -1500,7 +1504,7 @@
   function enterGarage() {
     traffic.wanted = 0; ambWed = null; traffic.clear(); if (traffic.balloons) traffic.balloons.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
-    rush.stop(); rush.over = false; $('mrOther').style.display = ''; document.body.classList.remove('rush');
+    pauseMenu(false); setSheet(false); rush.stop(); rush.over = false; $('mrOther').style.display = ''; document.body.classList.remove('rush');
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
@@ -2021,7 +2025,34 @@
     $('sheet').classList.toggle('open', open);
     resize();
   }
-  $('menuBtn').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
+  // ---------------- пауза: меню, настройки, выбор задания, итоги — игра стоит, звук молчит ----------------
+  let paused = false, pausedEls = [];
+  const pauseMenu = (on) => { $('pauseMenu').classList.toggle('show', on); };
+  function setPaused(on) {
+    if (on === paused) return; paused = on;
+    document.body.classList.toggle('paused', on);
+    if (on) {
+      pausedEls = [];
+      for (const el of [musEl, music && music.el, radio && radio.el]) if (el && !el.paused) { try { el.pause(); } catch (_) { /* ок */ } pausedEls.push(el); }
+      if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {});
+      keys.clear(); if (typeof act !== 'undefined' && act.clear) act.clear();
+    } else {
+      if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {});
+      pausedEls.forEach((el) => { try { const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ок */ } }); pausedEls = [];
+    }
+  }
+  const needPause = () => mode === 'drive' && ['pauseMenu', 'missionPick', 'mResult'].some((id) => $(id).classList.contains('show'))
+    || mode === 'drive' && ($('settings').classList.contains('open') || $('sheet').classList.contains('open') || document.body.classList.contains('editctl'));
+  $('menuBtn').addEventListener('click', () => pauseMenu(true));
+  $('pmResume').addEventListener('click', () => pauseMenu(false));
+  $('pmSettings').addEventListener('click', () => { pauseMenu(false); openSettings(true); });
+  $('pmTune').addEventListener('click', () => { pauseMenu(false); setSheet(true); });
+  $('pmControls').addEventListener('click', () => { pauseMenu(false); editControls(true); });
+  $('pmRestart').addEventListener('click', () => { pauseMenu(false); if (rush.on || rush.over) { $('mResult').classList.remove('show'); rushRestart(); } else { spawnAt(); skidCount = 0; skidMesh.count = 0; } });
+  $('pmGarage').addEventListener('click', () => { pauseMenu(false); enterGarage(); });
+  // свернули приложение во время езды — при возврате игра стоит на паузе
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pauseMenu(true); });
+
   $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); });
 
   // загрузка своей .glb (GLTFLoader подтягиваем лениво; если не вышло — кнопку не показываем)
@@ -2132,10 +2163,13 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (G.fps && now - last < 1000 / G.fps - 3) return;   // ограничение кадров (на 90/120 Гц экранах телефон меньше греется)
-    const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    setPaused(needPause());
+    if (paused) { if (take('Escape')) window.__androidBack(); if (mode === 'drive') renderer.render(scene, camera); return; }   // пауза: мир стоит, только картинка
+    clock += dt;
 
     // руль-колесо возвращается в центр, когда палец отпущен
-    if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 10); if (Math.abs(wheelRot) < 0.003) wheelRot = 0; }
+    if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 6); if (Math.abs(wheelRot) < 0.01) wheelRot = 0; }   // отпустил — руль сам раскручивается в центр
     if (ctlMode === 'wheel') $('wheelimg').style.transform = 'rotate(' + wheelRot + 'rad)';
 
     // автоподбор графики под устройство
@@ -2204,7 +2238,7 @@
       if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);
-    if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') enterGarage(); }
+    if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') pauseMenu(true); }
 
     if (mode === 'garage') { garageFrame(dt); return; }
 

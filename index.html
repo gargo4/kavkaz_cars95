@@ -92,6 +92,26 @@
   #mHud.on { display: flex; } #mText { overflow: hidden; text-overflow: ellipsis; }
   @media (max-aspect-ratio: 6/5) { #mHud { top: calc(96px + var(--sat)); max-width: 60vw; font-size: 12px; } }
   body.editctl #mHud { display: flex !important; pointer-events: auto !important; } #mHud.placed { max-width: 60vw; } #mArrow { display: inline-block; color: #1fe08a; font-size: 18px; transition: transform .1s; }
+  /* пауза */
+  #pauseMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 90vw); padding: 18px; display: none; z-index: 45; text-align: center; }
+  #pauseMenu.show { display: block; } #pauseMenu h3 { margin: 0 0 12px; font-size: 20px; letter-spacing: 1px; color: #1fe08a; }
+  #pauseMenu button { display: block; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #fff; font-size: 15px; font-weight: 700; }
+  #pauseMenu button:active { background: rgba(31,224,138,.25); }
+  #pauseMenu .pmBig { background: #1fe08a; color: #04130b; border: 0; font-size: 17px; padding: 14px; }
+  #pauseMenu .pmGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  #pauseMenu .pmExit { background: rgba(255,90,90,.12); border-color: rgba(255,90,90,.35); }
+  body.paused::after { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 25; pointer-events: none; }
+  body.garage #pauseMenu { display: none !important; }
+  @media (max-height: 460px) { #pauseMenu { padding: 12px; } #pauseMenu h3 { margin-bottom: 8px; font-size: 17px; } #pauseMenu button { padding: 9px; } #pauseMenu .pmBig { padding: 11px; } }
+  /* окна с прокруткой: внутри пальцем листается (кнопки по умолчанию блокируют жесты) */
+  #missionPick, #missionPick *, #settings .box, #settings .box *, #sheet, #sheet * { touch-action: pan-y; }
+  #missionPick { max-height: calc(100dvh - 20px - var(--sat) - var(--sab)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #missionPick { width: min(640px, 94vw); padding: 10px 12px; } #missionPick h3 { margin: 0 0 6px; font-size: 16px; }
+    #mpList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    .mpItem { padding: 7px 10px; font-size: 13px; } .mpItem span { font-size: 11px; }
+    #mpDaily { margin: 6px 0; padding: 7px 10px; font-size: 12px; } .dTask { margin: 3px 0; }
+  }
   #missionPick, #mResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(420px, 92vw); padding: 16px; display: none; z-index: 40; text-align: center; }
   #missionPick.show, #mResult.show { display: block; transform: translate(-50%, -50%); }
   #missionPick h3, #mResult h3 { margin: 0 0 10px; color: #1fe08a; }
@@ -433,6 +453,14 @@
 
 <div id="flash"></div>
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
+<div id="pauseMenu" class="glass"><h3>Пауза</h3>
+  <button class="pmBig" id="pmResume">▶&nbsp; Продолжить</button>
+  <div class="pmGrid">
+    <button id="pmSettings">⚙ Настройки</button><button id="pmTune">🔧 Машина</button>
+    <button id="pmControls">🎮 Кнопки</button><button id="pmRestart">↺ Заново</button>
+  </div>
+  <button class="pmExit" id="pmGarage">⌂ Выйти в гараж</button>
+</div>
 <div id="missionPick" class="glass"><h3>Выбери задание</h3><div id="mpList"></div><div id="mpDaily"></div><button class="chip" id="mpFree">Просто покататься</button></div>
 <div id="mResult" class="glass"><h3 id="mrTitle"></h3><p id="mrText"></p><div class="chips"><button class="chip sel" id="mrAgain">Ещё раз</button><button class="chip" id="mrOther">Другое задание</button><button class="chip" id="mrClose">Закрыть</button></div></div>
 <div id="driftBox"><div id="dCur">0</div><div class="dl"><span id="dMul">×1.0</span> · <span id="dAng">0°</span></div></div>
@@ -6358,29 +6386,82 @@ function textTex(text, fg, bg, w = 1024, h = 160, font = 'italic 900 120px Arial
   g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 6);
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
 }
+// ---- наклейки «как настоящие»: проекция на треугольники краски кузова (decal) ----
+// берём сами треугольники кузова, попавшие в коробку проекции, обрезаем по её краям и чуть приподнимаем над краской:
+// наклейка повторяет каждый изгиб, не висит в воздухе и не тонет в кузове. Стёкла, зеркала, ручки — не трогаем (только краска).
+function decalProject(meshes, C, U, V, N, su, sv, depth, minDot, mat, lift = 0.006) {
+  const P = [], UV = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+  const loc = (p) => { const d = p.clone().sub(C); return [d.dot(U), d.dot(V), d.dot(N), p]; };
+  const clip = (poly, k, lim) => {   // обрезка многоугольника по плоскости |coord k| <= lim (обе стороны)
+    for (const sgn of [1, -1]) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length], dp = sgn * p[k] - lim, dq = sgn * q[k] - lim;
+        if (dp <= 0) out.push(p);
+        if ((dp <= 0) !== (dq <= 0)) { const t = dp / (dp - dq); const m = [0, 0, 0, p[3].clone().lerp(q[3], t)]; for (let j = 0; j < 3; j++) m[j] = p[j] + (q[j] - p[j]) * t; out.push(m); }
+      }
+      poly = out; if (poly.length < 3) return poly;
+    }
+    return poly;
+  };
+  for (const m of meshes) {
+    const g = m.geometry, pos = g.attributes.position; if (!pos) continue;
+    const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count, M = m.matrixWorld;
+    for (let t = 0; t < n; t += 3) {
+      const ia = idx ? idx[t] : t, ib = idx ? idx[t + 1] : t + 1, ic = idx ? idx[t + 2] : t + 2;
+      a.fromBufferAttribute(pos, ia).applyMatrix4(M); b.fromBufferAttribute(pos, ib).applyMatrix4(M); c.fromBufferAttribute(pos, ic).applyMatrix4(M);
+      // быстрый отсев: центр треугольника далеко от коробки
+      const cx = (a.x + b.x + c.x) / 3 - C.x, cy = (a.y + b.y + c.y) / 3 - C.y, cz = (a.z + b.z + c.z) / 3 - C.z;
+      if (cx * cx + cy * cy + cz * cz > (su * su + sv * sv + depth * depth) * 0.5 + 0.5) continue;
+      fn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); const len = fn.length(); if (len < 1e-10) continue; fn.multiplyScalar(1 / len);
+      const facing = fn.dot(N);
+      if (Math.abs(facing) < minDot) continue;
+      const flip = facing < 0;   // треугольник «смотрит» внутрь (нормали модели бывают вывернуты) — разворачиваем
+      let poly = [loc(a.clone()), loc(b.clone()), loc(c.clone())];
+      poly = clip(poly, 0, su / 2); if (poly.length < 3) continue;
+      poly = clip(poly, 1, sv / 2); if (poly.length < 3) continue;
+      poly = clip(poly, 2, depth / 2); if (poly.length < 3) continue;
+      const off = fn.clone().multiplyScalar(flip ? -lift : lift);
+      for (let k = 1; k < poly.length - 1; k++) {
+        const tri = flip ? [poly[0], poly[k + 1], poly[k]] : [poly[0], poly[k], poly[k + 1]];
+        for (const p of tri) { const w = p[3].clone().add(off); P.push(w.x, w.y, w.z); UV.push(p[0] / su + 0.5, p[1] / sv + 0.5); }
+      }
+    }
+  }
+  if (!P.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.computeVertexNormals();
+  return new THREE.Mesh(g, mat);
+}
 // построить наклейку на кузове (body — группа кузова в своей системе координат, машина стоит в начале координат)
 function buildDecal(body, st, excl) {
-  const meshes = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible) meshes.push(o); });
-  const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
-  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z, top = box.max.y + 1;
-  const notGlass = (h) => !(h.object.material && (h.object.material.transparent || /glass|стекл|window/i.test(h.object.material.name || '')));
+  const all = []; body.traverse((o) => { if (o.isMesh && !excl.has(o) && o.visible && !/^emblem/.test(o.name)) all.push(o); });
+  const isPaint = (o) => /paint/i.test(o.name) || (o.material && /paint$/i.test(o.material.name || ''));
+  let meshes = all.filter(isPaint); if (!meshes.length) meshes = all.filter((o) => !(o.material && (o.material.transparent || /glass|window|light|lens/i.test((o.material.name || '') + o.name))));
+  const box = new THREE.Box3(); all.forEach((m) => box.expandByObject(m));
+  const pbox = new THREE.Box3(); meshes.forEach((m) => pbox.expandByObject(m));
+  const W = box.max.x - box.min.x, H = box.max.y - box.min.y, L = box.max.z - box.min.z;
   const col = new THREE.Color(st.col || '#ffffff'), grp = new THREE.Group(); grp.name = 'decal';
   const mat = (o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const zc = (pbox.min.z + pbox.max.z) / 2, Lp = pbox.max.z - pbox.min.z;
+  const add = (m) => { if (m) grp.add(m); };
   if (st.type === 'stripes') {
-    for (const sx of [-1, 1]) { const m = topSkin(meshes, sx * 0.12, sx * 0.36, box.min.z + 0.05, box.max.z - 0.05, 4, 0.09, top, notGlass, mat()); if (m) grp.add(m); }
+    // две полосы сверху по всей длине: капот → крыша → багажник
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * 0.2, box.max.y, zc), X, Z, Y, 0.2, Lp + 0.2, H * 2.2, 0.3, mat()));
   } else if (st.type === 'roof') {
-    const m = topSkin(meshes, box.min.x + W * 0.17, box.max.x - W * 0.17, box.min.z + L * 0.3, box.max.z - L * 0.3, 12, 0.08, top, (h) => notGlass(h) && h.point.y > box.min.y + H * 0.8, new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.008);
-    if (m) grp.add(m);
+    add(decalProject(meshes, new THREE.Vector3(0, box.max.y, zc), X, Z, Y, W * 0.8, L * 0.5, H * 0.5, 0.55,
+      new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
   } else if (st.type === 'side') {
     const tex = textTex(st.text || 'КАВКАЗ', '#ffffff', null);
-    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.3, box.min.y + H * 0.46, box.min.z + L * 0.22, box.max.z - L * 0.22, sx, mat({ map: tex, transparent: true, alphaTest: 0.3 })); if (m) grp.add(m); }
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.38, zc), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), Lp * 0.56, Lp * 0.56 * 160 / 1024, W, 0.35, mat({ map: tex, transparent: true, alphaTest: 0.3 })));
   } else if (st.type === 'num') {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#111'; g.font = '900 150px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('95', 128, 138);
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-    const zc = box.min.z + L * 0.56, r = Math.min(0.32, H * 0.2);
-    for (const sx of [-1, 1]) { const m = sideSkin(meshes, box.min.y + H * 0.32 - r, box.min.y + H * 0.32 + r, zc - r, zc + r, sx, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); if (m) grp.add(m); }
+    const d = Math.min(0.6, H * 0.36);
+    for (const sx of [-1, 1]) add(decalProject(meshes, new THREE.Vector3(sx * W / 2, box.min.y + H * 0.42, pbox.min.z + Lp * 0.56), sx > 0 ? Z.clone().negate() : Z, Y, new THREE.Vector3(sx, 0, 0), d, d, W, 0.35,
+      new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
   }
   grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
   return grp;
@@ -7790,8 +7871,12 @@ class Music {
   // ---- режим «Шашки» ----
   // кнопка «Назад» в Android-версии: закрыть окно → в гараж → свернуть приложение
   window.__androidBack = () => {
-    for (const id of ['mResult', 'settings']) { const el = $(id); if (el && (el.classList.contains('show') || el.classList.contains('open'))) { if (id === 'settings') openSettings(false); else el.classList.remove('show'); return true; } }
-    if (mode === 'drive') { enterGarage(); return true; }
+    if (document.body.classList.contains('editctl')) { editControls(false); return true; }
+    if ($('settings').classList.contains('open')) { openSettings(false); if (mode === 'drive') pauseMenu(true); return true; }
+    if ($('sheet').classList.contains('open')) { setSheet(false); if (mode === 'drive') pauseMenu(true); return true; }
+    if ($('pauseMenu').classList.contains('show')) { pauseMenu(false); return true; }
+    if ($('mResult').classList.contains('show')) { $('mResult').classList.remove('show'); if (rush.over) rushRestart(); return true; }
+    if (mode === 'drive') { pauseMenu(true); return true; }
     return false;
   };
   const rush = new Rush(scene, traffic);
@@ -8136,7 +8221,7 @@ class Music {
   let ctlMode = 'arrows';
   try { const s = localStorage.getItem('ctlMode'); if (s === 'arrows' || s === 'wheel' || s === 'strip') ctlMode = s; } catch (_) { /* нет хранилища — ок */ }
   let wheelRot = 0, wheelId = null, wheelLast = 0;
-  const WHEEL_MAX = (100 * Math.PI) / 180;
+  const WHEEL_MAX = 3 * 2 * Math.PI;   // руль: 3 полных оборота в каждую сторону до упора колёс
 
   // полоса: положение пальца по горизонтали = угол руля
   {
@@ -8837,7 +8922,7 @@ class Music {
   function enterGarage() {
     traffic.wanted = 0; ambWed = null; traffic.clear(); if (traffic.balloons) traffic.balloons.clear(); horn.set(false); radio.set('off'); photoMode(false); if (replay) replayMode(false); rpCount = 0;   // погоня и трафик — заново при следующем выезде
     if (freeCam) exitFreeCam();
-    rush.stop(); rush.over = false; $('mrOther').style.display = ''; document.body.classList.remove('rush');
+    pauseMenu(false); setSheet(false); rush.stop(); rush.over = false; $('mrOther').style.display = ''; document.body.classList.remove('rush');
     if (typeof stopMission === 'function') { stopMission(); showMissionPick(false); $('mResult').classList.remove('show'); }
     mode = 'garage'; document.body.classList.add('garage'); document.body.classList.remove('drive');
     setSheet(false); $('sgu').classList.remove('open');
@@ -9358,7 +9443,34 @@ class Music {
     $('sheet').classList.toggle('open', open);
     resize();
   }
-  $('menuBtn').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
+  // ---------------- пауза: меню, настройки, выбор задания, итоги — игра стоит, звук молчит ----------------
+  let paused = false, pausedEls = [];
+  const pauseMenu = (on) => { $('pauseMenu').classList.toggle('show', on); };
+  function setPaused(on) {
+    if (on === paused) return; paused = on;
+    document.body.classList.toggle('paused', on);
+    if (on) {
+      pausedEls = [];
+      for (const el of [musEl, music && music.el, radio && radio.el]) if (el && !el.paused) { try { el.pause(); } catch (_) { /* ок */ } pausedEls.push(el); }
+      if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {});
+      keys.clear(); if (typeof act !== 'undefined' && act.clear) act.clear();
+    } else {
+      if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {});
+      pausedEls.forEach((el) => { try { const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ок */ } }); pausedEls = [];
+    }
+  }
+  const needPause = () => mode === 'drive' && ['pauseMenu', 'missionPick', 'mResult'].some((id) => $(id).classList.contains('show'))
+    || mode === 'drive' && ($('settings').classList.contains('open') || $('sheet').classList.contains('open') || document.body.classList.contains('editctl'));
+  $('menuBtn').addEventListener('click', () => pauseMenu(true));
+  $('pmResume').addEventListener('click', () => pauseMenu(false));
+  $('pmSettings').addEventListener('click', () => { pauseMenu(false); openSettings(true); });
+  $('pmTune').addEventListener('click', () => { pauseMenu(false); setSheet(true); });
+  $('pmControls').addEventListener('click', () => { pauseMenu(false); editControls(true); });
+  $('pmRestart').addEventListener('click', () => { pauseMenu(false); if (rush.on || rush.over) { $('mResult').classList.remove('show'); rushRestart(); } else { spawnAt(); skidCount = 0; skidMesh.count = 0; } });
+  $('pmGarage').addEventListener('click', () => { pauseMenu(false); enterGarage(); });
+  // свернули приложение во время езды — при возврате игра стоит на паузе
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pauseMenu(true); });
+
   $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; toast(['Камера: сзади', 'Камера: далеко', 'Камера: сверху'][camMode]); });
 
   // загрузка своей .glb (GLTFLoader подтягиваем лениво; если не вышло — кнопку не показываем)
@@ -9469,10 +9581,13 @@ class Music {
   function frame(now) {
     requestAnimationFrame(frame);
     if (G.fps && now - last < 1000 / G.fps - 3) return;   // ограничение кадров (на 90/120 Гц экранах телефон меньше греется)
-    const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    setPaused(needPause());
+    if (paused) { if (take('Escape')) window.__androidBack(); if (mode === 'drive') renderer.render(scene, camera); return; }   // пауза: мир стоит, только картинка
+    clock += dt;
 
     // руль-колесо возвращается в центр, когда палец отпущен
-    if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 10); if (Math.abs(wheelRot) < 0.003) wheelRot = 0; }
+    if (wheelId === null && wheelRot !== 0) { wheelRot *= Math.exp(-dt * 6); if (Math.abs(wheelRot) < 0.01) wheelRot = 0; }   // отпустил — руль сам раскручивается в центр
     if (ctlMode === 'wheel') $('wheelimg').style.transform = 'rotate(' + wheelRot + 'rad)';
 
     // автоподбор графики под устройство
@@ -9541,7 +9656,7 @@ class Music {
       if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);
-    if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') enterGarage(); }
+    if (take('Escape')) { if ($('settings').classList.contains('open')) openSettings(false); else if (mode === 'drive') pauseMenu(true); }
 
     if (mode === 'garage') { garageFrame(dt); return; }
 
