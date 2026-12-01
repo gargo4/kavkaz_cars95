@@ -1085,7 +1085,7 @@
       b.classList.toggle('on', k === 'beacon' ? strobesOn : (k === siren.mode));
       if (k === 'pattern') b.textContent = STROBE_PATTERNS.find((p) => p[0] === strobePat)[1];
     });
-    const q = document.querySelector('#quick .sguBtn'); if (q) q.classList.toggle('lit', strobesOn || siren.mode !== 'off');
+    const q = document.querySelector('.sguBtn'); if (q) q.classList.toggle('lit', strobesOn || siren.mode !== 'off');
     const rm = document.getElementById('rMode'); if (rm) rm.textContent = siren.mode === 'off' ? 'STANDBY' : (SIREN_NAMES[siren.mode] || siren.mode).toUpperCase();
     const rr = document.getElementById('remote'); if (rr) rr.classList.toggle('live', siren.mode !== 'off');
   }
@@ -1208,7 +1208,7 @@
     document.querySelectorAll('#neonColors [data-c]').forEach((b) => b.classList.toggle('sel', b.dataset.c === st.c));
     $('neonCustom').value = st.c;
     document.querySelectorAll('#neonModes [data-m]').forEach((b) => b.classList.toggle('sel', +b.dataset.m === st.m));
-    const q = document.querySelector('#quick .neonBtn');
+    const q = document.querySelector('.neonBtn');
     if (q) { q.style.display = st.inst ? '' : 'none'; q.classList.toggle('lit', st.inst && st.on); q.style.setProperty('--neon', st.c); }
   }
   function toggleNeon() {
@@ -1410,7 +1410,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -2069,7 +2069,7 @@
       pausedEls.forEach((el) => { try { const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ок */ } }); pausedEls = [];
     }
   }
-  const needPause = () => mode === 'drive' && ['pauseMenu', 'missionPick', 'mResult'].some((id) => $(id).classList.contains('show'))
+  const needPause = () => mode === 'drive' && ['pauseMenu', 'missionPick', 'mResult', 'ctlAsk'].some((id) => $(id).classList.contains('show'))
     || mode === 'drive' && ($('settings').classList.contains('open') || $('sheet').classList.contains('open') || document.body.classList.contains('editctl'));
   $('menuBtn').addEventListener('click', () => pauseMenu(true));
   $('pmResume').addEventListener('click', () => pauseMenu(false));
@@ -2646,4 +2646,13 @@
   enterGarage();
   refreshGarage();
   requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+  // самый первый запуск: сразу в игру и вопрос про управление
+  {
+    let seen = true; try { seen = localStorage.getItem('onboarded') === '1'; } catch (_) { /* ок */ }
+    const done = () => { $('ctlAsk').classList.remove('show'); try { localStorage.setItem('onboarded', '1'); } catch (_) { /* ок */ } };
+    $('caKeep').addEventListener('click', done);
+    $('caEdit').addEventListener('click', () => { done(); editControls(true); });
+    if (!seen && isTouch) { ctlLayout = {}; saveLayout(); applyLayout(); }   // новая раскладка: старые перестановки сбрасываем один раз
+    if (!seen && isTouch) setTimeout(() => { if (mode === 'garage') { gmode = 'free'; startDrive(); } $('ctlAsk').classList.add('show'); }, 400);
+  }
 })();
