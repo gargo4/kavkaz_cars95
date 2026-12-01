@@ -419,7 +419,7 @@
     if (!cfg.model || !gltfReady) return Promise.resolve(null);
     if (!modelCache[id]) {
       modelCache[id] = gltfReady.then((ok) => ok ? new Promise((res) => {
-        new THREE.GLTFLoader().load(cfg.model, (g) => res(g.scene), undefined, () => res(null));
+        new THREE.GLTFLoader().load(cfg.model, (g) => { addEmblems(g.scene, 'c_' + id); res(g.scene); }, undefined, () => res(null));
       }) : null);
     }
     return modelCache[id];

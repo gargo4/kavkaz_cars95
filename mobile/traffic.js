@@ -154,6 +154,55 @@ class Balloons {
   }
 }
 
+// ---- фирменный значок Kavkaz Cars: круг с буквой «K» вместо заводских эмблем (на все машины, спереди и сзади) ----
+// [y спереди, z спереди, y сзади, z сзади, диаметр] — в координатах модели (центр по x = 0)
+const EMBLEMS = {
+  c_bumer: [0.62, 2.3141, 0.78, -2.3924, 0.1],
+  c_camry70: [0.66, 2.377, 0.98, -2.4621, 0.13],
+  c_changan: [0.86, 2.4423, 1.18, -2.3747, 0.13],
+  c_gelik: [0.9, 2.1774, 1.1, -2.437, 0.2],
+  c_niva: [0.71, 1.7128, 0.96, -1.8987, 0.1],
+  c_prado: [0.96, 2.3144, 1.23, -2.3997, 0.15],
+  c_priora: [0.61, 2.0578, 0.86, -2.1475, 0.13],
+  c_s63: [0.62, 2.4651, 0.87, -2.5133, 0.15],
+  c_skoda_dps: [0.76, 2.1231, 0.99, -2.3444, 0.1],
+  c_vaz2107: [0.72, 1.7926, 0.83, -2.2868, 0.08],
+  hq_camry: [0.66, 2.43, 0.98, -2.4098, 0.13],
+  hq_changan: [0.86, 2.4265, 1.18, -2.3898, 0.13],
+  hq_gelik: [0.9, 2.2578, 1.1, -2.356, 0.2],
+  hq_s63: [0.62, 2.5208, 0.87, -2.4576, 0.15],
+  t_camry: [0.66, 2.4277, 0.98, -2.4097, 0.13],
+  t_changan: [0.86, 2.4301, 1.18, -2.3875, 0.13],
+  t_gelik: [0.9, 2.2589, 1.1, -2.3555, 0.2],
+  t_moskvich: [0.7, 2.0961, 0.8, -2.154, 0.08],
+  t_niva: [0.71, 1.77, 0.96, -1.8347, 0.1],
+  t_s63: [0.62, 2.5207, 0.87, -2.4576, 0.15],
+  t_skoda: [0.76, 2.2449, 0.99, -2.2224, 0.1],
+  t_sprinter: [0.9, 2.93, 1.1, -2.9536, 0.22],
+  t_volga: [0.72, 2.3635, 0.85, -2.3197, 0.1]
+};
+let _embMat = null;
+function emblemMaterial() {
+  if (_embMat) return _embMat;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const met = (r0, r1) => { const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, '#f4f6f8'); gr.addColorStop(0.45, '#9aa3ab'); gr.addColorStop(0.55, '#e6e9ec'); gr.addColorStop(1, '#6d757c'); g.fillStyle = gr; g.beginPath(); g.arc(128, 128, r0, 0, Math.PI * 2); g.arc(128, 128, r1, 0, Math.PI * 2, true); g.fill(); };
+  g.fillStyle = '#0d1014'; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
+  met(126, 108); met(100, 96);                                         // внешнее кольцо и тонкий внутренний кант
+  const gr = g.createLinearGradient(0, 40, 0, 216); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#a7afb6'); gr.addColorStop(1, '#eef1f3');
+  g.fillStyle = gr; g.font = 'bold 150px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('K', 130, 136);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  _embMat = new THREE.MeshStandardMaterial({ map: t, metalness: 0.55, roughness: 0.28, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  _embMat.name = 'emblem';
+  return _embMat;
+}
+const _embGeo = {};
+function addEmblems(root, key) {
+  const e = EMBLEMS[key]; if (!root || !e || root.getObjectByName('emblem_f')) return;
+  const d = e[4], geo = _embGeo[d] || (_embGeo[d] = new THREE.CircleGeometry(d / 2, 28));
+  const f = new THREE.Mesh(geo, emblemMaterial()); f.name = 'emblem_f'; f.position.set(0, e[0], e[1]); root.add(f);
+  const r = new THREE.Mesh(geo, emblemMaterial()); r.name = 'emblem_r'; r.position.set(0, e[2], e[3]); r.rotation.y = Math.PI; root.add(r);
+}
+
 class Traffic {
   constructor(scene, loadGlb) {
     this.scene = scene; this.loadGlb = loadGlb;
@@ -175,11 +224,11 @@ class Traffic {
     this.loading = Promise.all([...list.map((m) => this.loadGlb(m.url)), useDps ? this.loadGlb(DPS_MODEL.url) : null, useDps ? this.loadGlb(SIREN_URL) : null])
       .then((res) => {
         this.templates = list.map((m, i) => ({ m, obj: res[i] })).filter((t) => t.obj);
-        this.templates.forEach((t) => this._prep(t.obj));
+        this.templates.forEach((t) => { addEmblems(t.obj, 't_' + t.m.id); this._prep(t.obj); });
         const dps = res[list.length], siren = res[list.length + 1];
         if (dps) {
           dps.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(0xf6f6f4); } });
-          dpsLivery(dps, siren); this._prep(dps); this.dpsTpl = dps;   // ливрея — до фар (иначе луч фар попал бы в габариты)
+          addEmblems(dps, 't_skoda'); dpsLivery(dps, siren); this._prep(dps); this.dpsTpl = dps;   // ливрея — до фар (иначе луч фар попал бы в габариты)
         }
       });
     return this.loading;
@@ -191,7 +240,7 @@ class Traffic {
     const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };   // качественные, −¼ полигонов от оригинала
     this.hqLoading = Promise.all(ids.map((id) => this.loadGlb(URL_HQ[id]))).then((res) => {
       this.hq = ids.map((id, i) => ({ m: { id }, obj: res[i] })).filter((t) => t.obj);
-      this.hq.forEach((t) => this._prep(t.obj));
+      this.hq.forEach((t) => { addEmblems(t.obj, 'hq_' + t.m.id); this._prep(t.obj); });
     });
     return this.hqLoading;
   }

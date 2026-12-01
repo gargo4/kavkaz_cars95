@@ -174,7 +174,7 @@ export const CARS = {
   }),
 };
 
-export const CAR_ORDER = ['vaz2107', 'volga', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan', 'skoda_dps'];
+export const CAR_ORDER = ['vaz2107', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan', 'skoda_dps'];
 
 // Цвета кузова (множитель к серой текстуре краски; для машин-заготовок — сам цвет)
 export const PAINTS = [
