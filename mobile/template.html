@@ -118,6 +118,13 @@
   #ctlAsk button { display: block; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #fff; font-size: 15px; font-weight: 700; margin-top: 8px; }
   #ctlAsk .pmBig { background: #1fe08a; color: #04130b; border: 0; }
   body.garage #ctlAsk { display: none !important; }
+  /* основные кнопки справа сверху; пневма — панель под ними; сигнал — над педалями */
+  #airPanel { position: fixed; right: calc(10px + var(--sar)); top: calc(116px + var(--sat)); display: none; flex-direction: row; gap: 7px; align-items: stretch; padding: 7px; border-left: 0; z-index: 12; }
+  body.airOpen #airPanel { display: flex; } body.airOpen #airBtn { border-color: #1fe08a; box-shadow: 0 0 12px rgba(31,224,138,.5); }
+  body.garage #airPanel, body.photo #airPanel, body.replay #airPanel { display: none !important; }
+  #airPanel .airArrow { width: 52px; }
+  #hornBtn { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 10px; width: auto !important; height: 46px; border-radius: 14px; }
+  #hornBtn svg { width: 26px; height: 26px; }
   /* пауза */
   #pauseMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 90vw); padding: 18px; display: none; z-index: 45; text-align: center; }
   #pauseMenu.show { display: block; } #pauseMenu h3 { margin: 0 0 12px; font-size: 20px; letter-spacing: 1px; color: #1fe08a; }
@@ -550,29 +557,30 @@
     <i class="rled"></i>
   </div>
 </div>
-<div id="quick" class="qrow" style="display:none"></div>
+<div id="quick" class="qrow">
+  <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
+  <button class="ibtn" id="airBtn" aria-label="Пневма"><svg viewBox="0 0 24 24"><path d="M3 17h18"/><path d="M7 17v-3a5 5 0 0 1 10 0v3"/><path d="M12 4v5M9.5 6.5 12 4l2.5 2.5"/></svg></button>
+  <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
+  <button class="ibtn" data-act="photo" aria-label="Фото"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+  <button class="ibtn" id="camBtn" aria-label="Камера"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
+</div>
+<div id="airPanel" class="glass">
+      <button id="airSel" aria-label="Что поднимать">ЗАД</button>
+      <button class="ibtn airArrow" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
+      <button class="ibtn airArrow" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
+    </div>
 <div id="quick2" class="drawer">
   <button id="drawerTab" aria-label="Ещё кнопки"><span>‹</span></button>
   <div class="dwBody">
     <div class="dwGrid">
     <button class="ibtn" data-act="blinkL" aria-label="Левый поворотник"><svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6"/><path d="M4 12h16"/></svg></button>
     <button class="ibtn" data-act="blinkR" aria-label="Правый поворотник"><svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H4"/></svg></button>
-    <button class="ibtn" data-act="horn" aria-label="Клаксон"><svg viewBox="0 0 24 24"><path d="M4 10h4l6-4v12l-6-4H4z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/></svg></button>
-    <button class="ibtn haz" data-act="hazard" aria-label="Аварийка"><svg viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.4v.1"/></svg></button>
     <button class="ibtn neonBtn" data-act="neon" aria-label="Неон" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 13h16"/><path d="M6 13l1.5-4h9L18 13"/><path d="M3 18c3-2 15-2 18 0"/></svg></button>
     <button class="ibtn" data-act="hop" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 8.5 12 4l4.5 4.5"/><path d="M6 20c1.5-3 3-3 3 0s3 3 3 0 3-3 3 0 3 3 3 0"/></svg></button>
-    <button class="ibtn" id="camBtn" aria-label="Камера"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
     <button class="ibtn" data-act="radio" aria-label="Магнитола"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><path d="M14 12h4M14 15h4M6 8l10-4"/></svg></button>
     <button class="ibtn" data-act="replay" aria-label="Повтор"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M10 9l5 3-5 3z"/></svg></button>
-    <button class="ibtn" data-act="photo" aria-label="Фото"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-    <button class="ibtn danceBtn" data-act="dance" aria-label="Танец на подвеске" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 16c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M6 8l2-3 2 3M14 8l2-3 2 3"/></svg></button>
-      <button class="ibtn" id="airBtn" aria-label="Пневма"><svg viewBox="0 0 24 24"><path d="M3 17h18"/><path d="M7 17v-3a5 5 0 0 1 10 0v3"/><path d="M12 4v5M9.5 6.5 12 4l2.5 2.5"/></svg></button>
     </div>
-    <div id="airPanel">
-      <button id="airSel" aria-label="Что поднимать">ЗАД</button>
-      <button class="ibtn airArrow" data-act="rideUp" aria-label="Поднять кузов"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/><path d="M5 20h14"/></svg></button>
-      <button class="ibtn airArrow" data-act="rideDown" aria-label="Опустить кузов"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/><path d="M5 4h14"/></svg></button>
-    </div>
+
   </div>
 </div>
 
@@ -634,6 +642,7 @@
 </div>
 
 <div id="pedals">
+  <button class="ibtn" id="hornBtn" data-act="horn" aria-label="Сигнал (бибикалка)"><svg viewBox="0 0 24 24"><path d="M3 10v4h3l7 4V6L6 10z"/><path d="M13 9.5c1.2.6 1.2 4.4 0 5" /><path d="M16 7.5c2.4 1.4 2.4 7.6 0 9"/><path d="M19 5.5c3.4 2.2 3.4 10.8 0 13"/></svg></button>
   <div id="shifter" aria-label="Коробка передач">
     <svg viewBox="0 0 120 140">
       <rect x="4" y="4" width="112" height="132" rx="14" fill="rgba(8,20,14,.62)" stroke="rgba(31,224,138,.55)" stroke-width="2"/>

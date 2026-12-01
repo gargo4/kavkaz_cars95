@@ -1410,7 +1410,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['quick', 'Основные кнопки (пневма, аварийка…)'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -2032,8 +2032,8 @@
   }
   setAirAxle(airAxle);
   const stopTap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-  stopTap($('drawerTab'), () => { const d = $('quick2'), o = !d.classList.contains('open'); d.classList.toggle('open', o); if (!o) d.classList.remove('air'); });
-  stopTap($('airBtn'), () => $('quick2').classList.toggle('air'));
+  stopTap($('drawerTab'), () => $('quick2').classList.toggle('open'));
+  stopTap($('airBtn'), () => document.body.classList.toggle('airOpen'));
   stopTap($('airSel'), () => setAirAxle({ rear: 'all', all: 'front', front: 'rear' }[airAxle], true));
   document.querySelectorAll('#airAxleRow [data-ax]').forEach((b) => b.addEventListener('click', () => setAirAxle(b.dataset.ax)));
   {
