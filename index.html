@@ -110,6 +110,7 @@
   body.touch #mHud { top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); }
   body.touch #tacho { top: calc(6px + var(--sat)); bottom: auto; left: 30%; width: 104px; height: 104px; }
   body.touch:not(.editctl) #hud { display: none !important; }
+  body.touch #remote:not(.placed) { top: auto; bottom: calc(158px + var(--sab)); left: calc(14px + var(--sal)); scale: .64; transform-origin: 0 100%; }   /* пульт MAN/HORN — над рулём, размером с руль */
   #b-hb { grid-column: 1 !important; grid-row: 1 !important; justify-self: center; }
   #quick2 .dwGrid { grid-template-columns: repeat(3, auto) !important; }
   #ctlAsk { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, 90vw); padding: 18px; display: none; z-index: 46; text-align: center; }
