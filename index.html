@@ -8730,7 +8730,7 @@ class Music {
   let ctlMode = 'arrows';
   try { const s = localStorage.getItem('ctlMode'); if (s === 'arrows' || s === 'wheel' || s === 'strip') ctlMode = s; } catch (_) { /* нет хранилища — ок */ }
   let wheelRot = 0, wheelId = null, wheelLast = 0;
-  const WHEEL_MAX = 3 * 2 * Math.PI;   // руль: 3 полных оборота в каждую сторону до упора колёс
+  const WHEEL_MAX = 2 * Math.PI;       // руль: максимум один полный оборот (360°) в каждую сторону
 
   // полоса: положение пальца по горизонтали = угол руля
   {
