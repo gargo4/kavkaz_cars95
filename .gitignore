@@ -5,3 +5,9 @@ play.html
 __pycache__/
 *.pyc
 .DS_Store
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/friends/assets/
+android/app/src/store/assets/
+android/local.properties

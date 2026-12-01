@@ -1,0 +1,71 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['index.html', 'assets/**', 'android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: { group: apk, cancel-in-progress: true }
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+
+      - name: Игра внутрь APK (две версии)
+        run: |
+          android/scripts/prepare_www.sh friends android/app/src/friends/assets/www
+          android/scripts/prepare_www.sh store   android/app/src/store/assets/www
+
+      - name: Ключ подписи RuStore (если добавлен в секреты)
+        env: { KS_B64: '${{ secrets.KS_B64 }}' }
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/store.jks"; echo "KS_FILE=$RUNNER_TEMP/store.jks" >> "$GITHUB_ENV"; echo "Подпись: ключ RuStore"; else echo "Подпись: тестовый ключ"; fi
+
+      - name: Сборка
+        working-directory: android
+        env:
+          BUILD_NO: ${{ github.run_number }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.KS_KEY_PASS }}
+        run: gradle --no-daemon assembleFriendsRelease assembleStoreRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; exit ${PIPESTATUS[0]}
+
+      - name: Файлы
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/friends/release/*.apk "out/kavkaz-cars-friends-${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/store/release/*.apk   "out/kavkaz-cars-rustore-${{ github.run_number }}.apk"
+          ls -la out
+
+      - name: Релиз «apk-latest» (ссылки на скачивание)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete apk-latest -y --cleanup-tag || true
+          gh release create apk-latest out/*.apk --title "APK сборка ${{ github.run_number }}" --prerelease --target "${{ github.sha }}" \
+            --notes "friends — версия для своих (с музыкой и звуками пульта). rustore — чистая версия для магазина."
+
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/*.apk, retention-days: 14 }
+
+      # короткий отчёт о сборке в ветку ci-log — чтобы Claude мог прочитать результат через git
+      - name: Отчёт
+        if: always()
+        run: |
+          git fetch origin ci-log || true
+          mkdir -p "$RUNNER_TEMP/log" && cd "$RUNNER_TEMP/log"
+          git init -q && git checkout -q -b ci-log
+          { echo "run: ${{ github.run_number }}  commit: ${{ github.sha }}  status: ${{ job.status }}"; date -u; ls -la "$GITHUB_WORKSPACE/out" 2>/dev/null || true; echo '--- gradle (хвост) ---'; tail -n 150 "$RUNNER_TEMP/gradle.log" 2>/dev/null || echo 'нет лога'; } > build.txt
+          git add build.txt && git -c user.name=ci -c user.email=ci@local commit -qm "build ${{ github.run_number }}: ${{ job.status }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-log

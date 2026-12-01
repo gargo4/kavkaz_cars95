@@ -451,6 +451,12 @@
   const peds = new Pedestrians(scene); traffic.peds = peds;
   const crowds = new Crowds(scene);   // люди на местах: выступления, кафе, остановки
   // ---- режим «Шашки» ----
+  // кнопка «Назад» в Android-версии: закрыть окно → в гараж → свернуть приложение
+  window.__androidBack = () => {
+    for (const id of ['mResult', 'settings']) { const el = $(id); if (el && (el.classList.contains('show') || el.classList.contains('open'))) { if (id === 'settings') openSettings(false); else el.classList.remove('show'); return true; } }
+    if (mode === 'drive') { enterGarage(); return true; }
+    return false;
+  };
   const rush = new Rush(scene, traffic);
   let rushOpts = { two: false, dens: 1, lc: true, st: 1 };
   try { Object.assign(rushOpts, JSON.parse(localStorage.getItem('rushOpts') || '{}')); } catch (_) { /* ок */ }
