@@ -574,7 +574,7 @@
     refreshGarage();
     const view = currentView;
     loadModel(id).then((sc) => { if (sc && view === currentView) applyGlb(view, sc.clone(true)); });
-    $('credits').textContent = CARS[id].credit ? 'Модель: ' + CARS[id].credit : '';
+    $('credits').textContent = (CARS[id].credit ? 'Модель: ' + CARS[id].credit + ' · ' : '') + 'Деревья: «Gravel Rally tree pack» — deni_spa, CC BY 4.0';
     $('gCredits').textContent = CARS[id].credit ? 'Модель: ' + CARS[id].credit : '';
     $('carname').textContent = CARS[id].name;
     refreshUI();
@@ -2677,6 +2677,7 @@
     (async () => {
       const ok = await (gltfReady || Promise.resolve(false));
       if (ok) for (const id of ids) { if (finished) return; prog('Загружаем машину: ' + (CARS[id].name || id)); try { await loadModel(id); } catch (_) { /* пропустим */ } done++; prog(); }
+      if (ok && !finished) { prog('Сажаем деревья'); try { await loadForest(renderer); } catch (_) { /* ок — будут простые */ } }
       prog('Загружаем город и трафик'); try { await traffic._load(); } catch (_) { /* ок */ } done++;
       finish();
     })();

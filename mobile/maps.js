@@ -1504,14 +1504,22 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (ty !== 2 && ty !== 3) circles.push([x, z, 0.35 * s]); else if (ty === 3) circles.push([x, z, 0.6]);
     tByType[ty].push({ x, z, m: mat4(x, z, rnd() * 6.28, new THREE.Vector3(s, s * (0.85 + rnd() * 0.35), s)), c: new THREE.Color().setHSL(0.2 + rnd() * 0.1, 0.42 + rnd() * 0.15, ty === 1 || ty === 3 ? 0.2 + rnd() * 0.06 : 0.25 + rnd() * 0.12) });
   });
-  const barkM = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-  instancedChunks(group, trunkG, barkM, tByType[0], true, false, 300);
-  instancedChunks(group, crownG, leafM, tByType[0], true, true, 330);
-  instancedChunks(group, popTrunkG, barkM, tByType[1], true, false, 330);
-  instancedChunks(group, popG, leafM, tByType[1], true, true, 360);
-  instancedChunks(group, bushG, leafM, tByType[2], false, true, 140);
-  instancedChunks(group, cypG, leafM, tByType[3], true, true, 260);
-  instancedChunks(group, sleeveG, new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.9 }), tByType[0].concat(tByType[1]), false, false, 120);
+  let forest = null;
+  if (FOREST.lib) {
+    // настоящие деревья: лиственные — смесь пород, тополя — тополя, кусты — кусты, кипарисы — сосны
+    const fi = [], pick = (a) => a[Math.floor(rnd() * a.length)];
+    tByType.forEach((list, ty) => list.forEach((it) => fi.push({ x: it.x, z: it.z, kind: ty === 0 ? pick(TREE_ROUND) : ty === 1 ? 'poplar' : ty === 2 ? pick(['bush', 'bush', 'hazel']) : 'pine', s: 0.85 + rnd() * 0.3, rot: rnd() * 6.28 })));
+    forest = new Forest(group, fi, lowSpec);
+  } else {
+    const barkM = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    instancedChunks(group, trunkG, barkM, tByType[0], true, false, 300);
+    instancedChunks(group, crownG, leafM, tByType[0], true, true, 330);
+    instancedChunks(group, popTrunkG, barkM, tByType[1], true, false, 330);
+    instancedChunks(group, popG, leafM, tByType[1], true, true, 360);
+    instancedChunks(group, bushG, leafM, tByType[2], false, true, 140);
+    instancedChunks(group, cypG, leafM, tByType[3], true, true, 260);
+    instancedChunks(group, sleeveG, new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.9 }), tByType[0].concat(tByType[1]), false, false, 120);
+  }
 
   // невидимые стены по краю плана
   const [bx0, bz0, bx1, bz1] = rectUW(U0, U1, W0, W1);
@@ -1570,7 +1578,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     L.cross.sort((p, q) => p.t - q.t);
   });
   const yardL = yardLife(group, freeAt, boxes, mapRand(9071), lowSpec ? 35 : 70, lowSpec);   // жизнь во дворах
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); if (forest) forest.update(cam); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов
