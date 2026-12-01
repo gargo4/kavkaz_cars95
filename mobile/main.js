@@ -1408,7 +1408,7 @@
   $('camZoom').addEventListener('input', (e) => { camZoom = parseFloat(e.target.value); showCam(); try { localStorage.setItem('camZoom', camZoom); } catch (_) { /* ок */ } });
 
   // ---- своя раскладка кнопок: перетаскивание, размер, прозрачность (хранится на телефоне) ----
-  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['quick2', 'Кнопки: 2-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
+  const CTL_ITEMS = [['steer', 'Руль/стрелки'], ['b-gas', 'Газ'], ['b-brake', 'Тормоз'], ['b-hb', 'Ручник'], ['shifter', 'Коробка передач'], ['quick', 'Кнопки: 1-й ряд'], ['tacho', 'Спидометр (тахометр)'], ['hud', 'Скорость и инфо'], ['remote', 'Пульт СГУ'], ['mHud', 'Плашка задания (кортеж, гонка)']];
   let ctlLayout = {};
   try { ctlLayout = JSON.parse(localStorage.getItem('ctlLayout') || '{}') || {}; } catch (_) { ctlLayout = {}; }
   const saveLayout = () => { try { localStorage.setItem('ctlLayout', JSON.stringify(ctlLayout)); } catch (_) { /* ок */ } };
@@ -2018,6 +2018,21 @@
     $('paints').appendChild(b);
   });
   document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.addEventListener('click', () => setCtlMode(b.dataset.mode)));
+  // ---- выдвижная панель и пневма ----
+  let airAxle = 'rear'; try { airAxle = localStorage.getItem('airAxle') || 'rear'; } catch (_) { /* ок */ }
+  const AX_NAME = { rear: ['ЗАД', 'задняя ось'], all: ['ВСЯ', 'вся машина'], front: ['ПЕРЕД', 'передняя ось'] };
+  function setAirAxle(a, say) {
+    airAxle = a; try { localStorage.setItem('airAxle', a); } catch (_) { /* ок */ }
+    $('airSel').innerHTML = AX_NAME[a][0] + '<small>' + AX_NAME[a][1] + '</small>';
+    document.querySelectorAll('#airAxleRow [data-ax]').forEach((b) => b.classList.toggle('sel', b.dataset.ax === a));
+    if (say) toast('Пневма: ' + AX_NAME[a][1]);
+  }
+  setAirAxle(airAxle);
+  const stopTap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+  stopTap($('drawerTab'), () => { const d = $('quick2'), o = !d.classList.contains('open'); d.classList.toggle('open', o); if (!o) d.classList.remove('air'); });
+  stopTap($('airBtn'), () => $('quick2').classList.toggle('air'));
+  stopTap($('airSel'), () => setAirAxle({ rear: 'all', all: 'front', front: 'rear' }[airAxle], true));
+  document.querySelectorAll('#airAxleRow [data-ax]').forEach((b) => b.addEventListener('click', () => setAirAxle(b.dataset.ax)));
   {
     const r = $('steerSens'), o = $('steerSensOut');
     const show = () => { o.textContent = steerSens < 0.85 ? 'плавно' : steerSens > 1.15 ? 'резко' : 'обычно'; };
@@ -2275,9 +2290,10 @@
     if (veh.grounded && !prevGround) audio.thump(0.6);
     prevGround = veh.grounded;
     const dRide = (inp.rideUp ? 1 : 0) - (inp.rideDown ? 1 : 0);
-    if (dRide) {
-      tune.rideHeight = clamp(tune.rideHeight + dRide * dt * 1.1, -1, 1);
-      sliderEls.rideHeight.inp.value = tune.rideHeight; sliderEls.rideHeight.out.textContent = tune.rideHeight.toFixed(2);
+    if (dRide) {   // пневма: зад / вся машина / перед (настройка и кнопка в выдвижной панели)
+      const key = airAxle === 'rear' ? 'rideR' : airAxle === 'front' ? 'rideF' : 'rideHeight';
+      tune[key] = clamp((tune[key] || 0) + dRide * dt * 1.1, -1, 1);
+      const se = sliderEls[key]; if (se) { se.inp.value = tune[key]; se.out.textContent = tune[key].toFixed(2); }
     }
 
     if (manual) {
@@ -2410,7 +2426,7 @@
       $('gear').textContent = audio.gear;
       const D = veh.drift;
       void D; $('drift').textContent = 'Дрифт: ' + DR.session + ' · рекорд ' + Math.max(getBest(), DR.session);
-      $('lowwarn').style.display = tune.rideHeight < -0.85 ? 'block' : 'none';
+      $('lowwarn').style.display = Math.min(tune.rideHeight + (tune.rideF || 0), tune.rideHeight + (tune.rideR || 0)) < -0.85 ? 'block' : 'none';
       $('haz').classList.toggle('blink', hazard && hazOn);
     }
     renderer.render(scene, camera);
