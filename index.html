@@ -625,14 +625,45 @@
   <div class="ctl" id="ctl-wheel">
     <div id="wheel">
       <svg id="wheelimg" viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="52" fill="none" stroke="#1b1e26" stroke-width="13"/>
-        <circle cx="60" cy="60" r="52" fill="none" stroke="#3a3f4b" stroke-width="9"/>
-        <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="1.5" transform="translate(0,-2.5)" stroke-dasharray="80 400"/>
-        <path d="M10 62 Q60 74 110 62" fill="none" stroke="#3a3f4b" stroke-width="9" stroke-linecap="round"/>
-        <path d="M60 68 L60 111" stroke="#3a3f4b" stroke-width="9" stroke-linecap="round"/>
-        <circle cx="60" cy="63" r="15" fill="#23262e" stroke="#4a5060" stroke-width="2"/>
-        <path d="M60 48 A15 15 0 0 1 75 63" fill="none" stroke="#1fe08a" stroke-width="3" stroke-linecap="round"/>
-        <rect x="57.5" y="3" width="5" height="12" rx="2.5" fill="#1fe08a"/>
+        <!-- тюнинг-руль в духе Focus 3: плоский низ, перфорированная кожа по бокам, красная строчка и метка 12 часов,
+             три спицы с серебристыми вставками и кнопками, подушка с нашим значком K -->
+        <defs>
+          <pattern id="wPerf" width="2.4" height="2.4" patternUnits="userSpaceOnUse"><rect width="2.4" height="2.4" fill="#17181c"/><circle cx="1.2" cy="1.2" r=".55" fill="#050506"/></pattern>
+          <linearGradient id="wSil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#8b929b"/><stop offset="1" stop-color="#dde1e6"/></linearGradient>
+          <radialGradient id="wHub" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="#3a3d45"/><stop offset="1" stop-color="#121317"/></radialGradient>
+        </defs>
+        <!-- обод с плоским низом -->
+        <path d="M35.2 104.5 A51 51 0 1 1 84.8 104.5 Z" fill="none" stroke="#0b0c0e" stroke-width="14" stroke-linejoin="round"/>
+        <path d="M35.2 104.5 A51 51 0 1 1 84.8 104.5 Z" fill="none" stroke="#24262b" stroke-width="11" stroke-linejoin="round"/>
+        <!-- перфорация на хватах (3 и 9 часов) -->
+        <path d="M17.6 32 A51 51 0 0 0 17.6 88" fill="none" stroke="url(#wPerf)" stroke-width="10"/>
+        <path d="M102.4 32 A51 51 0 0 1 102.4 88" fill="none" stroke="url(#wPerf)" stroke-width="10"/>
+        <!-- красная строчка по краям хватов -->
+        <path d="M13.3 30 A56 56 0 0 0 13.3 90" fill="none" stroke="#e0262b" stroke-width=".8" stroke-dasharray="1.6 1.2"/>
+        <path d="M22 34 A46 46 0 0 0 22 86" fill="none" stroke="#e0262b" stroke-width=".8" stroke-dasharray="1.6 1.2"/>
+        <path d="M106.7 30 A56 56 0 0 1 106.7 90" fill="none" stroke="#e0262b" stroke-width=".8" stroke-dasharray="1.6 1.2"/>
+        <path d="M98 34 A46 46 0 0 1 98 86" fill="none" stroke="#e0262b" stroke-width=".8" stroke-dasharray="1.6 1.2"/>
+        <!-- блик сверху и красная метка 12 часов -->
+        <path d="M30 20 A51 51 0 0 1 90 20" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2" transform="translate(0,-3)"/>
+        <rect x="56.5" y="2.5" width="7" height="14" rx="1.5" fill="#e0262b"/>
+        <path d="M37 104.5 L83 104.5" stroke="url(#wSil)" stroke-width="2.2"/>
+        <!-- спицы -->
+        <path d="M13 56 L40 54 Q46 66 41 74 L13 68 Z" fill="#17181c" stroke="#050506" stroke-width="1"/>
+        <path d="M107 56 L80 54 Q74 66 79 74 L107 68 Z" fill="#17181c" stroke="#050506" stroke-width="1"/>
+        <path d="M50 80 L70 80 L74 103 L46 103 Z" fill="#17181c" stroke="#050506" stroke-width="1"/>
+        <path d="M14 57 L39 55.5" stroke="url(#wSil)" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M106 57 L81 55.5" stroke="url(#wSil)" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M51 82 L48 101 M69 82 L72 101" stroke="url(#wSil)" stroke-width="1.6" stroke-linecap="round"/>
+        <!-- кнопки на спицах -->
+        <rect x="21" y="59.5" width="6" height="4.5" rx="1.2" fill="#2c2f36" stroke="#4a4f59" stroke-width=".5"/>
+        <rect x="29" y="59.5" width="6" height="4.5" rx="1.2" fill="#2c2f36" stroke="#4a4f59" stroke-width=".5"/>
+        <rect x="85" y="59.5" width="6" height="4.5" rx="1.2" fill="#2c2f36" stroke="#4a4f59" stroke-width=".5"/>
+        <rect x="93" y="59.5" width="6" height="4.5" rx="1.2" fill="#2c2f36" stroke="#4a4f59" stroke-width=".5"/>
+        <!-- подушка безопасности и значок K -->
+        <path d="M42 50 Q60 42 78 50 L80 70 Q60 84 40 70 Z" fill="url(#wHub)" stroke="#050506" stroke-width="1.2"/>
+        <path d="M44 51 Q60 44.5 76 51" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <circle cx="60" cy="61" r="7.5" fill="#0d1014" stroke="url(#wSil)" stroke-width="1.6"/>
+        <text x="60.3" y="64.6" text-anchor="middle" font-size="10" font-weight="900" font-family="Arial, sans-serif" fill="url(#wSil)">K</text>
       </svg>
     </div>
   </div>
