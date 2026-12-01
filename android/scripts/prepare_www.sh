@@ -11,6 +11,13 @@ curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o 
 curl -fsSL https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js -o "$D/lib/GLTFLoader.js"
 sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/three.min.js#; s#https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js#lib/GLTFLoader.js#' "$D/index.html"
 grep -q 'lib/three.min.js' "$D/index.html"; grep -q 'lib/GLTFLoader.js' "$D/index.html"
+# шрифты Google — тоже внутрь APK (игра без интернета)
+UA="Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36"
+if curl -fsSL -A "$UA" "https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@500;700;900&display=swap" -o "$D/lib/fonts.css"; then
+  mkdir -p "$D/lib/fonts"; n=0
+  for u in $(grep -o 'https://fonts.gstatic.com/[^)]*' "$D/lib/fonts.css" | sort -u); do n=$((n+1)); curl -fsSL "$u" -o "$D/lib/fonts/f$n.woff2" && sed -i "s#$u#fonts/f$n.woff2#g" "$D/lib/fonts.css"; done
+  sed -i 's#https://fonts.googleapis.com/css2?family=Russo+One&amp;family=Rubik:wght@500;700;900&amp;display=swap#lib/fonts.css#' "$D/index.html"
+fi
 if [ "$V" = "store" ]; then
   sed -i 's/^const PAID_BUILD = false;/const PAID_BUILD = true;/; s/^const IS_ARTIFACT = false;/const IS_ARTIFACT = true;/' "$D/index.html"
   grep -q '^const PAID_BUILD = true;' "$D/index.html"; grep -q '^const IS_ARTIFACT = true;' "$D/index.html"

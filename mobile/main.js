@@ -2653,6 +2653,38 @@
     $('caKeep').addEventListener('click', done);
     $('caEdit').addEventListener('click', () => { done(); editControls(true); });
     if (!seen && isTouch) { ctlLayout = {}; saveLayout(); applyLayout(); }   // новая раскладка: старые перестановки сбрасываем один раз
-    if (!seen && isTouch) setTimeout(() => { if (mode === 'garage') { gmode = 'free'; startDrive(); } $('ctlAsk').classList.add('show'); }, 400);
+    window.__runOnboard = () => { if (!seen && isTouch) setTimeout(() => { if (mode === 'garage') { gmode = 'free'; startDrive(); } $('ctlAsk').classList.add('show'); }, 300); };
+  }
+  // ---------------- загрузочный экран: машины грузятся заранее, пока идут картинка, советы и музыка ----------------
+  {
+    const TIPS = [['ПНЕВМА', 'Пневма регулируется: опускай зад, перед или всю машину'], ['КНОПКИ', 'Стрелка ‹ у правого края — там спрятаны редкие кнопки'],
+      ['ШАШКИ', 'Проходи машины впритирку — комбо до ×10, на встречке очки ×2'], ['ПОГОДА', 'Включи снег: Настройки → Мир → Погода'],
+      ['АРЕНА', 'Дрифтуй на Ахмат-Арене — трибуны встанут и захлопают'], ['ПАУЗА', 'Кнопка «Назад» на телефоне ставит игру на паузу'],
+      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на 3 оборота — остроту можно настроить']];
+    let ti = Math.floor(Math.random() * TIPS.length); const tipEl = $('ldTip');
+    const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
+    nextTip(); const tipTimer = setInterval(nextTip, 4500);
+    try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
+    const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;
+    const prog = (what) => { const k = Math.min(1, done / total); $('ldFill').style.width = Math.round(k * 100) + '%'; $('ldPct').textContent = Math.round(k * 100) + '%'; if (what) $('ldWhat').textContent = what; };
+    // новость (постер обновления): один раз на устройстве и только первые дни после выхода
+    const showNews = (then) => {
+      let seen = false; try { seen = localStorage.getItem('news_beta2') === '1'; } catch (_) { /* ок */ }
+      if (seen || Date.now() > Date.parse('2026-12-07T00:00:00+03:00')) { then(); return; }
+      const fit = () => { const k = Math.min(innerWidth * 0.94 / 1080, (innerHeight - 70) * 0.96 / 1620); $('newsPoster').style.transform = 'scale(' + k + ')'; $('newsWrap').style.width = 1080 * k + 'px'; $('newsWrap').style.height = 1620 * k + 'px'; };
+      fit(); addEventListener('resize', fit); $('news').classList.add('show');
+      $('newsX').addEventListener('click', () => { $('news').classList.remove('show'); removeEventListener('resize', fit); try { localStorage.setItem('news_beta2', '1'); } catch (_) { /* ок */ } then(); }, { once: true });
+    };
+    const finish = () => {
+      if (finished) return; finished = true; clearInterval(tipTimer); done = total; prog('Готово');
+      setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => window.__runOnboard && window.__runOnboard()); }, 350);
+    };
+    (async () => {
+      const ok = await (gltfReady || Promise.resolve(false));
+      if (ok) for (const id of ids) { if (finished) return; prog('Загружаем машину: ' + (CARS[id].name || id)); try { await loadModel(id); } catch (_) { /* пропустим */ } done++; prog(); }
+      prog('Загружаем город и трафик'); try { await traffic._load(); } catch (_) { /* ок */ } done++;
+      finish();
+    })();
+    setTimeout(finish, 60000);   // подстраховка: не держим экран загрузки дольше минуты
   }
 })();

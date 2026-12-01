@@ -125,6 +125,28 @@
   #airPanel .airArrow { width: 52px; }
   #hornBtn { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 10px; width: auto !important; height: 46px; border-radius: 14px; }
   #hornBtn svg { width: 26px; height: 26px; }
+  /* загрузочный экран (как в больших играх): картинка, логотип, советы, полоса загрузки */
+  #loading { position: fixed; inset: 0; z-index: 100; background: #020805; display: flex; overflow: hidden; transition: opacity .6s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #ldBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: ldPan 18s ease-in-out infinite alternate; }
+  @keyframes ldPan { from { transform: scale(1.06) translateX(-1.5%); } to { transform: scale(1.14) translateX(1.5%); } }
+  .ldShade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(2,10,6,.55), rgba(2,10,6,0) 35%, rgba(2,10,6,.15) 60%, rgba(2,10,6,.92)); }
+  .ldLogo { position: absolute; left: calc(26px + var(--sal)); top: calc(20px + var(--sat)); transform: skewX(-11deg); font-family: 'Russo One', 'Arial Black', sans-serif; }
+  .ldLogo b { display: block; font-size: clamp(34px, 7vw, 72px); color: #fff; line-height: 1; text-shadow: 4px 4px 0 #000, 0 0 24px rgba(31,224,138,.6); font-weight: 400; }
+  .ldLogo span { display: inline-block; margin-top: 8px; background: #1fe08a; color: #000; padding: 3px 12px; font-size: clamp(16px, 2.6vw, 24px); box-shadow: 4px 4px 0 #000; }
+  .ldTip { position: absolute; right: calc(26px + var(--sar)); bottom: calc(70px + var(--sab)); max-width: min(460px, 70vw); text-align: right; font-size: clamp(14px, 2vw, 18px); font-weight: 700; color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .8s; }
+  .ldTip.on { opacity: 1; } .ldTip i { display: block; font-style: normal; color: #1fe08a; font-size: .75em; letter-spacing: 2px; margin-bottom: 4px; }
+  .ldBot { position: absolute; left: calc(26px + var(--sal)); right: calc(26px + var(--sar)); bottom: calc(22px + var(--sab)); }
+  .ldTxt { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: rgba(255,255,255,.85); margin-bottom: 7px; }
+  .ldBar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  #ldFill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0e7a43, #1fe08a); box-shadow: 0 0 12px #1fe08a; transition: width .35s; }
+  /* новость: постер обновления, показывается один раз */
+  #news { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+  #news.show { display: flex; }
+  #newsWrap { position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  #newsPoster { transform-origin: 0 0; font-family: 'Rubik', sans-serif; }
+  #newsPoster * { touch-action: auto; }
+  #newsX { padding: 11px 26px; border-radius: 12px; background: #1fe08a; color: #04130b; font-weight: 900; font-size: 16px; border: 0; }
   /* пауза */
   #pauseMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 90vw); padding: 18px; display: none; z-index: 45; text-align: center; }
   #pauseMenu.show { display: block; } #pauseMenu h3 { margin: 0 0 12px; font-size: 20px; letter-spacing: 1px; color: #1fe08a; }
@@ -497,12 +519,101 @@
     #quick { top: calc(56px + var(--sat)); } #quick2 { top: calc(100px + var(--sat)); } .qrow { gap: 6px; }
   }
 </style>
+<link id="gfonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&amp;family=Rubik:wght@500;700;900&amp;display=swap">
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <div id="flash"></div>
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
+<div id="loading">
+  <img id="ldBg" src="assets/promo/shot.jpg" alt="">
+  <div class="ldShade"></div>
+  <div class="ldLogo"><b>KAVKAZ CARS</b><span>БЕТА 2.0</span></div>
+  <div class="ldTip" id="ldTip"></div>
+  <div class="ldBot"><div class="ldTxt"><span id="ldWhat">Загружаем машины…</span><span id="ldPct">0%</span></div><div class="ldBar"><i id="ldFill"></i></div></div>
+</div>
+<div id="news"><div id="newsWrap"><div id="newsPoster"><div style="width: 1080px; height: 1620px; position: relative; overflow: hidden; font-family: 'Rubik', sans-serif; color: #ffffff; background-color: #0a2a17; background-image: radial-gradient(rgba(31,224,138,.12) 2px, transparent 2.5px), linear-gradient(170deg, rgba(31,224,138,.28) 0%, rgba(0,0,0,.3) 38%, rgba(0,0,0,.95) 100%); background-size: 18px 18px, 100% 100%">
+
+  
+  <div style="position: absolute; left: 46px; top: 38px; background: #000000; color: #1fe08a; padding: 9px 20px; font-family: 'Russo One', sans-serif; font-size: 28px; letter-spacing: 2px; transform: skewX(-12deg) rotate(-2deg); box-shadow: 7px 7px 0 #1fe08a">БОЛЬШОЕ ОБНОВЛЕНИЕ</div>
+  <div style="position: absolute; left: 38px; top: 96px; transform: skewX(-11deg); font-family: 'Russo One', sans-serif; font-size: 104px; line-height: 1; color: #ffffff; text-shadow: 7px 7px 0 #000000, -2px -2px 0 #000000, 2px -2px 0 #000000, -2px 2px 0 #000000, 0 0 30px rgba(31,224,138,.6)">KAVKAZ CARS</div>
+  <div style="position: absolute; right: 40px; top: 196px; z-index: 2; background: linear-gradient(135deg, #5dffae, #1fe08a 50%, #0b7a40); color: #000000; border: 5px solid #000000; padding: 6px 18px 8px; font-family: 'Russo One', sans-serif; font-size: 44px; transform: skewX(-12deg) rotate(4deg); box-shadow: 8px 8px 0 #000000">БЕТА 2.0</div>
+
+  
+  <div style="position: absolute; left: 34px; top: 236px; width: 1012px; height: 520px; background: #1fe08a; clip-path: polygon(0 3%, 100% 0, 98.5% 100%, 1.5% 95%)">
+    <div style="position: absolute; inset: 8px; clip-path: polygon(0 3%, 100% 0, 98.5% 100%, 1.5% 95%); background: #000000">
+      <img src="assets/promo/shot.jpg" alt="Скриншот игры: Бумер на заснеженной улице ночного Грозного" style="width: 996px; height: 504px; object-fit: cover; object-position: 50% 42%; display: block">
+      <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,20,10,.7) 100%)"></div>
+      <svg viewBox="0 0 1000 510" width="996" height="504" style="position: absolute; inset: 0" aria-hidden="true"><circle cx="463" cy="443" r="3.1" fill="#ffffff" opacity="0.92"></circle><circle cx="476" cy="231" r="2.9" fill="#ffffff" opacity="0.76"></circle><circle cx="189" cy="411" r="2.9" fill="#ffffff" opacity="0.78"></circle><circle cx="812" cy="95" r="1.7" fill="#ffffff" opacity="0.64"></circle><circle cx="92" cy="275" r="3.8" fill="#ffffff" opacity="0.81"></circle><circle cx="42" cy="304" r="4.3" fill="#ffffff" opacity="0.93"></circle><circle cx="669" cy="378" r="3.2" fill="#ffffff" opacity="0.57"></circle><circle cx="15" cy="425" r="3.0" fill="#ffffff" opacity="0.53"></circle><circle cx="194" cy="450" r="2.1" fill="#ffffff" opacity="0.51"></circle><circle cx="475" cy="167" r="2.7" fill="#ffffff" opacity="0.88"></circle><circle cx="531" cy="119" r="3.3" fill="#ffffff" opacity="0.72"></circle><circle cx="678" cy="43" r="2.8" fill="#ffffff" opacity="0.63"></circle><circle cx="564" cy="477" r="3.9" fill="#ffffff" opacity="0.82"></circle><circle cx="322" cy="388" r="2.1" fill="#ffffff" opacity="0.63"></circle><circle cx="71" cy="288" r="3.7" fill="#ffffff" opacity="0.68"></circle><circle cx="866" cy="148" r="2.6" fill="#ffffff" opacity="0.93"></circle><circle cx="867" cy="350" r="1.4" fill="#ffffff" opacity="0.59"></circle><circle cx="932" cy="26" r="2.8" fill="#ffffff" opacity="0.94"></circle><circle cx="406" cy="214" r="1.6" fill="#ffffff" opacity="0.78"></circle><circle cx="797" cy="345" r="2.2" fill="#ffffff" opacity="0.54"></circle><circle cx="340" cy="7" r="4.3" fill="#ffffff" opacity="0.84"></circle><circle cx="120" cy="68" r="2.1" fill="#ffffff" opacity="0.55"></circle><circle cx="61" cy="238" r="3.8" fill="#ffffff" opacity="0.58"></circle><circle cx="572" cy="96" r="2.7" fill="#ffffff" opacity="0.59"></circle><circle cx="749" cy="393" r="1.8" fill="#ffffff" opacity="0.79"></circle><circle cx="119" cy="202" r="2.7" fill="#ffffff" opacity="0.60"></circle><circle cx="276" cy="442" r="4.3" fill="#ffffff" opacity="0.86"></circle><circle cx="311" cy="453" r="1.5" fill="#ffffff" opacity="0.58"></circle><circle cx="874" cy="308" r="3.3" fill="#ffffff" opacity="0.55"></circle><circle cx="149" cy="109" r="2.7" fill="#ffffff" opacity="0.50"></circle><circle cx="624" cy="168" r="3.9" fill="#ffffff" opacity="0.67"></circle><circle cx="76" cy="46" r="2.0" fill="#ffffff" opacity="0.79"></circle><circle cx="15" cy="307" r="2.5" fill="#ffffff" opacity="0.78"></circle><circle cx="130" cy="491" r="3.2" fill="#ffffff" opacity="0.87"></circle><circle cx="138" cy="443" r="2.6" fill="#ffffff" opacity="0.78"></circle><circle cx="318" cy="465" r="2.1" fill="#ffffff" opacity="0.77"></circle><circle cx="742" cy="97" r="1.9" fill="#ffffff" opacity="0.78"></circle><circle cx="567" cy="100" r="3.5" fill="#ffffff" opacity="0.67"></circle><circle cx="494" cy="309" r="1.6" fill="#ffffff" opacity="0.52"></circle><circle cx="111" cy="19" r="2.9" fill="#ffffff" opacity="0.61"></circle></svg>
+    </div>
+  </div>
+  <div style="position: absolute; left: 66px; top: 640px; background: linear-gradient(135deg, #0d3a22, #000000); border: 4px solid #1fe08a; padding: 12px 20px 14px; transform: rotate(-2.5deg); box-shadow: 7px 7px 0 #000000">
+    <div style="font-family: 'Russo One', sans-serif; font-size: 40px; line-height: 1; color: #1fe08a">В ИГРЕ ПОШЁЛ СНЕГ</div>
+    <div style="font-size: 19px; font-weight: 700; margin-top: 6px">Новые погодные условия: город белеет на глазах, дороги скользят</div>
+  </div>
+
+  
+  <div style="position: absolute; left: 34px; top: 786px; width: 500px; height: 270px; background: #1fe08a; clip-path: polygon(0 0, 100% 5%, 95% 100%, 2% 96%)">
+    <div style="position: absolute; inset: 8px; clip-path: polygon(0 0, 100% 5%, 95% 100%, 2% 96%); background: linear-gradient(160deg, #0f3d24, #000000 75%); padding: 26px 30px; box-sizing: border-box">
+      <div style="font-family: 'Russo One', sans-serif; font-size: 36px; line-height: 1; transform: skewX(-8deg)">ПНЕВМА СТАЛА<br><span style="color: #1fe08a">РЕГУЛИРУЕМОЙ</span></div>
+      <div style="display: flex; gap: 14px; align-items: center; margin-top: 18px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <svg viewBox="0 0 24 24" width="46" height="46" aria-hidden="true"><path d="M5 15l7-7 7 7" fill="none" stroke="#1fe08a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          <svg viewBox="0 0 24 24" width="46" height="46" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="#1fe08a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </div>
+        <div>
+          <div style="display: flex; gap: 8px">
+            <div style="background: #1fe08a; color: #000000; font-weight: 900; font-size: 17px; padding: 7px 12px; transform: skewX(-10deg)">ЗАД</div><div style="background: #1fe08a; color: #000000; font-weight: 900; font-size: 17px; padding: 7px 12px; transform: skewX(-10deg)">ВСЯ</div><div style="background: #1fe08a; color: #000000; font-weight: 900; font-size: 17px; padding: 7px 12px; transform: skewX(-10deg)">ПЕРЕД</div>
+          </div>
+          <div style="font-size: 17px; font-weight: 700; margin-top: 10px; opacity: .9; max-width: 300px">Опускай только зад, только перед или всю машину</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
+  <div style="position: absolute; left: 552px; top: 780px; width: 494px; height: 282px; background: #1fe08a; clip-path: polygon(4% 0, 100% 0, 100% 94%, 0 100%)">
+    <div style="position: absolute; inset: 8px; clip-path: polygon(4% 0, 100% 0, 100% 94%, 0 100%); background: linear-gradient(200deg, #000000 25%, #0f3d24); padding: 26px 24px 0 44px; box-sizing: border-box">
+      <div style="font-family: 'Russo One', sans-serif; font-size: 36px; line-height: 1; transform: skewX(-8deg)">НОВЫЙ<br><span style="color: #1fe08a">РУЛЬ</span></div>
+      <div style="font-size: 17px; font-weight: 700; margin-top: 12px; max-width: 200px; opacity: .9">Тюнинг-руль: плоский низ, перфорация, красная строчка</div>
+    </div>
+  </div>
+  <img src="assets/promo/wheel.png" alt="Новый руль из игры" style="position: absolute; left: 812px; top: 806px; width: 250px; height: 250px; transform: rotate(-12deg); filter: drop-shadow(8px 10px 0 rgba(0,0,0,.6))">
+
+  
+  <div style="position: absolute; left: 34px; top: 1082px; width: 1012px; height: 168px; background: #1fe08a; clip-path: polygon(0 6%, 100% 0, 99% 100%, 1% 100%)">
+    <div style="position: absolute; inset: 8px; clip-path: polygon(0 6%, 100% 0, 99% 100%, 1% 100%); background: linear-gradient(100deg, #0f3d24, #000000 60%); padding: 26px 34px; box-sizing: border-box; display: flex; align-items: center; gap: 30px">
+      <svg viewBox="0 0 100 60" width="150" height="90" aria-hidden="true"><path d="M10 55 A40 40 0 0 1 90 55" fill="none" stroke="#24302a" stroke-width="10"></path><path d="M10 55 A40 40 0 0 1 78 26" fill="none" stroke="#1fe08a" stroke-width="10"></path><path d="M50 55 L74 24" stroke="#ffffff" stroke-width="4" stroke-linecap="round"></path><circle cx="50" cy="55" r="5" fill="#ffffff"></circle></svg>
+      <div>
+        <div style="font-family: 'Russo One', sans-serif; font-size: 38px; line-height: 1; transform: skewX(-8deg)">ИГРА СТАЛА <span style="color: #1fe08a">ЛЕГЧЕ</span></div>
+        <div style="font-size: 19px; font-weight: 700; margin-top: 8px; opacity: .9">Оптимизация: на слабых телефонах играется ещё лучше, кортеж не тормозит</div>
+      </div>
+    </div>
+  </div>
+
+  
+  <div style="position: absolute; left: 34px; top: 1274px; width: 1012px; height: 196px; background: #1fe08a; clip-path: polygon(1% 0, 99% 7%, 100% 100%, 0 94%)">
+    <div style="position: absolute; inset: 8px; clip-path: polygon(1% 0, 99% 7%, 100% 100%, 0 94%); background: linear-gradient(180deg, #0f3d24, #000000); padding: 20px 30px; box-sizing: border-box">
+      <div style="font-family: 'Russo One', sans-serif; font-size: 34px; line-height: 1; transform: skewX(-8deg)">БОЛЬШОЙ <span style="color: #1fe08a">ВЫБОР МАШИН</span></div>
+    </div>
+  </div>
+  <div style="position: absolute; left: 40px; top: 1330px; width: 1000px; display: flex; align-items: flex-end; justify-content: space-between">
+    <img src="assets/promo/priora.png" alt="Приора" style="width: 238px; filter: drop-shadow(6px 7px 0 rgba(0,0,0,.6))">
+    <img src="assets/promo/vaz.png" alt="Жигули" style="width: 232px; filter: drop-shadow(6px 7px 0 rgba(0,0,0,.6))">
+    <img src="assets/promo/s63.png" alt="Купе" style="width: 262px; filter: drop-shadow(6px 7px 0 rgba(0,0,0,.6))">
+    <img src="assets/promo/prado.png" alt="Внедорожник" style="width: 246px; filter: drop-shadow(6px 7px 0 rgba(0,0,0,.6))">
+  </div>
+
+  
+  <div style="position: absolute; left: 34px; top: 1494px; width: 1012px; background: linear-gradient(90deg, #b3141b, #e0262b 50%, #b3141b); border: 4px solid #000000; padding: 14px 24px; box-sizing: border-box; display: flex; align-items: center; gap: 18px; transform: rotate(-1deg); box-shadow: 7px 7px 0 #000000">
+    <svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><path d="M12 2.5 22.5 21h-21z" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-linejoin="round"></path><path d="M12 9v6M12 17.6v.4" stroke="#000000" stroke-width="2.6" stroke-linecap="round"></path></svg>
+    <div>
+      <div style="font-family: 'Russo One', sans-serif; font-size: 30px; line-height: 1; letter-spacing: 1px">ВНИМАНИЕ! ИГРА ЕЩЁ В РАЗРАБОТКЕ</div>
+      <div style="font-size: 18px; font-weight: 700; margin-top: 6px">Данная версия не является конечной · Бета 2.0</div>
+    </div>
+  </div>
+</div></div></div><button id="newsX" aria-label="Закрыть">Понятно, погнали</button></div>
 <div id="ctlAsk" class="glass"><h3>Новое управление</h3>
   <p>Кнопки стоят по-новому: руль слева, педали справа, редкие кнопки — за краем экрана (стрелка ‹). Расставить всё под себя?</p>
   <button class="pmBig" id="caKeep">Оставить как есть</button>
