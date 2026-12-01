@@ -952,6 +952,7 @@ function buildGrozny(asphaltMap, lowSpec) {
       }
     });
     const seatM = new THREE.MeshStandardMaterial({ map: txx(seatC, 14, 1), roughness: 0.85, side: THREE.DoubleSide });
+    seatM.userData.snowMul = 0;   // нарисованная толпа на трибунах не заметается снегом
     ell(new THREE.CylinderGeometry(0.98, 0.64, H - 2.4, 96, 1, true, Math.PI + 0.13, Math.PI * 2 - 0.26), seatM, 0.6 + (H - 2.4) / 2);
     // поле с разметкой
     const pitchC = cvx(512, 340, (g, w, h) => {
@@ -1027,16 +1028,16 @@ function buildGrozny(asphaltMap, lowSpec) {
       rect(road, sx - tw / 2, tz0 - 12, sx + tw / 2, tz1 + 2);      // асфальт к тоннелю
       arena = { x: sx, z: sz, a: A * 0.62, b: Bz * 0.62 }; }
     // болельщики на трибунах (в зелёном и белом): сидят; когда дрифтишь на поле — встают и хлопают
-    for (const rr of [0.69, 0.76, 0.83, 0.9]) {
-      const y = 0.6 + (rr - 0.64) / 0.34 * (H - 2.4), n = Math.round((lowSpec ? 30 : 44) * rr);
+    for (const rr of [0.68, 0.725, 0.77, 0.815, 0.86, 0.905]) {   // 6 рядов, почти без пустых мест
+      const y = 0.6 + (rr - 0.64) / 0.34 * (H - 2.4), n = Math.round((lowSpec ? 36 : 52) * rr);
       for (let k = 0; k < n; k++) {
-        const a = (k + 0.5) / n * Math.PI * 2 + rr * 3; if (Math.abs(Math.atan2(Math.sin(a - Math.PI * 1.5), Math.cos(a - Math.PI * 1.5))) < 0.25 || rnd() < 0.25) continue;
+        const a = (k + 0.5) / n * Math.PI * 2 + rr * 3; if (Math.abs(Math.atan2(Math.sin(a - Math.PI * 1.5), Math.cos(a - Math.PI * 1.5))) < 0.25 || rnd() < 0.1) continue;
         const x = sx + Math.cos(a) * A * rr, z = sz + Math.sin(a) * Bz * rr;
         extraCrowd.push({ x, z, y, kind: 'fan', h: Math.atan2(sx - x, sz - z), fanCol: rnd() < 0.65 ? 0x1f8a43 : 0xf2f2f2, women: 0.15, kids: 0.1 });
       }
     }
     // болельщики у входов, стоянка
-    for (const dx of [-28, 28]) { const ez = sz - Bz * Math.sqrt(1 - (dx / A) ** 2) - 7; for (let k = 0; k < 5; k++) extraCrowd.push({ x: sx + dx + (k - 2) * 1.1, z: ez - (k % 2), kind: k % 2 ? 'talk' : 'stand', tx: sx + dx, tz: ez + 4, women: 0.15, kids: 0.2 }); }
+    if (false) for (const dx of [-28, 28]) { const ez = sz - Bz * Math.sqrt(1 - (dx / A) ** 2) - 7; for (let k = 0; k < 5; k++) extraCrowd.push({ x: sx + dx + (k - 2) * 1.1, z: ez - (k % 2), kind: k % 2 ? 'talk' : 'stand', tx: sx + dx, tz: ez + 4, women: 0.15, kids: 0.2 }); }
   }
 
   // ---------------- зелень ----------------
@@ -1082,6 +1083,10 @@ function buildGrozny(asphaltMap, lowSpec) {
     }
   }
   yardTrees.forEach((p) => trees.push(p));
+  {   // у въезда на арену и на её площади деревьев нет (стояли прямо у тоннеля)
+    const inArena = ([x, z]) => x > 14 && x < 138 && z > 138 && z < 286;
+    for (const L of [trees, btrees, bushes]) for (let i = L.length - 1; i >= 0; i--) if (inArena(L[i])) L.splice(i, 1);
+  }
   distTrees.forEach((p) => btrees.push(p)); bigFount.forEach((p) => fountains.push(p));
   parkRects.forEach(([x0, z0, x1, z1]) => { for (let k = 0; k < (x1 - x0) * (z1 - z0) / 220; k++) { const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0); if (freeAt(x, z, 1.5)) trees.push([x, z]); } });
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
@@ -1332,7 +1337,8 @@ function buildGrozny(asphaltMap, lowSpec) {
   if (lezgSpot) circles.push([lezgSpot[0], lezgSpot[1], 3]);
   // старт: проспект Кадырова, правая полоса, лицом на север, к перекрёстку с Путина
   // жизнь во дворах между домами и башнями: площадки, нарды, лавочки, футбол, гаражи, прохожие, зимой — снеговики
-  const yardL = yardLife(group, freeAt, boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
+  const yardAvoid = (x, z) => (x > 10 && x < 142 && z > 134 && z < 290) || Math.hypot(x + 80, z + 65) < 70 || Math.hypot(x + 81, z - 83) < 60;   // арена, «Сердце Чечни», молл — без дворовых площадок
+  const yardL = yardLife(group, (x, z, r) => !yardAvoid(x, z) && freeAt(x, z, r), boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
   const update0 = update;
   return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
 }

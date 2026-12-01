@@ -449,7 +449,7 @@
   }
   const traffic = new Traffic(scene, loadGlbUrl);
   const peds = new Pedestrians(scene); traffic.peds = peds;
-  const crowds = new Crowds(scene);   // люди на местах: выступления, кафе, остановки
+  const crowds = new Crowds(scene, isTouch ? 200 : 300);   // люди на местах: выступления, кафе, остановки
   // ---- режим «Шашки» ----
   // кнопка «Назад» в Android-версии: закрыть окно → в гараж → свернуть приложение
   window.__androidBack = () => {

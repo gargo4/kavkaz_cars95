@@ -113,7 +113,7 @@ class Pedestrians {
   constructor(scene) {
     this.scene = scene; this.peds = []; this.max = 0; this.lanes = null; this.t = 0;
     const N = this.cap = 80;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }); mat.userData.snowMul = 0;
     const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);   // буфер цветов на всех (setColorAt создаёт его по count, а count = 0 → были чёрные)
       m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
@@ -271,10 +271,10 @@ class Pedestrians {
 // kind: flip — сальто назад; lezg / lezgF — танцоры лезгинки (ходят по кругу); clap — хлопают; film — снимают на телефон;
 //       talk — болтают; sit — сидят; stand — стоят; run — дети бегают кругами
 class Crowds {
-  constructor(scene) {
+  constructor(scene, cap = 110) {
     this.scene = scene; this.list = []; this.t = 0; this.watch = null; this.cheer = 0;   // cheer > 0 — болельщики на трибунах встают и хлопают
-    const N = this.cap = 110;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const N = this.cap = cap;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }); mat.userData.snowMul = 0;   // люди не белеют от снега
     const mk = (geo) => { const m = new THREE.InstancedMesh(geo, mat, N);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);
       m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
