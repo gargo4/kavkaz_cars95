@@ -6760,13 +6760,16 @@ class Balloons {
       const sp = spots[i % spots.length], loc = new THREE.Vector3(sp[0], sp[1], sp[2]);
       const w = loc.clone().applyMatrix4(o.matrixWorld), len = 1.1 + Math.random() * 0.7;
       const p = w.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, len, (Math.random() - 0.5) * 0.4));
-      const k = this.list.length; this.mesh.setColorAt(k, new THREE.Color(colors[i % colors.length]));
-      this.list.push({ car, loc, p, pp: p.clone(), len, ph: Math.random() * 6 });
+      const k = this.list.length, col = new THREE.Color(colors[i % colors.length]); this.mesh.setColorAt(k, col);
+      this.list.push({ car, loc, p, pp: p.clone(), len, ph: Math.random() * 6, col });
     }
     this.mesh.instanceColor.needsUpdate = true;
   }
   clear() { this.list = []; this.mesh.count = 0; this.lines.geometry.setDrawRange(0, 0); }
   update(dt, t) {
+    // машина уехала/убрана со сцены — её шарики тоже убираем (раньше они оставались висеть в воздухе)
+    const alive = this.list.filter((B) => B.car && B.car.obj && B.car.obj.parent);
+    if (alive.length !== this.list.length) { this.list = alive; alive.forEach((B, i) => this.mesh.setColorAt(i, B.col)); this.mesh.instanceColor.needsUpdate = true; this.lines.geometry.setDrawRange(0, alive.length * 2); }
     const a = this._a, P = this.lines.geometry.attributes.position.array, dt2 = Math.min(dt, 0.033) ** 2;
     this.list.forEach((B, i) => {
       B.car.obj.updateMatrixWorld(); a.copy(B.loc).applyMatrix4(B.car.obj.matrixWorld);
@@ -6867,8 +6870,9 @@ function mergeCar(root) {
     const m = o.material; if (!m || Array.isArray(m) || o.userData.fx || /^emblem/.test(o.name) || m.name === 'emblem') continue;
     if ((m.transparent && m.map) || m.polygonOffset || (m.map && m.map.isCanvasTexture)) continue;   // наклейки, ливрея ДПС — оставляем как есть
     if (o.isSkinnedMesh || o.isInstancedMesh) continue;
-    const space = wheelOf(o) || root;
-    const col = (m.color ? m.color.clone() : new THREE.Color(1, 1, 1)); const tc = m.map ? texAvgColor(m.map) : null; if (tc) col.multiply(tc);
+    if (wheelOf(o)) continue;   // колёса не трогаем: у шин/дисков свои текстуры (иначе колёса белели)
+    const space = root;
+    const col = (m.color ? m.color.clone() : new THREE.Color(1, 1, 1)); const tc = m.map ? texAvgColor(m.map) : null; if (tc) col.multiply(tc); else if (m.map) col.multiplyScalar(0.35);   // текстуру не прочитали — лучше тёмное, чем белое
     if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.3 && !m.map) col.lerp(m.emissive, 0.5);
     if (m.name === 'paint' && space === root) take(space, 'paint', o, null, m);
     else if (m.transparent || m.opacity < 0.95) take(space, 'glass', o, col, null);
