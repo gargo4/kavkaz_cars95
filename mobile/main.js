@@ -851,6 +851,8 @@
     if (typeof resize === 'function') resize();
   }
 
+  // острота руля (настройки → управление): меньше — плавнее и точнее, больше — резче
+  let steerSens = 1; try { steerSens = +localStorage.getItem('steerSens') || 1; } catch (_) { /* ок */ }
   function readInput() {
     // на механике стрелки вверх/вниз — передачи, газ и тормоз — W/S
     const up = keys.has('KeyW') || (!manual && keys.has('ArrowUp')) || act.has('gas');
@@ -860,7 +862,7 @@
     return {
       gas: up ? 1 : 0,
       brake: dn ? 1 : 0,
-      steer: clamp((l ? 1 : 0) - (r ? 1 : 0) + analog, -1, 1),
+      steer: clamp(((l ? 1 : 0) - (r ? 1 : 0) + analog) * steerSens, -1, 1),
       handbrake: keys.has('Space') || act.has('hb') ? 1 : 0,
       rideUp: keys.has('KeyE') || act.has('rideUp'),
       rideDown: keys.has('KeyQ') || act.has('rideDown'),
@@ -1488,8 +1490,10 @@
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
   $('gSettings').addEventListener('click', () => openSettings(true));
   $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
-  $('settingsClose').addEventListener('click', () => openSettings(false));
-  $('settingsX').addEventListener('click', () => openSettings(false));
+  const closeSettings = () => { openSettings(false); if (mode === 'drive') $('pauseMenu').classList.add('show'); };   // в поездке — обратно в меню паузы
+  $('settingsClose').addEventListener('click', closeSettings);
+  $('settingsX').addEventListener('click', closeSettings);
+  $('sheetX').addEventListener('click', () => { setSheet(false); if (mode === 'drive') $('pauseMenu').classList.add('show'); });
   document.querySelectorAll('.stb').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.stb').forEach((x) => x.classList.toggle('sel', x === b));
     document.querySelectorAll('.spane').forEach((x) => { x.classList.toggle('sel', x.dataset.sp === b.dataset.sp); });
@@ -2014,6 +2018,12 @@
     $('paints').appendChild(b);
   });
   document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.addEventListener('click', () => setCtlMode(b.dataset.mode)));
+  {
+    const r = $('steerSens'), o = $('steerSensOut');
+    const show = () => { o.textContent = steerSens < 0.85 ? 'плавно' : steerSens > 1.15 ? 'резко' : 'обычно'; };
+    r.value = steerSens; show();
+    r.addEventListener('input', () => { steerSens = +r.value; try { localStorage.setItem('steerSens', steerSens); } catch (_) { /* ок */ } show(); });
+  }
   $('drive').addEventListener('change', (e) => { tune.drive = e.target.value || null; refreshUI(); });
   function refreshUI() {
     for (const key in sliderEls) { sliderEls[key].inp.value = tune[key]; sliderEls[key].out.textContent = tune[key].toFixed(2); }

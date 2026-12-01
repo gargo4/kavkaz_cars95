@@ -356,6 +356,23 @@
   .bigbtn { flex: 1; padding: 12px 10px !important; font-weight: 700; font-size: 14px !important; border-radius: 12px !important; }
 
   /* ---------- окно настроек ---------- */
+  /* настройки: понятнее на телефоне */
+  #settings .stabs, #settings .stabs * { touch-action: pan-x; }
+  .modeCards .chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-width: 150px; }
+  .modeCards .chip b { font-size: 14px; } .modeCards .chip small { font-size: 11px; opacity: .7; font-weight: 500; }
+  #settings input[type=range] { height: 30px; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #settings { padding: 6px; }
+    #settings .box { width: min(860px, 100%) !important; height: 100%; max-height: none !important; display: grid !important; grid-template-columns: 150px 1fr; grid-template-rows: auto 1fr auto; }
+    #settings .shead { grid-column: 1 / -1; padding: 8px 12px 4px; }
+    #settings .stabs { grid-row: 2; flex-direction: column; overflow-y: auto; overflow-x: hidden; border-bottom: 0; border-right: 1px solid var(--line); padding: 4px 8px; touch-action: pan-y; }
+    #settings .stabs, #settings .stabs * { touch-action: pan-y; }
+    #settings .stb { width: 100%; text-align: left; padding: 10px 12px; }
+    #settings .spane { grid-row: 2; grid-column: 2; }
+    #settingsClose { grid-column: 1 / -1; }
+    .modeCards .chip { min-width: 0; flex: 1 1 30%; }
+  }
+  body.touch .pcOnly { display: none !important; }
   #settings { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; }
   #settings.open { display: flex; }
   /* настройки: вкладки сверху (липкие), на телефоне — окно почти во весь экран */
@@ -540,6 +557,7 @@
 
 <div id="sheet" class="glass">
   <div class="chips ingame" style="margin-bottom:4px">
+    <button class="chip bigbtn" id="sheetX">✕ Закрыть</button>
     <button class="chip bigbtn" id="toGarage">⌂ В гараж</button>
     <button class="chip bigbtn" id="toSettings">⚙ Настройки</button>
   </div>
@@ -705,16 +723,21 @@
       <button class="stb sel" data-sp="ctl">🎮 Управление</button><button class="stb" data-sp="gfx">🖥 Графика</button><button class="stb" data-sp="snd">🔊 Звук</button><button class="stb" data-sp="world">🏙 Мир</button><button class="stb pcOnly" data-sp="keys">⌨ ПК</button>
     </div>
     <div class="spane sel" data-sp="ctl">
-<div class="card"><h3><i>🎮</i>Управление на телефоне</h3>
-    <div class="chips" id="ctlmodes">
-      <button class="chip" data-mode="arrows">Стрелки</button>
-      <button class="chip" data-mode="wheel">Руль</button>
-      <button class="chip" data-mode="strip">Полоса</button>
+<div class="card"><h3><i>🎮</i>Как рулить</h3>
+    <div class="chips modeCards" id="ctlmodes">
+      <button class="chip" data-mode="arrows"><b>◀ ▶ Стрелки</b><small>две кнопки: влево и вправо</small></button>
+      <button class="chip" data-mode="wheel"><b>☸ Руль</b><small>крути пальцем, 3 оборота до упора</small></button>
+      <button class="chip" data-mode="strip"><b>⟷ Полоса</b><small>веди пальцем влево-вправо</small></button>
     </div>
-    <div style="margin-top:10px;font-size:13px;opacity:.85">⚙ Коробка передач</div>
+    <div class="row" style="margin-top:10px"><label><span>Острота руля</span><output id="steerSensOut"></output></label><input type="range" id="steerSens" min="0.6" max="1.4" step="0.05"></div>
+    </div>
+<div class="card"><h3><i>⚙</i>Коробка передач</h3>
     <div class="chips transModes" style="margin-top:6px"></div>
+    </div>
+<div class="card"><h3><i>✋</i>Кнопки на экране</h3>
+    <div class="chips"><button class="chip" id="editCtl">✋ Передвинуть кнопки и спидометр</button><button class="chip" id="resetCtl">↺ Вернуть как было</button></div>
     <div class="chips" style="margin-top:8px"><button class="chip" id="remoteTgl">📟 Пульт СГУ: вкл</button></div>
-    <div class="chips" style="margin-top:8px"><button class="chip" id="editCtl">✋ Расставить кнопки и спидометр</button><button class="chip" id="resetCtl">↺ Как было</button></div></div>
+    <div class="hint" style="margin:6px 0 0">Нажми «Передвинуть», перетащи любую кнопку пальцем, потом «Готово». Пауза — кнопка ⚙ справа сверху или «Назад» на телефоне.</div></div>
 <div class="card"><h3><i>🎥</i>Камера</h3>
     <div class="row"><label><span>Расстояние до машины</span><output id="camOut"></output></label><input type="range" id="camZoom" min="0.6" max="1.6" step="0.01"></div></div>
     </div>
@@ -8269,6 +8292,8 @@ class Music {
     if (typeof resize === 'function') resize();
   }
 
+  // острота руля (настройки → управление): меньше — плавнее и точнее, больше — резче
+  let steerSens = 1; try { steerSens = +localStorage.getItem('steerSens') || 1; } catch (_) { /* ок */ }
   function readInput() {
     // на механике стрелки вверх/вниз — передачи, газ и тормоз — W/S
     const up = keys.has('KeyW') || (!manual && keys.has('ArrowUp')) || act.has('gas');
@@ -8278,7 +8303,7 @@ class Music {
     return {
       gas: up ? 1 : 0,
       brake: dn ? 1 : 0,
-      steer: clamp((l ? 1 : 0) - (r ? 1 : 0) + analog, -1, 1),
+      steer: clamp(((l ? 1 : 0) - (r ? 1 : 0) + analog) * steerSens, -1, 1),
       handbrake: keys.has('Space') || act.has('hb') ? 1 : 0,
       rideUp: keys.has('KeyE') || act.has('rideUp'),
       rideDown: keys.has('KeyQ') || act.has('rideDown'),
@@ -8906,8 +8931,10 @@ class Music {
   const openSettings = (on) => { $('settings').classList.toggle('open', on); };
   $('gSettings').addEventListener('click', () => openSettings(true));
   $('toSettings').addEventListener('click', () => { setSheet(false); openSettings(true); });
-  $('settingsClose').addEventListener('click', () => openSettings(false));
-  $('settingsX').addEventListener('click', () => openSettings(false));
+  const closeSettings = () => { openSettings(false); if (mode === 'drive') $('pauseMenu').classList.add('show'); };   // в поездке — обратно в меню паузы
+  $('settingsClose').addEventListener('click', closeSettings);
+  $('settingsX').addEventListener('click', closeSettings);
+  $('sheetX').addEventListener('click', () => { setSheet(false); if (mode === 'drive') $('pauseMenu').classList.add('show'); });
   document.querySelectorAll('.stb').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.stb').forEach((x) => x.classList.toggle('sel', x === b));
     document.querySelectorAll('.spane').forEach((x) => { x.classList.toggle('sel', x.dataset.sp === b.dataset.sp); });
@@ -9432,6 +9459,12 @@ class Music {
     $('paints').appendChild(b);
   });
   document.querySelectorAll('#ctlmodes .chip').forEach((b) => b.addEventListener('click', () => setCtlMode(b.dataset.mode)));
+  {
+    const r = $('steerSens'), o = $('steerSensOut');
+    const show = () => { o.textContent = steerSens < 0.85 ? 'плавно' : steerSens > 1.15 ? 'резко' : 'обычно'; };
+    r.value = steerSens; show();
+    r.addEventListener('input', () => { steerSens = +r.value; try { localStorage.setItem('steerSens', steerSens); } catch (_) { /* ок */ } show(); });
+  }
   $('drive').addEventListener('change', (e) => { tune.drive = e.target.value || null; refreshUI(); });
   function refreshUI() {
     for (const key in sliderEls) { sliderEls[key].inp.value = tune[key]; sliderEls[key].out.textContent = tune[key].toFixed(2); }
