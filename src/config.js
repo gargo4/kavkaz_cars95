@@ -45,6 +45,20 @@ export const CARS = {
     strobes: [[0.22, 0.93, 2.127, 0, 0, 1], [-0.22, 0.93, 2.118, 0, 0, 1], [0.36, 0.55, 2.249, 0, 0, 1], [-0.36, 0.55, 2.249, 0, 0, 1]],
     credit: '«Mersedes-Benz G63 AMG» — Black Snow, CC BY 4.0 (упрощена)',
   }),
+  rangerover: car({
+    dance: true,   // пневма как у настоящего L460
+    plates: { front: [0, 0.6, 2.25], rear: [0, 0.78, -2.565] },
+    defaultPaint: 'Чёрный',
+    engine: { type: 'v8', idle: 650, red: 6200, rough: 0.35, res: 110, lp: 1000, vol: 1.15, pops: true, turbo: true },
+    exhaust: [[0.55, 0.3, -2.45, 0, 0, -1], [-0.55, 0.3, -2.45, 0, 0, -1]],
+    name: 'Рендж Ровер', drive: 'AWD', mass: 2500, a: 1.478, b: 1.478, track: 1.666, hcg: 0.8,
+    wheelR: 0.402, power: 215000, peakForce: 12000, vmax: 58, brake: 22000, mu: 1.0,
+    kF: 38000, kR: 38000, cF: 4100, cR: 4100, arbF: 36000, arbR: 30000,
+    length: 5.0, width: 2.05, height: 1.87, color: 0x0d0d0f, hopSpeed: 2.8,
+    model: 'assets/cars/rangerover.glb',
+    strobes: [[0.26, 0.97, 2.17, 0, 0, 1], [-0.26, 0.97, 2.17, 0, 0, 1], [0.42, 0.5, 2.25, 0, 0, 1], [-0.42, 0.5, 2.25, 0, 0, 1]],
+    credit: '«2022 Land Rover Range Rover» — tonielpro520, CC BY 4.0 (sketchfab.com/tonielpro520; значки убраны)',
+  }),
   priora: car({
     plates: { front: [0, 0.397, 2.12], rear: [0, 0.709, -2.149] },
     defaultPaint: 'Белый',
@@ -174,7 +188,7 @@ export const CARS = {
   }),
 };
 
-export const CAR_ORDER = ['vaz2107', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'bumer', 'changan', 'skoda_dps'];
+export const CAR_ORDER = ['vaz2107', 'niva', 'camry70', 's63', 'prado', 'priora', 'gelik', 'rangerover', 'bumer', 'changan', 'skoda_dps'];
 
 // Цвета кузова (множитель к серой текстуре краски; для машин-заготовок — сам цвет)
 export const PAINTS = [
