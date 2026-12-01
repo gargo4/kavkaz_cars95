@@ -204,6 +204,24 @@ function addEmblems(root, key) {
   const d = e[4], geo = _embGeo[d] || (_embGeo[d] = new THREE.CircleGeometry(d / 2, 28));
   const f = new THREE.Mesh(geo, emblemMaterial()); f.name = 'emblem_f'; f.position.set(0, e[0], e[1]); root.add(f);
   const r = new THREE.Mesh(geo, emblemMaterial()); r.name = 'emblem_r'; r.position.set(0, e[2], e[3]); r.rotation.y = Math.PI; root.add(r);
+  if (key.indexOf('c_') === 0) wheelEmblems(root);
+}
+// значок «K» и на центральных колпачках колёс (там тоже были заводские логотипы): луч снаружи к центру колеса
+function wheelEmblems(root) {
+  root.updateMatrixWorld(true);
+  const rc = new THREE.Raycaster(), geo = _embGeo.w || (_embGeo.w = new THREE.CircleGeometry(0.038, 20)), c = new THREE.Vector3(), b = new THREE.Box3();
+  for (const nm of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
+    const w = root.getObjectByName(nm); if (!w) continue;
+    b.setFromObject(w); b.getCenter(c); const side = c.x >= 0 ? 1 : -1;
+    const meshes = []; w.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    rc.set(new THREE.Vector3(c.x + side * 1.5, c.y, c.z), new THREE.Vector3(-side, 0, 0));
+    const h = rc.intersectObjects(meshes, false)[0]; if (!h) continue;
+    const m = new THREE.Mesh(geo, emblemMaterial()); m.name = 'emblem_w';
+    const p = h.point.clone(); p.x += side * 0.004; w.worldToLocal(p); m.position.copy(p);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, side > 0 ? Math.PI / 2 : -Math.PI / 2, 0));
+    const wq = new THREE.Quaternion(); w.getWorldQuaternion(wq); m.quaternion.copy(wq.invert().multiply(q));
+    w.add(m);
+  }
 }
 
 // ---- склейка машины трафика в несколько мешей (главная оптимизация для телефонов) ----

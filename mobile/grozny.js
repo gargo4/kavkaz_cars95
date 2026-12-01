@@ -1316,6 +1316,7 @@ function buildGrozny(asphaltMap, lowSpec) {
     if (mosqueMat) { mosqueMat.emissive.setRGB(0.55, 0.52, 0.45).multiplyScalar(n * 0.9); }   // мечеть подсвечена
     skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65);
   };
+  asph.userData.snowMul = 0.4;   // снег на проезжей части — серая каша, не белое поле
   const setWet = (k) => { asph.roughness = 0.9 - 0.62 * k; asph.metalness = 0.15 * k; asph.color.setScalar(1 - 0.38 * k); asph.envMapIntensity = 1 + 1.5 * k; walkM.roughness = 0.95 - 0.5 * k; walkM.color.setScalar(1 - 0.3 * k); };
 
   // полосы для трафика и тротуары для людей (тот же формат, что у Гудермеса)

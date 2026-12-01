@@ -13,6 +13,7 @@ const SNOW_U = { value: 0 };
     if (prev) prev.call(this, shader, r);
     if (shader.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
     shader.uniforms.uSnow = SNOW_U;
+    shader.uniforms.uSnowMul = { value: this.userData && this.userData.snowMul != null ? this.userData.snowMul : 1 };   // дороги: меньше снега, каша
     if (shader.vertexShader.indexOf('#include <project_vertex>') >= 0) {
       shader.vertexShader = 'varying vec3 vSnowW;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 snW = vec4(transformed, 1.0);
@@ -21,13 +22,15 @@ const SNOW_U = { value: 0 };
         #endif
         vSnowW = (modelMatrix * snW).xyz;`);
     }
-    shader.fragmentShader = 'uniform float uSnow;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    shader.fragmentShader = 'uniform float uSnow;\nuniform float uSnowMul;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (uSnow > 0.001) {
         vec3 snN = inverseTransformDirection(normal, viewMatrix);
         // неровный покров: крупные проплешины + мелкие пятна (снег не ложится ровной заливкой)
         float snP = snNoise(vSnowW.xz * 0.12) * 0.65 + snNoise(vSnowW.xz * 0.9) * 0.35;
-        float snK = uSnow * smoothstep(0.28, 0.78, snN.y) * smoothstep(0.18, 0.55, snP + uSnow * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snK);
+        float snK = uSnow * smoothstep(0.28, 0.78, snN.y) * smoothstep(0.18, 0.55, snP + uSnow * 0.35 * uSnowMul) * (0.45 + 0.55 * uSnowMul);
+        float snF = snNoise(vSnowW.xz * 3.1);
+        vec3 snC = mix(vec3(0.58, 0.6, 0.63), vec3(0.86, 0.9, 0.97), uSnowMul) * (0.9 + 0.12 * snF);   // на дорогах — серая каша, во дворах — белый снег с фактурой
+        diffuseColor.rgb = mix(diffuseColor.rgb, snC, snK);
         #ifdef STANDARD
           roughnessFactor = mix(roughnessFactor, 0.85, snK); metalnessFactor = mix(metalnessFactor, 0.0, snK);
         #endif
@@ -36,7 +39,7 @@ const SNOW_U = { value: 0 };
 })();
 class Snow {
   constructor(scene, lowSpec) {
-    this.N = lowSpec ? 900 : 2200; this.box = [60, 26, 60]; this.k = 0; this.cover = 0;
+    this.N = lowSpec ? 1300 : 2800; this.box = [60, 26, 60]; this.k = 0; this.cover = 0;
     const g = new THREE.BufferGeometry(), pos = new Float32Array(this.N * 3);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.attributes.position.setUsage(THREE.DynamicDrawUsage);
     this.fl = new Float32Array(this.N * 4);   // x, y, z, фаза покачивания
@@ -44,7 +47,7 @@ class Snow {
     const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d');
     const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.fillRect(0, 0, 32, 32);
-    this.mesh = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: lowSpec ? 0.16 : 0.12, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true, color: 0xffffff }));
+    this.mesh = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: lowSpec ? 0.26 : 0.2, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true, color: 0xffffff }));
     this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh); this.t = 0;
   }
   // on — идёт ли снег; show — рисовать ли снежинки (в гараже нет)

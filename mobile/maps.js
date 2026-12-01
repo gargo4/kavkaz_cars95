@@ -1551,6 +1551,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
   };
   // мокрый асфальт: темнее и блестит (отражает небо и фары)
+  asph.userData.snowMul = 0.4;
   const setWet = (k) => {
     asph.roughness = 0.9 - 0.62 * k; asph.metalness = 0.15 * k; asph.color.setScalar(1 - 0.38 * k); asph.envMapIntensity = 1 + 1.5 * k;
     walkM.roughness = 0.95 - 0.5 * k; walkM.color.setScalar(1 - 0.3 * k);

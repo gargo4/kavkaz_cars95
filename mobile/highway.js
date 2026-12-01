@@ -28,6 +28,7 @@ function buildHighway(asphaltMap, lowSpec) {
     else g.fillRect(X(0) - lw / 2, 0, lw, 128);
   });
   const roadM = new THREE.MeshStandardMaterial({ map: tex(roadC(false), 1, LEN / 12), roughness: 0.92 });
+  roadM.userData.snowMul = 0.35;
   const roadTex = { one: roadM.map, two: tex(roadC(true), 1, LEN / 12) };
   const roll = new THREE.Group(); group.add(roll);   // всё «катящееся» — сдвигается шагами по 36 м
   { const g = new THREE.PlaneGeometry(2 * HW.HALF, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, roadM); m.position.set(0, 0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
