@@ -2670,6 +2670,7 @@ class Atlas {
           litMask = clamp((1.0 - texelColor.a) * 2.4, 0.0, 1.0); texelColor.a = 1.0;
           texelColor = mapTexelToLinear(texelColor);
           diffuseColor *= texelColor;`);
+      THREE.Material.prototype.onBeforeCompile.call(m, sh);   // снежный покров и для домов из атласа
     };
     m.customProgramCacheKey = () => 'atlas' + ts.join();
     return m;
@@ -6224,6 +6225,62 @@ function autoCrowds(lanes, n, avoid) {
 // мелодичные клаксоны, наклейки/полосы/крыша/диски на машине.
 
 // ---------------- Дождь ----------------
+// ---------------- Снег ----------------
+// 1) снежинки вокруг камеры; 2) «снежный покров»: во все освещаемые материалы добавлен общий параметр uSnow —
+//    всё, что смотрит вверх (дороги, крыши, газоны, капоты и крыши машин), белеет. Покров нарастает ~7 с, тает ~12 с.
+const SNOW_U = { value: 0 };
+(function patchSnow() {
+  const prev = THREE.Material.prototype.onBeforeCompile;
+  THREE.Material.prototype.onBeforeCompile = function (shader, r) {
+    if (prev) prev.call(this, shader, r);
+    if (shader.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
+    shader.uniforms.uSnow = SNOW_U;
+    shader.fragmentShader = 'uniform float uSnow;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (uSnow > 0.001) {
+        vec3 snN = inverseTransformDirection(normal, viewMatrix);
+        float snK = uSnow * smoothstep(0.28, 0.78, snN.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snK);
+        #ifdef STANDARD
+          roughnessFactor = mix(roughnessFactor, 0.85, snK); metalnessFactor = mix(metalnessFactor, 0.0, snK);
+        #endif
+      }`);
+  };
+})();
+class Snow {
+  constructor(scene, lowSpec) {
+    this.N = lowSpec ? 900 : 2200; this.box = [60, 26, 60]; this.k = 0; this.cover = 0;
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(this.N * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    this.fl = new Float32Array(this.N * 4);   // x, y, z, фаза покачивания
+    for (let i = 0; i < this.N; i++) { this.fl[i * 4] = (Math.random() - 0.5) * this.box[0]; this.fl[i * 4 + 1] = Math.random() * this.box[1]; this.fl[i * 4 + 2] = (Math.random() - 0.5) * this.box[2]; this.fl[i * 4 + 3] = Math.random() * 6.3; }
+    const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d');
+    const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 32, 32);
+    this.mesh = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: lowSpec ? 0.16 : 0.12, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true, color: 0xffffff }));
+    this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh); this.t = 0;
+  }
+  // on — идёт ли снег; show — рисовать ли снежинки (в гараже нет)
+  update(dt, cam, on, show) {
+    this.t += dt;
+    this.k += ((on ? 1 : 0) - this.k) * Math.min(1, dt * 1.5);                          // снегопад появляется за ~1–2 с
+    this.cover = on ? Math.min(1, this.cover + dt / 7) : Math.max(0, this.cover - dt / 12);   // покров: 7 с нарастает, 12 с тает
+    SNOW_U.value = show ? this.cover * 0.92 : 0;
+    const vis = show && this.k > 0.02; this.mesh.visible = vis; if (!vis) return;
+    this.mesh.material.opacity = 0.9 * this.k;
+    const p = this.mesh.geometry.attributes.position.array, F = this.fl, [bx, by, bz] = this.box;
+    const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, fall = 1.6 * dt, n = Math.floor(this.N * this.k);
+    for (let i = 0; i < this.N; i++) {
+      let x = F[i * 4], y = F[i * 4 + 1] - fall * (0.7 + (i % 5) * 0.12), z = F[i * 4 + 2]; const ph = F[i * 4 + 3];
+      if (y < 0) { y += by; x = (Math.random() - 0.5) * bx; z = (Math.random() - 0.5) * bz; }
+      x += Math.sin(this.t * 1.3 + ph) * 0.4 * dt + 0.5 * dt; z += Math.cos(this.t * 1.1 + ph) * 0.4 * dt;   // кружится и чуть сносит ветром
+      F[i * 4] = x; F[i * 4 + 1] = y; F[i * 4 + 2] = z;
+      if (i >= n) { p[i * 3 + 1] = -50; continue; }
+      p[i * 3] = cx + ((((x - cx) % bx) + bx * 1.5) % bx) - bx / 2; p[i * 3 + 1] = Math.max(0, cy - 6) + y; p[i * 3 + 2] = cz + ((((z - cz) % bz) + bz * 1.5) % bz) - bz / 2;
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
 class Rain {
   constructor(scene, audio, lowSpec) {
     this.audio = audio; this.k = 0; this.N = lowSpec ? 700 : 1600; this.box = [70, 32, 70];
@@ -8579,8 +8636,10 @@ class Music {
   HORN_SEQ.double = [[418, 0.16], [0, 0.07], [418, 0.2]]; HORN_SEQ.train = [[185, 0.45], [0, 0.08], [185, 1.1]];
   const radio = new Radio(audio); let radioSt = 'off', radioVol = 0.6;
   try { radioSt = localStorage.getItem('radio') || 'off'; radioVol = parseFloat(localStorage.getItem('radioVol') || '0.6'); } catch (_) { /* ок */ }
-  let rainOn = false; try { rainOn = localStorage.getItem('rain') === '1'; } catch (_) { /* ок */ }
+  let weather = '0'; try { weather = localStorage.getItem('rain') || '0'; } catch (_) { /* ок */ }   // 0 — ясно, 1 — дождь, 2 — снег
+  let rainOn = weather === '1';
   const rainFx = new Rain(scene, audio, isTouch); let wetShown = -1;
+  const snowFx = new Snow(scene, isTouch);
   [['0', 'Нет'], ['1', 'Установить']].forEach(([v, name]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.si = v; b.textContent = name;
     b.addEventListener('click', () => {
@@ -9287,9 +9346,9 @@ class Music {
     refreshRadioUi();
     // погода
     const wr = $('weatherRow');
-    [['0', '☀️ Ясно'], ['1', '🌧 Дождь']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.w = v; b.textContent = n; wr.appendChild(b); });
-    const showW = () => wr.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('sel', (b.dataset.w === '1') === rainOn));
-    wr.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; rainOn = b.dataset.w === '1'; try { localStorage.setItem('rain', rainOn ? '1' : '0'); } catch (_) { /* ок */ } showW(); });
+    [['0', '☀️ Ясно'], ['1', '🌧 Дождь'], ['2', '❄️ Снег']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.w = v; b.textContent = n; wr.appendChild(b); });
+    const showW = () => wr.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('sel', b.dataset.w === weather));
+    wr.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; weather = b.dataset.w; rainOn = weather === '1'; try { localStorage.setItem('rain', weather); } catch (_) { /* ок */ } showW(); if (weather === '2') toast('❄️ Пошёл снег — через несколько секунд всё будет белым'); });
     showW();
     // тюнинг+: наклейки, диски, выхлоп, клаксон
     const mkChips = (el, list, key) => list.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset[key] = id; b.textContent = n; el.appendChild(b); });
@@ -9792,11 +9851,13 @@ class Music {
       if (wedMusic) { if (!wedOn) { const ms = wedMusic.mission; wedMusic.stop(); wedMusic = null; if (mode === 'drive' && ms) radio.set(radioSt); } else wedMusic.vol(0.75 * radioVol * vol * (wedMusic.mission ? Math.max(0.06, near) : near)); }
     }
     {   // дождь и магнитола
-      sky.rainT = rainOn ? 1 : 0;
-      const rk = sky.rain || 0;
+      const snowOn = weather === '2';
+      sky.rainT = rainOn ? 1 : snowOn ? 0.6 : 0;   // в снег небо серое, но без дождя
+      const rk = rainOn ? sky.rain || 0 : 0;
       rainFx.update(dt, camera, mode === 'drive' ? rk : 0, vol);
+      snowFx.update(dt, camera, snowOn, mode === 'drive');
       if (Math.abs(rk - wetShown) > 0.02) { wetShown = rk; if (curMap && curMap.setWet) curMap.setWet(rk); }
-      veh.gripMul = (1 - 0.18 * rk) * (curMap && curMap.hw ? 1.5 : 1);
+      veh.gripMul = (1 - 0.18 * rk) * (1 - 0.3 * snowFx.cover) * (curMap && curMap.hw ? 1.5 : 1);   // по снегу скользко
       if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);

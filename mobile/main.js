@@ -1043,8 +1043,10 @@
   HORN_SEQ.double = [[418, 0.16], [0, 0.07], [418, 0.2]]; HORN_SEQ.train = [[185, 0.45], [0, 0.08], [185, 1.1]];
   const radio = new Radio(audio); let radioSt = 'off', radioVol = 0.6;
   try { radioSt = localStorage.getItem('radio') || 'off'; radioVol = parseFloat(localStorage.getItem('radioVol') || '0.6'); } catch (_) { /* ок */ }
-  let rainOn = false; try { rainOn = localStorage.getItem('rain') === '1'; } catch (_) { /* ок */ }
+  let weather = '0'; try { weather = localStorage.getItem('rain') || '0'; } catch (_) { /* ок */ }   // 0 — ясно, 1 — дождь, 2 — снег
+  let rainOn = weather === '1';
   const rainFx = new Rain(scene, audio, isTouch); let wetShown = -1;
+  const snowFx = new Snow(scene, isTouch);
   [['0', 'Нет'], ['1', 'Установить']].forEach(([v, name]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.si = v; b.textContent = name;
     b.addEventListener('click', () => {
@@ -1751,9 +1753,9 @@
     refreshRadioUi();
     // погода
     const wr = $('weatherRow');
-    [['0', '☀️ Ясно'], ['1', '🌧 Дождь']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.w = v; b.textContent = n; wr.appendChild(b); });
-    const showW = () => wr.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('sel', (b.dataset.w === '1') === rainOn));
-    wr.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; rainOn = b.dataset.w === '1'; try { localStorage.setItem('rain', rainOn ? '1' : '0'); } catch (_) { /* ок */ } showW(); });
+    [['0', '☀️ Ясно'], ['1', '🌧 Дождь'], ['2', '❄️ Снег']].forEach(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.w = v; b.textContent = n; wr.appendChild(b); });
+    const showW = () => wr.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('sel', b.dataset.w === weather));
+    wr.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; weather = b.dataset.w; rainOn = weather === '1'; try { localStorage.setItem('rain', weather); } catch (_) { /* ок */ } showW(); if (weather === '2') toast('❄️ Пошёл снег — через несколько секунд всё будет белым'); });
     showW();
     // тюнинг+: наклейки, диски, выхлоп, клаксон
     const mkChips = (el, list, key) => list.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset[key] = id; b.textContent = n; el.appendChild(b); });
@@ -2256,11 +2258,13 @@
       if (wedMusic) { if (!wedOn) { const ms = wedMusic.mission; wedMusic.stop(); wedMusic = null; if (mode === 'drive' && ms) radio.set(radioSt); } else wedMusic.vol(0.75 * radioVol * vol * (wedMusic.mission ? Math.max(0.06, near) : near)); }
     }
     {   // дождь и магнитола
-      sky.rainT = rainOn ? 1 : 0;
-      const rk = sky.rain || 0;
+      const snowOn = weather === '2';
+      sky.rainT = rainOn ? 1 : snowOn ? 0.6 : 0;   // в снег небо серое, но без дождя
+      const rk = rainOn ? sky.rain || 0 : 0;
       rainFx.update(dt, camera, mode === 'drive' ? rk : 0, vol);
+      snowFx.update(dt, camera, snowOn, mode === 'drive');
       if (Math.abs(rk - wetShown) > 0.02) { wetShown = rk; if (curMap && curMap.setWet) curMap.setWet(rk); }
-      veh.gripMul = (1 - 0.18 * rk) * (curMap && curMap.hw ? 1.5 : 1);
+      veh.gripMul = (1 - 0.18 * rk) * (1 - 0.3 * snowFx.cover) * (curMap && curMap.hw ? 1.5 : 1);   // по снегу скользко
       if (mode === 'drive') radio.update(radioVol * vol);
     }
     updateStrobes(dt);

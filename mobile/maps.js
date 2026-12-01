@@ -321,6 +321,7 @@ class Atlas {
           litMask = clamp((1.0 - texelColor.a) * 2.4, 0.0, 1.0); texelColor.a = 1.0;
           texelColor = mapTexelToLinear(texelColor);
           diffuseColor *= texelColor;`);
+      THREE.Material.prototype.onBeforeCompile.call(m, sh);   // снежный покров и для домов из атласа
     };
     m.customProgramCacheKey = () => 'atlas' + ts.join();
     return m;
