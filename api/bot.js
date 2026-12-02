@@ -6,7 +6,10 @@
 // Подключить: открыть в браузере https://<сайт>/api/bot?setup=1  (или ?setup=<WEBHOOK_SECRET>, если он задан)
 // Это же настроит имя, описание и команды бота.
 
-const API = (m) => `https://api.telegram.org/bot${process.env.BOT_TOKEN}/${m}`;
+// токен: из настроек Vercel, если задан, иначе — вшитый (по решению владельца; репозиторий приватный)
+const BOT_TOKEN = process.env.BOT_TOKEN || '9140205872:AAEOorvB_JOmv1Mmtdww1LMd7slVQa2VG3k';
+const OWNER_ID = process.env.OWNER_ID || '';
+const API = (m) => `https://api.telegram.org/bot${BOT_TOKEN}/${m}`;
 const tg = async (m, body) => {
   const r = await fetch(API(m), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return r.json().catch(() => ({}));
@@ -29,7 +32,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
     const st = q.get('setup');
-    if (st && process.env.BOT_TOKEN && (secret ? st === secret : true)) {
+    if (st && BOT_TOKEN && (secret ? st === secret : true)) {
       const url = `https://${req.headers['x-forwarded-host'] || req.headers.host}/api/bot`;
       const wh = { url, allowed_updates: ['message', 'callback_query'] }; if (secret) wh.secret_token = secret;
       const r = await tg('setWebhook', wh);
@@ -38,15 +41,24 @@ export default async function handler(req, res) {
       out.name = await tg('setMyName', { name: 'Kavkaz Cars · Предложка' });
       out.short = await tg('setMyShortDescription', { short_description: 'Предложка игры Kavkaz Cars: идеи, машины, карты и баги. Пиши — всё читаем лично 🏁' });
       out.descr = await tg('setMyDescription', { description: 'Салам! Это предложка игры Kavkaz Cars — кавказская машинная движуха: Приора, Камри, Гелик, Рендж, пневма, кортежи, Грозный и Гудермес.\n\nЧто сюда писать:\n💡 идеи и доработки\n🚗 какую машину добавить\n🗺 какие места и карты сделать\n🐞 баги — что сломалось, где и на каком телефоне (скрин или видео — вообще топ)\n\nЖми «Старт» и выбирай тему 👇' });
+      // аватарка: берём картинку с этого же сайта и загружаем боту
+      try {
+        const img = await fetch(`https://${req.headers['x-forwarded-host'] || req.headers.host}/assets/promo/bot_avatar.jpg`);
+        if (img.ok) {
+          const fd = new FormData();
+          fd.append('photo', JSON.stringify({ type: 'static', photo: 'attach://ava' }));
+          fd.append('ava', new Blob([await img.arrayBuffer()], { type: 'image/jpeg' }), 'avatar.jpg');
+          out.photo = await fetch(API('setMyProfilePhoto'), { method: 'POST', body: fd }).then((r) => r.json());
+        } else out.photo = 'нет картинки ' + img.status;
+      } catch (e) { out.photo = String(e); }
       out.me = await tg('getMe', {});
       return res.status(200).json(out);
     }
-    if (!process.env.BOT_TOKEN) return res.status(200).send('Kavkaz Cars bot: нет BOT_TOKEN в настройках Vercel');
     return res.status(200).send('Kavkaz Cars bot: ok');
   }
   if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) return res.status(401).end();
   const u = req.body || {};
-  const owner = String(process.env.OWNER_ID || '');
+  const owner = String(OWNER_ID);
   try {
     if (u.callback_query) {
       const cq = u.callback_query, k = (cq.data || '').slice(2);
