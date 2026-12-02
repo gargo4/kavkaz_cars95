@@ -29,7 +29,9 @@ const SNOW_U = { value: 0 };
         float snP = snNoise(vSnowW.xz * 0.12) * 0.65 + snNoise(vSnowW.xz * 0.9) * 0.35;
         float snK = uSnow * smoothstep(0.28, 0.78, snN.y) * smoothstep(0.18, 0.55, snP + uSnow * 0.35 * uSnowMul) * (uSnowMul > 0.001 ? 0.45 + 0.55 * uSnowMul : 0.0);   // 0 — не заметать вовсе (люди, нарисованная толпа)
         float snF = snNoise(vSnowW.xz * 3.1);
-        vec3 snC = mix(vec3(0.58, 0.6, 0.63), vec3(0.86, 0.9, 0.97), uSnowMul) * (0.9 + 0.12 * snF);   // на дорогах — серая каша, во дворах — белый снег с фактурой
+        // uSnowMul > 1.5 — листва деревьев: снег облепляет крону целиком, независимо от наклона листьев
+        if (uSnowMul > 1.5) snK = uSnow * (0.72 + 0.2 * snNoise(vSnowW.xz * 2.3 + vSnowW.y * 1.7));
+        vec3 snC = mix(vec3(0.58, 0.6, 0.63), vec3(0.86, 0.9, 0.97), min(uSnowMul, 1.0)) * (0.9 + 0.12 * snF);   // на дорогах — серая каша, во дворах — белый снег с фактурой
         diffuseColor.rgb = mix(diffuseColor.rgb, snC, snK);
         #ifdef STANDARD
           roughnessFactor = mix(roughnessFactor, 0.85, snK); metalnessFactor = mix(metalnessFactor, 0.0, snK);

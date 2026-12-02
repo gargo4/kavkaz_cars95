@@ -27,7 +27,7 @@ function loadForest(renderer) {
             // листва: без мип-мапов по альфе — иначе вдали листья «тают» и дерево выглядит голым/прозрачным
             if (leaf && m.map) { m.map.minFilter = THREE.LinearFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
             const mat = new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.35 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
-            mat.userData.snowMul = leaf ? 0 : 1;   // листва и хвоя не белеют; снег лежит только на ветках
+            mat.userData.snowMul = leaf ? 2 : 1;   // зимой листва целиком в снегу (белая), летом — зелёная
             parts.push({ geo: o.geometry, mat, leaf });
           });
           const box = new THREE.Box3().setFromObject(node);
@@ -91,9 +91,9 @@ class Forest {
     this.cap = lowSpec ? 28 : 60; this.near = lowSpec ? 45 : 65;
     this.winter = false; this.tick = 0; this.group = group;
     const models = new Set();
-    for (const it of items) { const K = TREE_KINDS[it.kind]; models.add(K[0]); if (K[2]) models.add(K[2]); }
+    for (const it of items) models.add(TREE_KINDS[it.kind][0]);
     this.full = {}; this.spr = {};
-    const cnt = {}; for (const it of items) { const K = TREE_KINDS[it.kind]; for (const mId of [K[0], K[2]]) if (mId) cnt[mId] = (cnt[mId] || 0) + 1; }
+    const cnt = {}; for (const it of items) { const id = TREE_KINDS[it.kind][0]; cnt[id] = (cnt[id] || 0) + 1; }
     for (const id of models) {
       const L = this.lib[id]; if (!L) continue;
       const n = Math.min(cnt[id], this.cap);
@@ -109,9 +109,9 @@ class Forest {
   model(it) { const K = TREE_KINDS[it.kind]; return this.winter && K[2] ? [K[2], K[3]] : [K[0], K[1]]; }
   update(cam) {
     if ((this.tick++ % 6) !== 0) return;
-    // голые деревья — как только снег начал ложиться, чтобы листва не успевала побелеть
-    const w = typeof SNOW_U !== 'undefined' && SNOW_U.value > (this.winter ? 0.08 : 0.15);
-    if (w !== this.winter) this.winter = w;
+    // зимой деревья остаются с листвой, но она белеет вместе со снегом; дальние спрайты — тоже
+    const sk = typeof SNOW_U !== 'undefined' ? Math.min(1, SNOW_U.value) : 0;
+    if (Math.abs(sk - (this.sk || 0)) > 0.01) { this.sk = sk; for (const id in this.spr) { const m = this.spr[id].material; m.color.setScalar(0.78 * (1 - 0.55 * sk)); m.emissive.setScalar(0.62 * sk); } }
     const px = cam.position.x, pz = cam.position.z, far2 = cam.far * cam.far;
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
     const items = this.items, n = items.length;
