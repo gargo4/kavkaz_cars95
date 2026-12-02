@@ -948,7 +948,6 @@
     <div class="stabs">
       <button class="stb sel" data-sp="ctl">🎮 Управление</button><button class="stb" data-sp="gfx">🖥 Графика</button><button class="stb" data-sp="snd">🔊 Звук</button><button class="stb" data-sp="world">🏙 Мир</button><button class="stb pcOnly" data-sp="keys">⌨ ПК</button>
     </div>
-    <button class="stTg tgLine tgOpen" hidden>💬 ТГ-предложка: <b class="tgName"></b><small>идеи, машины, баги — жми, откроется Telegram</small></button>
     <div class="spane sel" data-sp="ctl">
 <div class="card"><h3><i>🎮</i>Как рулить</h3>
     <div class="chips modeCards" id="ctlmodes">
@@ -9047,6 +9046,72 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     for (const h of curMap.lights) { const d = (h[0] - px) ** 2 + (h[2] - pz) ** 2; if (best.length < streetL.length || d < best[best.length - 1][0]) { best.push([d, h]); best.sort((a, b) => a[0] - b[0]); if (best.length > streetL.length) best.pop(); } }
     streetL.forEach((l, i) => { const h = best[i] && best[i][1]; if (h) { l.position.set(h[0], h[1] - 0.4, h[2]); l.intensity = 2.2 * n; } else l.intensity = 0; });
   }
+  // ---------- свет и лучи: тень машины от ближайшего фонаря ночью, конусы света под фонарями, лучи солнца ----------
+  const lampSpot = new THREE.SpotLight(0xffc27a, 0, 26, 0.95, 0.65, 1.4);
+  lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.0006; lampSpot.shadow.camera.near = 0.5; lampSpot.shadow.camera.far = 26;
+  lampSpot.visible = false; scene.add(lampSpot, lampSpot.target);
+  let lampK = 0, lampHead = null, lampScanT = 0;
+  // конус света: аддитивный, ярче у плафона и там, где смотрим сквозь толщу
+  const beamG = new THREE.CylinderGeometry(0.28, 2.9, 1, 20, 1, true); beamG.translate(0, -0.5, 0);
+  const beamM = new THREE.ShaderMaterial({
+    uniforms: { k: { value: 0 }, col: { value: new THREE.Color(0xffc27a) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying float vY; varying vec3 vN; varying vec3 vV;
+      void main() { vY = -position.y; vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float k; uniform vec3 col; varying float vY; varying vec3 vN; varying vec3 vV;
+      void main() { float a = pow(1.0 - clamp(vY, 0.0, 1.0), 1.6) * (0.25 + 0.75 * abs(dot(normalize(vN), normalize(vV)))); gl_FragColor = vec4(col * a * k * 0.32, 1.0); }`,
+  });
+  const beams = new THREE.InstancedMesh(beamG, beamM, 24); beams.count = 0; beams.frustumCulled = false; beams.renderOrder = 5; scene.add(beams);
+  let beamT = 0; const bm4 = new THREE.Matrix4();
+  // лучи солнца: «звезда» из лучей в направлении солнца (за домами прячется сама — проверка глубины)
+  const raysTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,240,210,0.9)'); gr.addColorStop(0.12, 'rgba(255,225,170,0.35)'); gr.addColorStop(1, 'rgba(255,200,140,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2 + Math.random() * 0.15, w = 0.02 + Math.random() * 0.05, L = 70 + Math.random() * 58;
+      const lg = g.createLinearGradient(128, 128, 128 + Math.cos(a) * L, 128 + Math.sin(a) * L); lg.addColorStop(0, 'rgba(255,235,190,0.35)'); lg.addColorStop(1, 'rgba(255,235,190,0)');
+      g.fillStyle = lg; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, L, a - w, a + w); g.closePath(); g.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  })();
+  const sunRays = new THREE.Sprite(new THREE.SpriteMaterial({ map: raysTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 }));
+  sunRays.scale.set(260, 260, 1); scene.add(sunRays);
+  const sv3 = new THREE.Vector3(), cf3 = new THREE.Vector3();
+  function lightFx(dt, n) {
+    const drive = mode === 'drive' && curMap && curMap.lights;
+    // 1) тень от фонаря: ближайший к машине фонарь в радиусе ~16 м
+    const want = drive && n > 0.3 && G.sh >= 1;
+    if (want !== lampSpot.visible) lampSpot.visible = want;
+    if (want) {
+      if ((lampScanT -= dt) <= 0) {
+        lampScanT = 0.25; let best = null, bd = 16 * 16;
+        for (const h of curMap.lights) { const d = (h[0] - veh.x) ** 2 + (h[2] - veh.z) ** 2; if (d < bd) { bd = d; best = h; } }
+        if (best !== lampHead) { lampK = 0; lampHead = best; }
+      }
+      if (lampHead) {
+        lampK = Math.min(1, lampK + dt * 2.5);
+        const d = Math.hypot(lampHead[0] - veh.x, lampHead[2] - veh.z), fade = 1 - Math.min(1, Math.max(0, (d - 10) / 6));
+        lampSpot.position.set(lampHead[0], lampHead[1] - 0.3, lampHead[2]); lampSpot.target.position.set(veh.x, 0, veh.z);
+        lampSpot.intensity = 3.2 * n * lampK * fade;
+      } else lampSpot.intensity = 0;
+    }
+    // 2) конусы света под ближайшими к камере фонарями
+    if (drive && n > 0.05) {
+      if ((beamT -= dt) <= 0) {
+        beamT = 0.4; const px = camera.position.x, pz = camera.position.z, best = [];
+        for (const h of curMap.lights) { const d = (h[0] - px) ** 2 + (h[2] - pz) ** 2; if (d > 140 * 140) continue; if (best.length < 24 || d < best[best.length - 1][0]) { best.push([d, h]); best.sort((a, b) => a[0] - b[0]); if (best.length > 24) best.pop(); } }
+        best.forEach(([, h], i) => { bm4.makeScale(1, h[1] - 0.2, 1); bm4.setPosition(h[0], h[1] - 0.25, h[2]); beams.setMatrixAt(i, bm4); });
+        beams.count = best.length; beams.instanceMatrix.needsUpdate = true;
+      }
+      beamM.uniforms.k.value = n * (1 + 0.6 * (typeof SNOW_U !== 'undefined' ? SNOW_U.value : 0));   // в снег/туман лучи заметнее
+    } else beams.count = 0;
+    // 3) лучи солнца: днём и на закате, когда солнце в кадре
+    sky.sunOffset(sv3).normalize(); camera.getWorldDirection(cf3);
+    const face = Math.max(0, (sv3.dot(cf3) - 0.55) / 0.45), low = 1 - Math.min(1, Math.max(0, sv3.y - 0.15) / 0.6);
+    const op = G.sh >= 1 && sv3.y > -0.02 ? face * (1 - n) * (0.35 + 0.65 * low) * 0.85 : 0;
+    sunRays.material.opacity += (op - sunRays.material.opacity) * Math.min(1, dt * 4);
+    sunRays.visible = sunRays.material.opacity > 0.01;
+    if (sunRays.visible) { sunRays.position.copy(camera.position).addScaledVector(sv3, 420); sunRays.material.rotation += dt * 0.02; }
+  }
   const traffic = new Traffic(scene, loadGlbUrl);
   const peds = new Pedestrians(scene); traffic.peds = peds;
   const crowds = new Crowds(scene, isTouch ? 200 : 300);   // люди на местах: выступления, кафе, остановки
@@ -11067,6 +11132,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
       sky.setCityGlow(curMap && curMap.city ? 1 : 0);
       cityAmb.intensity = curMap && curMap.city ? n * (IOS ? 0.42 : 0.32) : 0;
       streetLights(dt, n);
+      lightFx(dt, n);
       traffic.setNight(n);
       const sh = Math.sin(veh.heading), ch = Math.cos(veh.heading);
       headSpot.intensity = n * 3.2;
