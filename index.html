@@ -134,6 +134,7 @@
   .ldShade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(2,10,6,.55), rgba(2,10,6,0) 35%, rgba(2,10,6,.15) 60%, rgba(2,10,6,.92)); }
   .ldLogo { position: absolute; left: calc(26px + var(--sal)); top: calc(20px + var(--sat)); transform: skewX(-11deg); font-family: 'Russo One', 'Arial Black', sans-serif; }
   .ldLogo b { display: block; white-space: nowrap; font-size: clamp(34px, 7vw, 72px); color: #fff; line-height: 1; text-shadow: 4px 4px 0 #000, 0 0 24px rgba(31,224,138,.6); font-weight: 400; }
+  .ldDev { position: absolute; right: calc(20px + var(--sar, 0px)); top: calc(16px + var(--sat, 0px)); padding: 6px 12px; border-radius: 10px; background: rgba(0,0,0,.5); color: rgba(255,220,120,.95); font: 800 clamp(11px, 1.6vw, 14px) 'Rubik', system-ui, sans-serif; letter-spacing: .02em; }
   .ldTgNote { pointer-events: auto; cursor: pointer; display: inline-block; padding: 4px 0; margin-top: 10px; transform: skewX(11deg); font-family: 'Rubik', system-ui, sans-serif; color: rgba(225,232,228,.72); text-shadow: 0 2px 6px rgba(0,0,0,.8); }
   .ldTgNote em { display: block; font-style: normal; font-weight: 900; font-size: clamp(15px, 2.4vw, 22px); }
   .ldTgNote i { font-style: normal; text-decoration: underline; text-decoration-color: rgba(31,224,138,.7); text-underline-offset: 3px; }
@@ -558,7 +559,8 @@
 <div id="flash"></div>
 <div id="mHud"><span id="mArrow">➤</span><span id="mText"></span></div>
 <div id="loading">
-  <img class="ldBg on" src="assets/promo/shot.jpg" alt=""><img class="ldBg" src="assets/promo/ls1.jpg" alt=""><img class="ldBg" src="assets/promo/ls2.jpg" alt=""><img class="ldBg" src="assets/promo/ls3.jpg" alt=""><img class="ldBg" src="assets/promo/ls4.jpg" alt=""><img class="ldBg" src="assets/promo/ls5.jpg" alt="">
+  <img class="ldBg" src="assets/promo/ld1.jpg" alt=""><img class="ldBg" src="assets/promo/ld2.jpg" alt=""><img class="ldBg" src="assets/promo/ld3.jpg" alt=""><img class="ldBg" src="assets/promo/ld4.jpg" alt=""><img class="ldBg" src="assets/promo/ld5.jpg" alt=""><img class="ldBg" src="assets/promo/ld6.jpg" alt="">
+  <div class="ldDev">⚠ Игра ещё в разработке</div>
   <div class="ldShade"></div>
   <div class="ldLogo"><b>KAVKAZ CARS</b><span>БЕТА 2.0</span><div class="ldTgNote tgLine tgOpen" hidden role="link"><em>TG: <i class="tgName noAt"></i></em><small>жду идей и отзывов</small></div></div>
   <div class="ldTip" id="ldTip"></div>
@@ -11403,7 +11405,9 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);
     // скриншоты на фоне сменяются плавно
-    const slides = [...document.querySelectorAll('#loading .ldBg')]; let si = 0;
+    const slides = [...document.querySelectorAll('#loading .ldBg')];
+    for (let i = slides.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slides[i], slides[j]] = [slides[j], slides[i]]; }   // порядок — случайный каждый запуск
+    let si = 0; if (slides[0]) slides[0].classList.add('on');
     const slideTimer = setInterval(() => { if (slides.length < 2) return; slides[si].classList.remove('on'); si = (si + 1) % slides.length; slides[si].classList.add('on'); }, 3800);
     try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
     const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;

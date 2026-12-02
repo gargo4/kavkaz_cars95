@@ -2783,7 +2783,9 @@
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);
     // скриншоты на фоне сменяются плавно
-    const slides = [...document.querySelectorAll('#loading .ldBg')]; let si = 0;
+    const slides = [...document.querySelectorAll('#loading .ldBg')];
+    for (let i = slides.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slides[i], slides[j]] = [slides[j], slides[i]]; }   // порядок — случайный каждый запуск
+    let si = 0; if (slides[0]) slides[0].classList.add('on');
     const slideTimer = setInterval(() => { if (slides.length < 2) return; slides[si].classList.remove('on'); si = (si + 1) % slides.length; slides[si].classList.add('on'); }, 3800);
     try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
     const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;
