@@ -24,7 +24,7 @@ PAID = "--paid" in _sys.argv   # платная сборка: без модел�
 parts = [
     f"const PAID_BUILD = {'true' if PAID else 'false'};\n",
     module("vehicle.js", ["Vehicle"]),
-    module("config.js", ["CARS", "CAR_ORDER", "DEFAULT_TUNE", "PRESETS", "PAINTS"]),
+    module("config.js", ["CARS", "CAR_ORDER", "DEFAULT_TUNE", "PRESETS", "PAINTS", "TG_BOT"]),
     "const ENGINE_WORKLET_SRC = " + json.dumps((root / "src" / "engine-worklet.js").read_text(encoding="utf-8")) + ";",
     module("audio.js", ["AudioFX", "ENGINE_DEFAULT", "engineHarmonics", "Gearbox"]),
     (root / "mobile" / "sgu.js").read_text(encoding="utf-8"),
