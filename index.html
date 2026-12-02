@@ -2595,7 +2595,7 @@ function loadForest(renderer) {
             // листва: без мип-мапов по альфе — иначе вдали листья «тают» и дерево выглядит голым/прозрачным
             if (leaf && m.map) { m.map.minFilter = THREE.LinearFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
             const mat = new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.35 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
-            mat.userData.snowMul = leaf ? 0.3 : 0.8;
+            mat.userData.snowMul = leaf ? 0 : 1;   // листва и хвоя не белеют; снег лежит только на ветках
             parts.push({ geo: o.geometry, mat, leaf });
           });
           const box = new THREE.Box3().setFromObject(node);
@@ -2677,7 +2677,8 @@ class Forest {
   model(it) { const K = TREE_KINDS[it.kind]; return this.winter && K[2] ? [K[2], K[3]] : [K[0], K[1]]; }
   update(cam) {
     if ((this.tick++ % 6) !== 0) return;
-    const w = typeof SNOW_U !== 'undefined' && SNOW_U.value > 0.45;
+    // голые деревья — как только снег начал ложиться, чтобы листва не успевала побелеть
+    const w = typeof SNOW_U !== 'undefined' && SNOW_U.value > (this.winter ? 0.08 : 0.15);
     if (w !== this.winter) this.winter = w;
     const px = cam.position.x, pz = cam.position.z, far2 = cam.far * cam.far;
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
