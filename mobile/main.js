@@ -990,6 +990,7 @@
   function refreshShop() {
     const owned = wallet.has(carId), p = wallet.price(carId), b = $('playBtn');
     b.classList.remove('buy', 'poor', 'armed'); armed = null;
+    if (!ECON.ON) { b.textContent = 'ИГРАТЬ'; $('gPrice').textContent = ''; $('sellBtn').hidden = true; return; }
     if (owned) { b.textContent = 'ИГРАТЬ'; $('gPrice').textContent = ''; }
     else {
       const ok = wallet.coins >= p;
@@ -1001,6 +1002,7 @@
   }
   const showWallet = () => { $('gWallet').textContent = fmtC(wallet.coins); if (mode === 'garage') refreshShop(); };
   wallet.onChange(showWallet);
+  if (!ECON.ON) document.querySelector('.wal').style.display = 'none';   // бета: кошелька и промокодов не видно
   $('gWallet').addEventListener('click', () => toast('Коины ₭: дрифт, Шашки, задания, вход каждый день и промокоды из @' + TG_BOT));
   $('sellBtn').addEventListener('click', () => {
     const p = Math.floor(wallet.price(carId) * ECON.SELL_K), b = $('sellBtn');
@@ -1705,7 +1707,7 @@
     const D = loadDaily(); let changed = false;
     for (const t of D.list) if (t.id === id && t.p < t.n) {
       t.p = Math.min(t.n, t.p + amount); changed = true;
-      if (t.p >= t.n) { wallet.add(700); toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n) + ' · +' + fmtC(700)); saveDaily(); audio.tick(); }
+      if (t.p >= t.n) { wallet.add(700); toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n) + (ECON.ON ? ' · +' + fmtC(700) : '')); saveDaily(); audio.tick(); }
     }
     if (changed && (id !== 'km' || clock - dailySaveT > 3)) { dailySaveT = clock; saveDaily(); }
   }
@@ -1826,7 +1828,7 @@
       const fail = /😕|🚓|⏱|💥/.test(title), stars = (title.match(/⭐/g) || []).length;
       award = fail ? 0 : [500, 800, 1200, 1800][stars];
     }
-    if (award > 0) { flushCoins(); wallet.add(award); text += ' · +' + fmtC(award); }
+    if (award > 0 && ECON.ON) { flushCoins(); wallet.add(award); text += ' · +' + fmtC(award); }
     $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
   }
   function radioCycle() {
@@ -2237,7 +2239,7 @@
       const pts = Math.round(D.last * mult);
       DR.chain += pts; DR.session += pts; dailyAdd('drift', pts);
       const lab = pts > 6000 ? 'ЛЕГЕНДА!' : pts > 3000 ? 'Мастер!' : pts > 1200 ? 'Отлично!' : pts > 400 ? 'Хорошо' : '';
-      const cn = Math.round(pts / 20); earn(cn);
+      const cn = ECON.ON ? Math.round(pts / 20) : 0; earn(cn);
       driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : '') + (cn ? '  +' + cn + ' ₭' : ''), pts > 3000 ? 'gold' : '');
       if (DR.session > getBest()) { try { localStorage.setItem(bestKey(), DR.session); } catch (_) { /* ок */ } }
       D.last = 0;
@@ -2776,7 +2778,7 @@
       ['ШАШКИ', 'Проходи машины впритирку — комбо до ×10, на встречке очки ×2'], ['ПОГОДА', 'Включи снег: Настройки → Мир → Погода'],
       ['АРЕНА', 'Дрифтуй на Ахмат-Арене — трибуны встанут и захлопают'], ['ПАУЗА', 'Кнопка «Назад» на телефоне ставит игру на паузу'],
       ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить'],
-      ['КОИНЫ ₭', 'Дрифт, Шашки и задания дают коины — на них покупаются машины в гараже'], ['ПРОМОКОДЫ', 'Напиши идею или баг в @' + TG_BOT + ' — получишь промокод на 2 000 ₭'], ['РУЧНИК', 'Без ручника машина цепко идёт в поворот, занос — с ручника']];
+      ['ПРЕДЛОЖКА', 'Идеи и баги пиши в Telegram: @' + TG_BOT], ['РУЧНИК', 'Без ручника машина цепко идёт в поворот, занос — с ручника']];
     let ti = Math.floor(Math.random() * TIPS.length); const tipEl = $('ldTip');
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);

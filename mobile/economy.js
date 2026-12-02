@@ -1,6 +1,7 @@
 // ===================================================== ЭКОНОМИКА: коины ₭, покупка/продажа машин, промокоды
 // Всё хранится на устройстве. Промокоды проверяются без сервера: контрольная сумма от соли (та же в боте).
 const ECON = {
+  ON: false,                   // экономика выключена на время беты: все машины открыты, коинов нет (включить — true)
   CUR: '₭',
   START: 5000,                 // стартовый кошелёк
   BETA_GIFT: 25000,            // подарок бета-тестерам (один раз)
@@ -39,8 +40,8 @@ class Wallet {
     this.listeners.forEach((f) => f(this));
   }
   onChange(f) { this.listeners.push(f); }
-  add(n) { n = Math.floor(n); if (n <= 0) return 0; this.coins += n; this.save(); return n; }
-  has(id) { return !ECON.PRICES[id] || this.owned.indexOf(id) >= 0; }
+  add(n) { n = Math.floor(n); if (n <= 0 || !ECON.ON) return 0; this.coins += n; this.save(); return n; }
+  has(id) { return !ECON.ON || !ECON.PRICES[id] || this.owned.indexOf(id) >= 0; }
   price(id) { return ECON.PRICES[id] || 0; }
   buy(id) { const p = this.price(id); if (this.has(id)) return true; if (this.coins < p) return false; this.coins -= p; this.owned.push(id); this.save(); return true; }
   sell(id) { const p = this.price(id); if (!p || !this.has(id)) return 0; this.owned = this.owned.filter((x) => x !== id); const g = Math.floor(p * ECON.SELL_K); this.coins += g; this.save(); return g; }
@@ -51,12 +52,13 @@ class Wallet {
   }
   // вход за день: 300 + 100 за каждый день серии (до 1000)
   dailyLogin() {
+    if (!ECON.ON) return 0;
     const d = new Date(), key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
     if (this.daily === key) return 0;
     const y = new Date(d.getTime() - 864e5), ykey = y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate();
     this.streak = this.daily === ykey ? this.streak + 1 : 1; this.daily = key;
     const g = Math.min(1000, 300 + (this.streak - 1) * 100); this.coins += g; this.save(); return g;
   }
-  betaGift() { if (this.beta) return 0; this.beta = true; this.coins += ECON.BETA_GIFT; this.save(); return ECON.BETA_GIFT; }
+  betaGift() { if (this.beta || !ECON.ON) return 0; this.beta = true; this.coins += ECON.BETA_GIFT; this.save(); return ECON.BETA_GIFT; }
 }
 const fmtC = (n) => Math.floor(n).toLocaleString('ru-RU') + ' ' + ECON.CUR;

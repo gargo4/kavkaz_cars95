@@ -16,6 +16,7 @@ const tg = async (m, body) => {
 };
 
 // промокоды игры: та же схема, что в mobile/economy.js (соль, FNV-1a, base32)
+const PROMO_ON = false;   // промокоды выключены, пока в игре нет экономики (бета)
 const SALT = 'kc95-predlozhka-2026', B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const AMOUNTS = { A: 1000, B: 2000, C: 5000, D: 10000, E: 25000 };
 const fnv32 = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
@@ -111,7 +112,7 @@ export default async function handler(req, res) {
       await tg('sendMessage', { chat_id: owner, parse_mode: 'HTML', text: `${KINDS[tag].btn}\nот ${who} · id:${chat}\n\n${esc(text) || '<i>(вложение ниже)</i>'}\n\n<i>Ответь на это сообщение — ответ уйдёт автору.</i>` });
       if (!m.text) await tg('copyMessage', { chat_id: owner, from_chat_id: chat, message_id: m.message_id });
     }
-    await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `Принято, спасибо! 🙌 Мы всё читаем.\n\n🎁 Бонус за предложку — промокод на 2 000 ₭ (раз в день):\n<code>${dailyCode(chat)}</code>\nВведи его в игре: гараж → 🎁.\n\nМожешь написать ещё или выбрать тему:`, reply_markup: MENU });
+    await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: PROMO_ON ? `Принято, спасибо! 🙌 Мы всё читаем.\n\n🎁 Бонус за предложку — промокод на 2 000 ₭ (раз в день):\n<code>${dailyCode(chat)}</code>\nВведи его в игре: гараж → 🎁.\n\nМожешь написать ещё или выбрать тему:` : 'Принято, спасибо! 🙌 Мы всё читаем. Можешь написать ещё или выбрать тему:', reply_markup: MENU });
   } catch (e) {
     console.error(e);
   }
