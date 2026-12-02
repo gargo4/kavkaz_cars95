@@ -158,10 +158,11 @@ function buildGrozny(asphaltMap, lowSpec) {
   const T = {}; Object.keys(ST).forEach((k) => { T[k] = atlas.tile('g_' + k, ST[k]); });
   const FL = 3.1, ledBoxes = [];
   const box = (store, style, cx, cy, cz, w, h, d, mod) => store.add(T[style], roofT, cx, cy, cz, w, h, d, mod || [3.2, 3.1]);
-  const led = (cx, cz, sx, sz, h, floors) => {   // тёплые линии по углам и поясам — как ночью у грозненских высоток
+  const fans = [];   // «веера» архитектурной подсветки на фасадах: [x, y, z, поворот, высота]
+  const led = (cx, cz, sx, sz, h, floors, step = 5) => {   // тёплые линии по углам и поясам — как ночью у грозненских высоток
     const o = 0.12, t = 0.18;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ledBoxes.push([cx + a * (sx / 2 + o), h / 2 + 1, cz + b * (sz / 2 + o), t, h - 2, t]);
-    const ys = [h - 0.25]; for (let f = 5; f < floors - 1; f += 5) ys.push(f * FL + 1.2);
+    const ys = [h - 0.25]; for (let f = step; f < floors - (step > 1 ? 1 : 0); f += step) ys.push(f * FL + 1.2);
     for (const y of ys) { ledBoxes.push([cx, y, cz - sz / 2 - o, sx + 2 * o, t, t], [cx, y, cz + sz / 2 + o, sx + 2 * o, t, t], [cx - sx / 2 - o, y, cz, t, t, sz + 2 * o], [cx + sx / 2 + o, y, cz, t, t, sz + 2 * o]); }
   };
   const hroofs = [];   // вальмовые крыши малоэтажек (на аэрофото центра — коричневые и красные)
@@ -227,7 +228,13 @@ function buildGrozny(asphaltMap, lowSpec) {
     }
     box(tallS, 'cream', cx, h + 1.6, cz, L - 6, 3.2, D - 6, [3.2, 30]);
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) domeI.push({ x: cx + a * (L / 2 - 2), z: cz + b * (D / 2 - 2), m: new THREE.Matrix4().makeTranslation(cx + a * (L / 2 - 2), h + 0.3, cz + b * (D / 2 - 2)) });
-    led(cx, cz, L, D, h, Math.round(h / FL));
+    // как на Старопромысловском бульваре: светящаяся линия на каждом этаже, веера подсветки снизу и под карнизом
+    led(cx, cz, L, D, h, Math.round(h / FL), 1);
+    const nf = Math.max(3, Math.floor(L / 4.5)), ry = nz > 0 ? 0 : Math.PI;
+    for (let k = 0; k < nf; k++) {
+      const x = cx - L / 2 + (k + 0.5) * L / nf;
+      fans.push([x, 0.4, fz + nz * 0.35, ry, 7.5], [x, h - 6.5, fz + nz * 0.35, ry, 6]);
+    }
   }
 
   // ---------------- «Грозный-Сити»: 7 башен по фото ----------------
@@ -1313,6 +1320,50 @@ function buildGrozny(asphaltMap, lowSpec) {
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); lg.setIndex(I3); lg.computeBoundingSphere();
     ledMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffe0b0, toneMapped: false, side: THREE.DoubleSide })); ledMesh.visible = false; group.add(ledMesh);
+  }
+  // веера подсветки: аддитивные треугольники с мягким градиентом (дёшево — один меш)
+  if (fans.length) {
+    const fanTex = (() => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
+      for (let y = 0; y < 128; y++) { const t = y / 127, w = 4 + t * 58, a = Math.pow(1 - t, 1.3) * 0.95; const gr = g.createLinearGradient(32 - w / 2, 0, 32 + w / 2, 0); gr.addColorStop(0, 'rgba(255,214,150,0)'); gr.addColorStop(0.5, `rgba(255,224,170,${a})`); gr.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = gr; g.fillRect(0, 127 - y, 64, 1); }
+      const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
+    const fg = new THREE.PlaneGeometry(1, 1); fg.translate(0, 0.5, 0);
+    const fanM = new THREE.MeshBasicMaterial({ map: fanTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+    const fi = new THREE.InstancedMesh(fg, fanM, fans.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    fans.forEach(([x, y, z, ry, hh], i) => { fi.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), new THREE.Vector3(hh * 0.55, hh, 1))); });
+    fi.frustumCulled = false; ledExtra.add(fi);
+  }
+  // бульвар: белые фонари-«пальмы» с холодной подсветкой и LED-перголы вдоль скамеек
+  {
+    const BZ = -340, palm = new THREE.Group(); palm.visible = true; group.add(palm);
+    const whiteM = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.35, metalness: 0.2, emissive: new THREE.Color(0x9fc8ff) });
+    nightMats.push([whiteM, 0.55]);
+    const blueM = new THREE.MeshBasicMaterial({ color: 0x5aa8ff, toneMapped: false }); const blueLed = new THREE.Group(); ledExtra.add(blueLed);
+    const pole = new THREE.CylinderGeometry(0.09, 0.14, 4.6, 8); pole.translate(0, 2.3, 0);
+    const crown = new THREE.LatheGeometry([new THREE.Vector2(0.12, 0), new THREE.Vector2(0.5, 0.35), new THREE.Vector2(1.25, 0.85), new THREE.Vector2(1.75, 1.05), new THREE.Vector2(1.7, 1.12), new THREE.Vector2(1.15, 0.92), new THREE.Vector2(0.45, 0.42), new THREE.Vector2(0.1, 0.1)], 18); crown.translate(0, 4.4, 0);
+    const ring = new THREE.TorusGeometry(1.72, 0.05, 4, 36); ring.rotateX(Math.PI / 2); ring.translate(0, 5.5, 0);
+    const pts = [];
+    for (let x = -436; x < 128; x += 16) for (const sd of [-1, 1]) {
+      const z = BZ + sd * 5.2;
+      if (roads.some((r) => r.ns && Math.abs(x - r.c) < r.h + r.walk + 3)) continue;
+      if (bigFount.some(([fx, fz]) => Math.hypot(fx - x, fz - z) < 9)) continue;
+      pts.push([x, z]);
+    }
+    const mk = (geo, mat, par) => { const im = new THREE.InstancedMesh(geo, mat, pts.length); const m4 = new THREE.Matrix4(); pts.forEach(([x, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, 0, z))); im.castShadow = true; im.frustumCulled = false; par.add(im); return im; };
+    mk(pole, whiteM, palm); mk(crown, whiteM, palm); mk(ring, blueM, blueLed);
+    pts.forEach(([x, z]) => circles.push([x, z, 0.3]));
+    // перголы: лёгкие белые арки над дорожками у скамеек, ночью с голубой лентой
+    const pg = [];
+    for (let x = -430; x < 124; x += 5) for (const sd of [-1, 1]) {
+      if (roads.some((r) => r.ns && Math.abs(x - r.c) < r.h + r.walk + 4)) continue;
+      if (((x + 430) / 5 | 0) % 9 > 5) continue;   // участками по 6 арок
+      pg.push([x, BZ + sd * 15.5]);
+    }
+    const post = new THREE.BoxGeometry(0.12, 3.2, 0.12), beam = new THREE.BoxGeometry(0.14, 0.14, 4.2), strip = new THREE.BoxGeometry(0.05, 0.05, 4.0);
+    const put = (geo, mat, par, list) => { const im = new THREE.InstancedMesh(geo, mat, list.length); const m4 = new THREE.Matrix4(); list.forEach(([x, y, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z))); im.frustumCulled = false; im.castShadow = mat !== blueM; par.add(im); };
+    put(post, whiteM, palm, pg.flatMap(([x, z]) => [[x, 1.6, z - 1.9], [x, 1.6, z + 1.9]]));
+    put(beam, whiteM, palm, pg.map(([x, z]) => [x, 3.25, z]));
+    put(strip, blueM, blueLed, pg.map(([x, z]) => [x, 3.14, z]));
+    pg.forEach(([x, z]) => circles.push([x, z - 1.9, 0.2], [x, z + 1.9, 0.2]));
   }
   // края карты
   boxes.push([X0 - 60, Z0 - 60, X0, Z1 + 60], [X1, Z0 - 60, X1 + 60, Z1 + 60], [X0, Z0 - 60, X1, Z0], [X0, Z1, X1, Z1 + 60]);

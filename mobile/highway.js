@@ -124,8 +124,17 @@ function buildHighway(asphaltMap, lowSpec) {
     group.add(g); return g;
   };
 
+  // настоящие деревья (если загрузились): вблизи — модели, дальше — спрайты; список меняется при перестройке слотов
+  const hwItems = [];
+  let hwForest = null;
+  if (typeof FOREST !== 'undefined' && FOREST.lib) {
+    const cap = []; for (let i = 0; i < SLOTS * 8; i++) for (const kind of ['oak', 'plane', 'locust', 'poplar', 'pine', 'birch']) cap.push({ x: 0, z: 0, kind, s: 1, rot: 0 });
+    hwForest = new Forest(group, cap, lowSpec); hwForest.items = hwItems;
+  }
+  const HW_ROUND = ['oak', 'plane', 'locust', 'birch', 'oak', 'poplar'];
   let slot0 = null;
   const rebuild = (k0) => {
+    hwItems.length = 0;
     roll.position.z = k0 * STEP;
     for (const im of [poleI, armI, headI, trunkI, crownI, pineI, houseI, roofI, fenceI, adPostI, signI, gantryI, ...adI]) im.count = 0;
     lights.length = 0;
@@ -150,6 +159,7 @@ function buildHighway(asphaltMap, lowSpec) {
         const nT = Math.floor(r(s + 10) * (r(40) < 0.4 ? 7 : 3));
         for (let t = 0; t < nT; t++) {
           const x = s * (15 + r(t * 3 + s + 20) * (lowSpec ? 40 : 70)), tz = z + r(t * 5 + s + 31) * STEP, sc = 0.7 + r(t + 50 + s) * 0.8;
+          if (hwForest) { hwItems.push({ x, z: tz, kind: r(t + 60 + s) < 0.45 ? 'pine' : HW_ROUND[Math.floor(r(t + 70) * HW_ROUND.length)], s: 0.75 + sc * 0.35, rot: r(t + 71) * 6.28 }); continue; }
           if (r(t + 60 + s) < 0.45) put(pineI, x, 2.7 * sc, tz, sc, sc, sc);
           else { put(trunkI, x, 1.1 * sc, tz, sc, sc, sc); put(crownI, x, 3.2 * sc, tz, sc, sc * 1.1, sc, r(t + 70) * 3); }
         }
@@ -192,7 +202,8 @@ function buildHighway(asphaltMap, lowSpec) {
   const boxes = [[-HW.RAIL - 1, -300, -HW.RAIL + 0.05, 300], [HW.RAIL - 0.05, -300, HW.RAIL + 1, 300]];
   const update = (camera) => {
     const cz = camera.position.z, k0 = Math.floor(cz / STEP);
-    if (k0 !== slot0) { slot0 = k0; rebuild(k0); }
+    if (k0 !== slot0) { slot0 = k0; rebuild(k0); if (hwForest) hwForest.tick = 0; }
+    if (hwForest) hwForest.update(camera);
     mts.position.z = cz;
     boxes[0][1] = boxes[1][1] = cz - 300; boxes[0][3] = boxes[1][3] = cz + 300;
   };

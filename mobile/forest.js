@@ -116,8 +116,9 @@ class Forest {
     const px = cam.position.x, pz = cam.position.z, far2 = cam.far * cam.far;
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
     const items = this.items, n = items.length;
+    if (this.d2.length < n) { this.d2 = new Float32Array(n); this.order = new Uint32Array(n); }
     for (let i = 0; i < n; i++) { const dx = items[i].x - px, dz = items[i].z - pz; this.d2[i] = dx * dx + dz * dz; this.order[i] = i; }
-    const ord = Array.prototype.slice.call(this.order).sort((a, b) => this.d2[a] - this.d2[b]);
+    const ord = Array.prototype.slice.call(this.order, 0, n).sort((a, b) => this.d2[a] - this.d2[b]);
     const fc = {}, sc = {}; for (const id in this.full) { fc[id] = 0; sc[id] = 0; }
     let nFull = 0; const near2 = this.near * this.near;
     for (let k = 0; k < n; k++) {
