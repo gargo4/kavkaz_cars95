@@ -2676,8 +2676,9 @@
     };
     (async () => {
       const ok = await (gltfReady || Promise.resolve(false));
+      // деревья первыми: файл маленький, а без него карта собирается со старыми деревьями
+      if (ok) { prog('Сажаем деревья'); try { await loadForest(renderer); } catch (_) { /* ок — подгрузятся позже */ } }
       if (ok) for (const id of ids) { if (finished) return; prog('Загружаем машину: ' + (CARS[id].name || id)); try { await loadModel(id); } catch (_) { /* пропустим */ } done++; prog(); }
-      if (ok && !finished) { prog('Сажаем деревья'); try { await loadForest(renderer); } catch (_) { /* ок — будут простые */ } }
       prog('Загружаем город и трафик'); try { await traffic._load(); } catch (_) { /* ок */ } done++;
       finish();
     })();

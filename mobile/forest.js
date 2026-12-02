@@ -13,7 +13,8 @@ const TREE_KINDS = {
 const TREE_ROUND = ['plane', 'oak', 'locust', 'hornbeam', 'birch', 'plane', 'oak'];
 
 function loadForest(renderer) {
-  return new Promise((res) => {
+  if (FOREST.p) return FOREST.p;
+  return (FOREST.p = new Promise((res) => {
     new THREE.GLTFLoader().load('assets/trees/trees.glb', (g) => {
       try {
         const lib = {};
@@ -36,8 +37,8 @@ function loadForest(renderer) {
         FOREST.lib = lib;
       } catch (e) { console.warn('forest', e); FOREST.lib = null; }
       res(FOREST.lib);
-    }, undefined, () => res(null));
-  });
+    }, undefined, () => { FOREST.p = null; res(null); });
+  }));
 }
 
 // спрайт каждого вида: вид сбоку на прозрачном фоне, 256×512

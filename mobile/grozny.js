@@ -1093,20 +1093,27 @@ function buildGrozny(asphaltMap, lowSpec) {
   const crownG = new THREE.IcosahedronGeometry(1.7, lowSpec ? 0 : 1); crownG.translate(0, 3.6, 0);
   const tI = trees.map(([x, z]) => { const s = 0.8 + rnd() * 0.6; circles.push([x, z, 0.35 * s]); return { x, z, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(s, s, s)), c: new THREE.Color().setHSL(0.22 + rnd() * 0.08, 0.45, 0.24 + rnd() * 0.1) }; });
   const bI = btrees.map(([x, z]) => { const s = 0.9 + rnd() * 0.25; circles.push([x, z, 0.3]); return { x, z, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(s, s * 1.15, s)), c: new THREE.Color().setHSL(0.24 + rnd() * 0.05, 0.5, 0.26 + rnd() * 0.06) }; });
+  // деревья: список для настоящих моделей; пока модели не загрузились (медленный интернет) — простые,
+  // как только загрузятся — подменяем прямо на ходу
   let forest = null;
-  if (FOREST.lib) {
+  const treeGrp = new THREE.Group(); group.add(treeGrp);
+  {
+
     // настоящие деревья: во дворах и парках — смесь пород, на бульварах — платаны и сосны
     const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
     const fi = tI.map((it) => ({ x: it.x, z: it.z, kind: pick(TREE_ROUND), s: 0.85 + rnd() * 0.3, rot: rnd() * 6.28 }))
       .concat(bI.map((it, i) => ({ x: it.x, z: it.z, kind: i % 3 === 0 ? 'pine' : 'plane', s: 0.9 + rnd() * 0.2, rot: rnd() * 6.28 })));
-    forest = new Forest(group, fi, lowSpec);
-  } else {
+    var forestItems = fi;
+  }
+  const growForest = () => { if (!forest && FOREST.lib) { forest = new Forest(group, forestItems, lowSpec); treeGrp.visible = false; } };
+  if (FOREST.lib) growForest();
+  else {
     const trunkM = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
-    instancedChunks(group, trunkG, trunkM, tI.concat(bI), true, false, 300);
-    instancedChunks(group, crownG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), tI, true, true, 330);
+    instancedChunks(treeGrp, trunkG, trunkM, tI.concat(bI), true, false, 300);
+    instancedChunks(treeGrp, crownG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), tI, true, true, 330);
     const garlandM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true, emissive: 0xffc36a, emissiveIntensity: 0 });
     nightMats.push([garlandM, 0.55]);
-    instancedChunks(group, crownG, garlandM, bI, true, true, 360);
+    instancedChunks(treeGrp, crownG, garlandM, bI, true, true, 360);
   }
   // кусты: приплюснутые шары; изгородь — вытянутые
   const bushG = new THREE.IcosahedronGeometry(0.6, lowSpec ? 0 : 1); bushG.translate(0, 0.45, 0);
@@ -1349,5 +1356,5 @@ function buildGrozny(asphaltMap, lowSpec) {
   const yardAvoid = (x, z) => (x > 10 && x < 142 && z > 134 && z < 290) || Math.hypot(x + 80, z + 65) < 70 || Math.hypot(x + 81, z - 83) < 60;   // арена, «Сердце Чечни», молл — без дворовых площадок
   const yardL = yardLife(group, (x, z, r) => !yardAvoid(x, z) && freeAt(x, z, r), boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
   const update0 = update;
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); if (forest) forest.update(cam); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); growForest(); if (forest) forest.update(cam); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
 }
