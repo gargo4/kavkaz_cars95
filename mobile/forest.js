@@ -26,7 +26,8 @@ function loadForest(renderer) {
             const m = o.material, leaf = m.alphaTest > 0 || m.alphaMode === 'MASK' || /^leaf/.test(m.name);
             // листва: без мип-мапов по альфе — иначе вдали листья «тают» и дерево выглядит голым/прозрачным
             if (leaf && m.map) { m.map.minFilter = THREE.LinearFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
-            const mat = new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.35 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
+            const vc = !!o.geometry.attributes.color;   // оттенок листвы/коры — в цветах вершин (текстуры серые)
+            const mat = new THREE.MeshStandardMaterial({ map: m.map, vertexColors: vc, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.35 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
             mat.userData.snowMul = leaf ? 2 : 1;   // зимой листва целиком в снегу (белая), летом — зелёная
             parts.push({ geo: o.geometry, mat, leaf });
           });
@@ -58,7 +59,7 @@ function bakeImpostors(renderer, lib) {
     const k = (2 * w) / h * 2; if (k > 1) { cam.top = h * k; } else { cam.left = -w / k; cam.right = w / k; }
     cam.updateProjectionMatrix();
     L.spriteW = cam.right - cam.left; L.spriteH = cam.top;
-    const grp = new THREE.Group(); L.parts.forEach((p) => grp.add(new THREE.Mesh(p.geo, new THREE.MeshBasicMaterial({ map: p.mat.map, alphaTest: p.leaf ? 0.35 : 0, side: THREE.DoubleSide })))); sc.add(grp);
+    const grp = new THREE.Group(); L.parts.forEach((p) => grp.add(new THREE.Mesh(p.geo, new THREE.MeshBasicMaterial({ map: p.mat.map, vertexColors: p.mat.vertexColors, alphaTest: p.leaf ? 0.35 : 0, side: THREE.DoubleSide })))); sc.add(grp);
     renderer.setRenderTarget(rt); renderer.setClearColor(0x3c4a30, 0); renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(sc, cam);
     sc.remove(grp);
     L.sprite = rt.texture;
