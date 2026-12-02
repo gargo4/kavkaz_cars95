@@ -12,7 +12,7 @@ jobs:
       - name: Подключить бота к сайту
         run: |
           T=$(grep -o "'[0-9]\{6,\}:[A-Za-z0-9_-]\{30,\}'" api/bot.js | head -1 | tr -d "'")
-          SITE=https://kavkaz-cars95.vercel.app
+          SITE=
           {
             echo "commit: ${{ github.sha }}"; date -u
             echo '--- чаты, писавшие боту (до вебхука) ---'
@@ -25,9 +25,18 @@ jobs:
             if c.get('type')=='private' and c.get('id') not in seen:
               seen.add(c['id']); print(c['id'], f.get('first_name'), f.get('last_name') or '', '@'+str(f.get('username')), repr((m.get('text') or '')[:40]))
           if not d.get('ok'): print(d)" || true
-            echo '--- ждём деплой Vercel ---'
-            for i in $(seq 1 30); do c=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/bot"); echo "try $i: $c"; [ "$c" = 200 ] && break; sleep 10; done
-            sleep 30
+            curl -s "https://api.telegram.org/bot$T/getUpdates" | head -c 1500; echo
+            echo '--- ищем сайт с ботом ---'
+            for i in $(seq 1 20); do
+              for h in kavkaz-cars95.vercel.app kavkaz-cars9.vercel.app kavkazcars95.vercel.app kavkazcars9.vercel.app kavkaz-cars95-gon-don-dons-projects.vercel.app kavkaz-cars9-gon-don-dons-projects.vercel.app kavkaz-cars95-git-main-gon-don-dons-projects.vercel.app kavkaz-cars9-git-main-gon-don-dons-projects.vercel.app; do
+                b=$(curl -s -m 10 "https://$h/api/bot"); c=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://$h/")
+                echo "$i $h  site=$c  bot=$(echo "$b" | head -c 60)"
+                case "$b" in *"Kavkaz Cars bot"*) SITE="https://$h"; break 2;; esac
+              done
+              sleep 15
+            done
+            echo "SITE=$SITE"
+            [ -n "$SITE" ] || exit 0
             echo '--- setup ---'
             curl -s "$SITE/api/bot?setup=1"; echo
             echo '--- webhook ---'
