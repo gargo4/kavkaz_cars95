@@ -34,7 +34,7 @@ function buildHighway(asphaltMap, lowSpec) {
   { const g = new THREE.PlaneGeometry(2 * HW.HALF, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, roadM); m.position.set(0, 0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
   // обочины (гравий) и земля
   const grassC = cvs(256, 256, (g, w, h) => { g.fillStyle = '#5d7a3a'; g.fillRect(0, 0, w, h); for (let k = 0; k < 900; k++) { g.fillStyle = rnd0() < 0.5 ? 'rgba(40,60,20,.35)' : 'rgba(150,170,90,.25)'; g.fillRect(rnd0() * w, rnd0() * h, 2, 3 + rnd0() * 5); } });
-  { const g = new THREE.PlaneGeometry(600, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex(grassC, 50, LEN / 12), roughness: 1 })); m.position.set(0, -0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
+  { const g = new THREE.PlaneGeometry(600, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, Object.assign(new THREE.MeshStandardMaterial({ map: tex(grassC, 50, LEN / 12), roughness: 1 }), { userData: { grassVar: 1 } })); m.position.set(0, -0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
   { const g = new THREE.PlaneGeometry(3.2, LEN); g.rotateX(-Math.PI / 2); const gm = new THREE.MeshStandardMaterial({ color: 0x8a8274, roughness: 1 });
     for (const s of [-1, 1]) { const m = new THREE.Mesh(g, gm); m.position.set(s * (HW.HALF + 1.4), 0.005, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); } }
   // отбойники: балка + стойки через 4 м

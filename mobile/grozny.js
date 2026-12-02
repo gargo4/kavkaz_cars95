@@ -31,7 +31,7 @@ function buildGrozny(asphaltMap, lowSpec) {
       B.I.push(B.n, B.n + 1, B.n + 2, B.n, B.n + 2, B.n + 3); B.n += 4;
     }
   };
-  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5f7d40', null, 1), roughness: 1 });
+  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5f7d40', null, 1), roughness: 1 }); grass.userData.grassVar = 1;
   const base = new FlatBatch(0, 6); base.rect(X0 - 400, Z0 - 400, RIV0, Z1 + 400); base.rect(RIV1, Z0 - 400, X1 + 400, Z1 + 400); group.add(base.mesh(grass));   // под руслом Сунжи травы нет
   const road = new FlatBatch(0.02, 5), walk = new FlatBatch(0.035, 2), paint = new FlatBatch(0.03, 1), parks = new FlatBatch(0.03, 3), plaza = new FlatBatch(0.04, 2), blvdT = new FlatBatch(0.045, 3);
   const rect = (fb, x0, z0, x1, z1) => fb.rect(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1));
@@ -1407,5 +1407,7 @@ function buildGrozny(asphaltMap, lowSpec) {
   const yardAvoid = (x, z) => (x > 10 && x < 142 && z > 134 && z < 290) || Math.hypot(x + 80, z + 65) < 70 || Math.hypot(x + 81, z - 83) < 60;   // арена, «Сердце Чечни», молл — без дворовых площадок
   const yardL = yardLife(group, (x, z, r) => !yardAvoid(x, z) && freeAt(x, z, r), boxes, rnd, lowSpec ? 45 : 90, lowSpec); yardL.crowds.forEach((c) => crowds.push(c));
   const update0 = update;
-  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); growForest(); if (forest) forest.update(cam); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
+  // травинки на газонах рядом с камерой
+  const tufts = new Tufts(group, groundMask(base.r.concat(parks.r), road.r.concat(walk.r, plaza.r, blvdT.r), boxes), lowSpec);
+  return { group, boxes, circles, spawn: [-6.5, -70, 0], fogFar: 700, update: (cam) => { update0(cam); yardL.update(); growForest(); if (forest) forest.update(cam); tufts.update(cam); }, setNight, setWet, lanes, lights: lightHeads, city: true, crowds, lezgSpot, arena };
 }

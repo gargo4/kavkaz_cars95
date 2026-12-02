@@ -13,7 +13,8 @@ const SNOW_U = { value: 0 };
     if (prev) prev.call(this, shader, r);
     if (shader.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
     shader.uniforms.uSnow = SNOW_U;
-    shader.uniforms.uSnowMul = { value: this.userData && this.userData.snowMul != null ? this.userData.snowMul : 1 };   // дороги: меньше снега, каша
+    shader.uniforms.uSnowMul = { value: this.userData && this.userData.snowMul != null ? this.userData.snowMul : 1 };
+    shader.uniforms.uGrassVar = { value: this.userData && this.userData.grassVar ? 1 : 0 };   // газон: пятна сочной/выгоревшей травы, клевер, проплешины   // дороги: меньше снега, каша
     if (shader.vertexShader.indexOf('#include <project_vertex>') >= 0) {
       shader.vertexShader = 'varying vec3 vSnowW;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 snW = vec4(transformed, 1.0);
@@ -22,7 +23,18 @@ const SNOW_U = { value: 0 };
         #endif
         vSnowW = (modelMatrix * snW).xyz;`);
     }
-    shader.fragmentShader = 'uniform float uSnow;\nuniform float uSnowMul;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    shader.fragmentShader = 'uniform float uSnow;\nuniform float uSnowMul;\nuniform float uGrassVar;\nvarying vec3 vSnowW;\nfloat snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat snNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (uGrassVar > 0.5) {
+        // разнообразный газон: крупные пятна (сочная / выгоревшая), средние кочки, мелкая рябь и редкие тёмные «клеверные» пятна
+        float g1 = snNoise(vSnowW.xz * 0.028) * 0.6 + snNoise(vSnowW.xz * 0.07) * 0.4;
+        float g2 = snNoise(vSnowW.xz * 0.31 + 7.3), g3 = snNoise(vSnowW.xz * 1.9 + 3.1), g4 = snNoise(vSnowW.xz * 0.55 + 19.0);
+        vec3 lush = vec3(0.74, 0.98, 0.66), dry = vec3(1.22, 1.1, 0.7), fresh = vec3(0.95, 1.12, 0.78);
+        vec3 tint = mix(lush, dry, smoothstep(0.38, 0.78, g1));
+        tint = mix(tint, fresh, smoothstep(0.62, 0.9, g2) * 0.6);
+        tint *= 0.86 + 0.24 * g3;
+        tint *= 1.0 - 0.22 * smoothstep(0.72, 0.92, g4);   // тёмные кочки/клевер
+        diffuseColor.rgb *= tint;
+      }
       if (uSnow > 0.001) {
         vec3 snN = inverseTransformDirection(normal, viewMatrix);
         // неровный покров: крупные проплешины + мелкие пятна (снег не ложится ровной заливкой)

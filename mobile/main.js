@@ -646,7 +646,7 @@
     refreshGarage();
     const view = currentView;
     loadModel(id).then((sc) => { if (sc && view === currentView) applyGlb(view, sc.clone(true)); });
-    $('credits').textContent = (CARS[id].credit ? 'Модель: ' + CARS[id].credit + ' · ' : '') + 'Деревья: «Gravel Rally tree pack» — deni_spa, CC BY 4.0';
+    $('credits').textContent = (CARS[id].credit ? 'Модель: ' + CARS[id].credit + ' · ' : '') + 'Деревья: «Gravel Rally tree pack» — deni_spa, CC BY 4.0 · Травы: «Plants Asset Set» — Em Marshall, CC BY 4.0';
     $('gCredits').textContent = CARS[id].credit ? 'Модель: ' + CARS[id].credit : '';
     $('carname').textContent = CARS[id].name;
     refreshUI();

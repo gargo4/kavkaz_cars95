@@ -386,9 +386,10 @@ function instancedChunks(group, geo, mat, items, shadow, setColor, maxD = Infini
 
 // плоские полосы на земле (дороги, тротуары, разметка), тоже склеенные
 class FlatBatch {
-  constructor(y, uvScale) { this.y = y; this.k = uvScale; this.p = []; this.u = []; }
+  constructor(y, uvScale) { this.y = y; this.k = uvScale; this.p = []; this.u = []; this.r = []; }
   rect(x0, z0, x1, z1) {
     const y = this.y, k = this.k;
+    this.r.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
     const q = [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]];
     for (const [x, z] of q) { this.p.push(x, y, z); this.u.push(x / k, z / k); }
   }
@@ -683,7 +684,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     return out.filter(([p, q]) => q - p > 0.5);
   }
 
-  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5d7a3e', null, 1), roughness: 1 });
+  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5d7a3e', null, 1), roughness: 1 }); grass.userData.grassVar = 1;
   const base = new FlatBatch(0, 6); base.rect(-U1 - 400, W0 - 400, -U0 + 400, W1 + 400);
   group.add(base.mesh(grass));
   const road = new FlatBatch(0.02, 5), walk = new FlatBatch(0.035, 2), yard = new FlatBatch(0.025, 5), parks = new FlatBatch(0.03, 3), paving = new FlatBatch(0.04, 2);
@@ -1585,7 +1586,8 @@ function buildGudermes(asphaltMap, lowSpec) {
     L.cross.sort((p, q) => p.t - q.t);
   });
   const yardL = yardLife(group, freeAt, boxes, mapRand(9071), lowSpec ? 35 : 70, lowSpec);   // жизнь во дворах
-  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); growForest(); if (forest) forest.update(cam); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
+  const tufts = new Tufts(group, groundMask(base.r.concat(parks.r, med.r), road.r.concat(walk.r, yard.r, paving.r, kerb.r, rails.r), boxes), lowSpec);
+  return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); growForest(); if (forest) forest.update(cam); tufts.update(cam); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
 }
 
 // столкновение машины с картой: три круга вдоль кузова против прямоугольников и столбов

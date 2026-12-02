@@ -142,3 +142,66 @@ class Forest {
     }
   }
 }
+
+// ===================================================== ТРАВИНКИ: кустики травы, клевер и ромашки на газонах рядом с камерой
+// Текстура собрана из «Plants Asset Set» (Em Marshall, CC BY 4.0). Две скрещённые плоскости на кустик, качаются от ветра.
+// isGrass(x, z) — газон ли это место (карта собирает его из прямоугольников газонов минус дороги, тротуары и дома).
+function groundMask(grass, block, boxes) {
+  const B = 24, bucket = (list) => { const m = new Map(); for (const r of list) { for (let i = Math.floor(r[0] / B); i <= Math.floor(r[2] / B); i++) for (let j = Math.floor(r[1] / B); j <= Math.floor(r[3] / B); j++) { const k = i * 100003 + j; let a = m.get(k); if (!a) m.set(k, a = []); a.push(r); } } return m; };
+  const G = bucket(grass), K = bucket(block.concat(boxes || []));
+  const inside = (m, x, z) => { const a = m.get(Math.floor(x / B) * 100003 + Math.floor(z / B)); if (!a) return false; for (const r of a) if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return true; return false; };
+  return (x, z) => inside(G, x, z) && !inside(K, x, z);
+}
+class Tufts {
+  constructor(group, isGrass, lowSpec) {
+    this.isGrass = isGrass; this.N = lowSpec ? 900 : 1900; this.R = lowSpec ? 30 : 42; this.cell = lowSpec ? 1.5 : 1.25;
+    const tex = new THREE.TextureLoader().load('assets/trees/tufts.png'); tex.encoding = THREE.sRGBEncoding;
+    const g = new THREE.BufferGeometry(), P = [], U = [], N = [], I = [];
+    for (let k = 0; k < 2; k++) {   // две скрещённые плоскости
+      const a = k * Math.PI / 2, c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5, b = k * 4;
+      P.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s); U.push(0, 0, 1, 0, 1, 1, 0, 1); for (let i = 0; i < 4; i++) N.push(0, 1, 0);
+      I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I);
+    this.tile = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 2), 2); g.setAttribute('tileOff', this.tile);
+    const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1 });
+    m.userData.snowMul = 2;   // в снег травинки белеют, как листва
+    this.uT = { value: 0 };
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = this.uT;
+      sh.vertexShader = 'attribute vec2 tileOff;\nuniform float uT;\n' + sh.vertexShader
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUv = uv * 0.5 + tileOff;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float ph = instanceMatrix[3][0] * 0.37 + instanceMatrix[3][2] * 0.23;
+          transformed.x += sin(uT * 1.9 + ph) * 0.09 * position.y; transformed.z += cos(uT * 1.4 + ph) * 0.06 * position.y;`);
+      THREE.Material.prototype.onBeforeCompile.call(m, sh);   // снег
+    };
+    m.customProgramCacheKey = () => 'tufts';
+    this.mesh = new THREE.InstancedMesh(g, m, this.N); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true;
+    group.add(this.mesh);
+    this.cx = 1e9; this.cz = 1e9; this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0); this.v = new THREE.Vector3(); this.s = new THREE.Vector3();
+  }
+  update(cam, dt) {
+    this.uT.value += dt || 0.016;
+    const x0 = cam.position.x, z0 = cam.position.z;
+    if (cam.position.y > 60) { this.mesh.visible = false; return; }   // с высоты их не видно
+    this.mesh.visible = true;
+    if (Math.hypot(x0 - this.cx, z0 - this.cz) < 5) return;
+    this.cx = x0; this.cz = z0;
+    const C = this.cell, R = this.R, h = (i, j, k) => { let n = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791); n = Math.imul(n ^ (n >>> 13), 0x5bd1e995); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
+    let n = 0; const T = this.tile.array;
+    const i0 = Math.floor((x0 - R) / C), i1 = Math.floor((x0 + R) / C), j0 = Math.floor((z0 - R) / C), j1 = Math.floor((z0 + R) / C);
+    for (let i = i0; i <= i1 && n < this.N; i++) for (let j = j0; j <= j1 && n < this.N; j++) {
+      const dens = h(Math.floor(i / 9), Math.floor(j / 9), 7);   // есть густые и пустые участки газона
+      if (h(i, j, 1) > 0.25 + dens * 0.55) continue;
+      const x = (i + h(i, j, 2)) * C, z = (j + h(i, j, 3)) * C, d = Math.hypot(x - x0, z - z0);
+      if (d > R || !this.isGrass(x, z)) continue;
+      const r = h(i, j, 4), t = r < 0.45 ? 0 : r < 0.72 ? 1 : r < 0.84 ? 2 : 3;
+      const fade = 1 - Math.max(0, (d - R * 0.75) / (R * 0.25));   // к краю круга — мельче, без резкой границы
+      const sc = (0.45 + h(i, j, 5) * 0.5) * fade;
+      this.m4.compose(this.v.set(x, 0, z), this.q.setFromAxisAngle(this.up, h(i, j, 6) * 6.28), this.s.set(sc * 1.15, sc, sc * 1.15));
+      this.mesh.setMatrixAt(n, this.m4); T[n * 2] = (t % 2) * 0.5; T[n * 2 + 1] = t < 2 ? 0.5 : 0; n++;   // атлас: верх — трава, низ — цветы/клевер
+    }
+    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; this.tile.needsUpdate = true;
+  }
+}
