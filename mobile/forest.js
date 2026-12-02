@@ -23,8 +23,10 @@ function loadForest(renderer) {
           node.traverse((o) => {
             if (!o.isMesh) return;
             const m = o.material, leaf = m.alphaTest > 0 || m.alphaMode === 'MASK' || /^leaf/.test(m.name);
-            const mat = new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
-            mat.userData.snowMul = leaf ? 0.55 : 0.8;
+            // листва: без мип-мапов по альфе — иначе вдали листья «тают» и дерево выглядит голым/прозрачным
+            if (leaf && m.map) { m.map.minFilter = THREE.LinearFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
+            const mat = new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.92, metalness: 0, alphaTest: leaf ? 0.35 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
+            mat.userData.snowMul = leaf ? 0.3 : 0.8;
             parts.push({ geo: o.geometry, mat, leaf });
           });
           const box = new THREE.Box3().setFromObject(node);
@@ -55,7 +57,7 @@ function bakeImpostors(renderer, lib) {
     const k = (2 * w) / h * 2; if (k > 1) { cam.top = h * k; } else { cam.left = -w / k; cam.right = w / k; }
     cam.updateProjectionMatrix();
     L.spriteW = cam.right - cam.left; L.spriteH = cam.top;
-    const grp = new THREE.Group(); L.parts.forEach((p) => grp.add(new THREE.Mesh(p.geo, p.mat))); sc.add(grp);
+    const grp = new THREE.Group(); L.parts.forEach((p) => grp.add(new THREE.Mesh(p.geo, new THREE.MeshBasicMaterial({ map: p.mat.map, alphaTest: p.leaf ? 0.35 : 0, side: THREE.DoubleSide })))); sc.add(grp);
     renderer.setRenderTarget(rt); renderer.setClearColor(0x3c4a30, 0); renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(sc, cam);
     sc.remove(grp);
     L.sprite = rt.texture;
@@ -65,11 +67,11 @@ function bakeImpostors(renderer, lib) {
 
 // материал спрайта: квадрат поворачивается к камере вокруг вертикали (в шейдере, без работы на ЦП)
 function spriteMaterial(tex) {
-  const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xc8c8c8 });
   m.userData.snowMul = 0;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  transformedNormal = normalize( mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 ) );')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  transformedNormal = normalize( mat3( viewMatrix ) * vec3( 0.0, 0.55, 0.0 ) + vec3( 0.0, 0.0, 0.8 ) );')
       .replace('#include <project_vertex>', `
         vec3 instP = vec3( instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2] );
         float instS = length( vec3( instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2] ) );

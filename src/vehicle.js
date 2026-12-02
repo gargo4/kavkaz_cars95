@@ -85,8 +85,12 @@ export class Vehicle {
     // Авто-контрруление: в заносе передние колёса направляются туда, куда реально едет передняя
     // ось (так делает руками опытный водитель). Игрок рулём добавляет/убавляет угол поверх этого.
     const aK = clamp(t.assist / 0.6, 0, 1.3);
-    const cs = clamp(aK, 0, 1) * frontAng * sliding;
-    const userK = 1 - 0.45 * sliding * clamp(aK, 0, 1);
+    // Если игрок сам крутит руль В СТОРОНУ вращения (хочет докрутить занос, развернуться на 360
+    // или затянуться в поворот) — помощник отступает и отдаёт весь выворот игроку (как в GTA).
+    const into = clamp(this.steerPos * Math.sign(this.r) * 1.6, 0, 1) * sliding;
+    this.into = into;
+    const cs = clamp(aK, 0, 1) * frontAng * sliding * (1 - into);
+    const userK = 1 - 0.45 * sliding * clamp(aK, 0, 1) * (1 - into);
     const delta = clamp(cs + this.steerPos * lim * userK, -lock, lock);
     this.steer = delta;
     const cd = Math.cos(delta), sd = Math.sin(delta);
@@ -117,7 +121,7 @@ export class Vehicle {
       }
     }
     // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)
-    if (Fe > 0 && aK > 0) Fe *= 1 - 0.7 * clamp(aK, 0, 1) * smooth(Math.abs(rearAng), 0.85, 1.25);
+    if (Fe > 0 && aK > 0) Fe *= 1 - 0.7 * clamp(aK, 0, 1) * smooth(Math.abs(rearAng), 0.85, 1.25) * (1 - into);
     if (brakeIn > 0) {
       if (this.u > 0.8 || gas > 0) brk = Math.max(brk, brakeIn);   // тормоз
       else Fe = -brakeIn * c.peakForce * 0.45 * (1 - clamp(-this.u / 9, 0, 1)); // с места — задний ход
@@ -244,11 +248,23 @@ export class Vehicle {
       const ab = Math.abs(this.beta), sb = Math.sign(this.beta);
       const grow = sb * (this.beta - this.prevBeta) / dt;           // >0: угол растёт
       const aKs = clamp(t.assist / 0.6, 0, 1.5);
-      const w = smooth(ab, 0.35, 0.85) * aKs;
+      const w = smooth(ab, 0.35, 0.85) * aKs * (1 - (this.into || 0));
       const fix = (Math.max(0, grow) * 3.5 + Math.max(0, ab - 0.8) * 14) * w;
       this.r += sb * fix * dt;
     }
     this.prevBeta = this.beta;
+    // Аркадное управление заносом: в скольжении (или на ручнике) руль напрямую докручивает/гасит
+    // вращение кузова — можно развернуться на 360, затянуться в поворот или поймать машину.
+    {
+      const slideK = Math.max(smooth(Math.abs(rearAng), 0.1, 0.3) * smooth(speed, 3, 8), hb * smooth(speed, 3, 7));
+      if (slideK > 0.05 && speed > 3) {
+        const st = this.steerPos, sameDir = Math.sign(st) === Math.sign(this.r) || Math.abs(this.r) < 0.05;
+        const maxR = 2.2 * (t.arcade !== undefined ? t.arcade : 1) + 0.2;
+        let acc = st * 2.8 * slideK * (t.arcade !== undefined ? t.arcade : 1);
+        if (!sameDir) acc *= 1.4;                                           // контрруль ловит машину быстрее
+        if (!sameDir || Math.abs(this.r) < maxR) this.r += acc * dt;
+      }
+    }
     this.accel = lerp(this.accel, (sFx + Fdx) / M, 0.05);
 
     // Кинематический руль на малой скорости: машина поворачивает вокруг ЗАДНЕЙ оси,
