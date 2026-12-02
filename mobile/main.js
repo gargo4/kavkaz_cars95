@@ -2066,7 +2066,7 @@
   if (TG_BOT) {
     const openTg = () => { const u = 'https://t.me/' + TG_BOT; if (location.host === 'appassets.androidplatform.net') location.href = u; else window.open(u, '_blank'); };
     $('pmIdea').hidden = false; $('pmIdea').addEventListener('click', openTg);
-    document.querySelectorAll('.tgName').forEach((e) => { e.textContent = '@' + TG_BOT; });
+    document.querySelectorAll('.tgName').forEach((e) => { e.textContent = (e.classList.contains('noAt') ? '' : '@') + TG_BOT; });
     document.querySelectorAll('.tgLine').forEach((e) => { e.hidden = false; });
     document.querySelectorAll('.tgOpen').forEach((e) => e.addEventListener('click', openTg));
   }
