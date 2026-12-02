@@ -15,6 +15,16 @@ const tg = async (m, body) => {
   return r.json().catch(() => ({}));
 };
 
+// промокоды игры: та же схема, что в mobile/economy.js (соль, FNV-1a, base32)
+const SALT = 'kc95-predlozhka-2026', B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const AMOUNTS = { A: 1000, B: 2000, C: 5000, D: 10000, E: 25000 };
+const fnv32 = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
+const b32 = (n, len) => { let o = ''; for (let i = 0; i < len; i++) { o += B32[n % 32]; n = Math.floor(n / 32); } return o; };
+const makeCode = (letter, body) => `KC-${letter}${body}-${b32(fnv32(SALT + letter + body), 6)}`;
+const dayKey = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // день по Москве
+// за предложку — 2000 ₭, один код на человека в день (код одинаковый весь день — повторно не начислится)
+const dailyCode = (uid) => makeCode('B', b32(fnv32(SALT + 'u' + uid + dayKey()), 5));
+
 const KINDS = {
   idea: { btn: '💡 Идея / доработка', ask: 'Напиши, что добавить или поменять в игре. Можно приложить скрин.' },
   car: { btn: '🚗 Хочу машину', ask: 'Какую машину добавить? Марка, модель, поколение — и почему её ждёшь.' },
@@ -71,6 +81,13 @@ export default async function handler(req, res) {
     const chat = m.chat.id, text = m.text || m.caption || '';
 
     if (text === '/myid') { await tg('sendMessage', { chat_id: chat, text: `Твой id: <code>${chat}</code>`, parse_mode: 'HTML' }); return res.status(200).end(); }
+    // владелец: /code 5000 — выдать промокод (1000, 2000, 5000, 10000 или 25000 ₭)
+    if (String(chat) === String(OWNER_ID) && /^\/code\b/.test(text)) {
+      const want = +(text.split(/\s+/)[1] || 5000), letter = Object.keys(AMOUNTS).find((k) => AMOUNTS[k] === want) || 'C';
+      const code = makeCode(letter, b32(Math.floor(Math.random() * 2 ** 25), 5));
+      await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `🎁 Промокод на ${AMOUNTS[letter].toLocaleString('ru-RU')} ₭:\n<code>${code}</code>\n\nОдин раз на устройство. Перешли кому хочешь.` });
+      return res.status(200).end();
+    }
     if (text.startsWith('/start')) { await tg('sendMessage', { chat_id: chat, text: HELLO, parse_mode: 'HTML', reply_markup: MENU }); return res.status(200).end(); }
     const cmd = text.match(/^\/(idea|car|map|bug)\b/);
     if (cmd) { await tg('sendMessage', { chat_id: chat, text: `${KINDS[cmd[1]].ask}\n\n#${cmd[1]}`, reply_markup: { force_reply: true } }); return res.status(200).end(); }
@@ -94,7 +111,7 @@ export default async function handler(req, res) {
       await tg('sendMessage', { chat_id: owner, parse_mode: 'HTML', text: `${KINDS[tag].btn}\nот ${who} · id:${chat}\n\n${esc(text) || '<i>(вложение ниже)</i>'}\n\n<i>Ответь на это сообщение — ответ уйдёт автору.</i>` });
       if (!m.text) await tg('copyMessage', { chat_id: owner, from_chat_id: chat, message_id: m.message_id });
     }
-    await tg('sendMessage', { chat_id: chat, text: 'Принято, спасибо! 🙌 Мы всё читаем. Можешь написать ещё или выбрать тему:', reply_markup: MENU });
+    await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `Принято, спасибо! 🙌 Мы всё читаем.\n\n🎁 Бонус за предложку — промокод на 2 000 ₭ (раз в день):\n<code>${dailyCode(chat)}</code>\nВведи его в игре: гараж → 🎁.\n\nМожешь написать ещё или выбрать тему:`, reply_markup: MENU });
   } catch (e) {
     console.error(e);
   }

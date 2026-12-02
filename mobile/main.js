@@ -469,7 +469,7 @@
     const sc = Math.floor(rush.score); let best = 0; try { best = +localStorage.getItem(rushKey()) || 0; } catch (_) { /* ок */ }
     const rec = sc > best; if (rec) try { localStorage.setItem(rushKey(), sc); } catch (_) { /* ок */ }
     $('mrOther').style.display = 'none';
-    missionResult(rec ? '🏆 Новый рекорд!' : '💥 Авария', 'Очки: ' + sc.toLocaleString('ru-RU') + (rec ? '' : ' · рекорд ' + best.toLocaleString('ru-RU')) + ' · впритирку: ' + rush.near + ' · ' + (rush.dist / 1000).toFixed(1) + ' км · макс. ' + Math.round(rush.maxKmh) + ' км/ч');
+    missionResult(rec ? '🏆 Новый рекорд!' : '💥 Авария', 'Очки: ' + sc.toLocaleString('ru-RU') + (rec ? '' : ' · рекорд ' + best.toLocaleString('ru-RU')) + ' · впритирку: ' + rush.near + ' · ' + (rush.dist / 1000).toFixed(1) + ' км · макс. ' + Math.round(rush.maxKmh) + ' км/ч', Math.round(sc / 40) + (rec ? 500 : 0));
   }
   function rushRestart() { $('mrOther').style.display = ''; spawnAt(); skidCount = 0; skidMesh.count = 0; rushBegin(); }
   let pedLevel = 1;
@@ -551,6 +551,12 @@
   let carId = 'vaz2107';
   try { const c = localStorage.getItem('car'); if (c && CARS[c]) carId = c; } catch (_) { /* ок */ }
   let mode = 'garage';                       // 'garage' | 'drive'
+  // ---- кошелёк ₭: копим мелкие начисления и сохраняем пачкой
+  const wallet = new Wallet();
+  let coinPend = 0;
+  const earn = (n) => { if (n > 0) coinPend += n; };
+  const flushCoins = () => { if (coinPend >= 1) { const n = Math.floor(coinPend); coinPend -= n; wallet.add(n); } };
+  setInterval(flushCoins, 4000);
   let strobesOn = false, strobePat = 'strobe', strobeT = 0;
   try { const bp = localStorage.getItem('strobePat'); if (bp && STROBE_PATTERNS.some((p) => p[0] === bp)) strobePat = bp; } catch (_) { /* ок */ }
   const activeScene = () => (mode === 'garage' ? turntable : scene);
@@ -911,6 +917,41 @@
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
+    refreshShop();
+  }
+  // ---- магазин: купить/продать машину (двойное нажатие — подтверждение)
+  let armed = null;
+  function refreshShop() {
+    const owned = wallet.has(carId), p = wallet.price(carId), b = $('playBtn');
+    b.classList.remove('buy', 'poor', 'armed'); armed = null;
+    if (owned) { b.textContent = 'ИГРАТЬ'; $('gPrice').textContent = ''; }
+    else {
+      const ok = wallet.coins >= p;
+      b.textContent = ok ? 'КУПИТЬ · ' + fmtC(p) : 'НЕ ХВАТАЕТ ' + fmtC(p - wallet.coins); b.classList.add(ok ? 'buy' : 'poor');
+      $('gPrice').textContent = '🔒 Цена: ' + fmtC(p);
+    }
+    $('sellBtn').hidden = !(owned && p > 0); $('sellBtn').classList.remove('armed');
+    $('sellBtn').textContent = 'Продать за ' + fmtC(Math.floor(p * ECON.SELL_K));
+  }
+  const showWallet = () => { $('gWallet').textContent = fmtC(wallet.coins); if (mode === 'garage') refreshShop(); };
+  wallet.onChange(showWallet);
+  $('gWallet').addEventListener('click', () => toast('Коины ₭: дрифт, Шашки, задания, вход каждый день и промокоды из @' + TG_BOT));
+  $('sellBtn').addEventListener('click', () => {
+    const p = Math.floor(wallet.price(carId) * ECON.SELL_K), b = $('sellBtn');
+    if (armed !== 'sell') { refreshShop(); armed = 'sell'; b.classList.add('armed'); b.textContent = 'Точно продать за ' + fmtC(p) + '? Нажми ещё раз'; setTimeout(() => { if (armed === 'sell') refreshShop(); }, 3000); return; }
+    const g = wallet.sell(carId); toast('💸 Продано: +' + fmtC(g)); refreshShop();
+  });
+  // ---- промокоды
+  {
+    const close = () => $('promo').classList.remove('show');
+    $('gPromo').addEventListener('click', () => { $('promoMsg').textContent = ''; $('promoIn').value = ''; $('promo').classList.add('show'); setTimeout(() => $('promoIn').focus(), 50); });
+    $('promoX').addEventListener('click', close);
+    $('promoGo').addEventListener('click', () => {
+      const r = wallet.redeem($('promoIn').value);
+      $('promoMsg').style.color = r.ok ? '#1fe08a' : '#ff6b6b';
+      $('promoMsg').textContent = r.ok ? '🎉 +' + fmtC(r.amount) : r.msg;
+      if (r.ok) { audio.tick(); setTimeout(close, 1400); }
+    });
   }
   // разделы лобби: Машина / Карта / Настройки (настройки — открываются окном)
   document.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => {
@@ -1506,6 +1547,7 @@
     resize();
   }
   function startDrive() {
+    if (!wallet.has(carId)) { toast('🔒 Сначала купи эту машину в гараже'); if (mode === 'garage') refreshShop(); return; }
     startAudio();
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
@@ -1522,7 +1564,13 @@
     if (gmode === 'rush') rushBegin(); else rush.stop();
     if (gmode === 'tasks') showMissionPick(true);
   }
-  $('playBtn').addEventListener('click', startDrive);
+  $('playBtn').addEventListener('click', () => {
+    if (wallet.has(carId)) { startDrive(); return; }
+    const p = wallet.price(carId), b = $('playBtn');
+    if (wallet.coins < p) { toast('Не хватает ' + fmtC(p - wallet.coins) + '. Дрифти, гоняй Шашки и забирай промокоды в @' + TG_BOT); return; }
+    if (armed !== 'buy') { refreshShop(); armed = 'buy'; b.classList.add('armed'); b.textContent = 'ТОЧНО КУПИТЬ? · ' + fmtC(p); setTimeout(() => { if (armed === 'buy') refreshShop(); }, 3000); return; }
+    wallet.buy(carId); audio.tick(); toast('🎉 ' + CARS[carId].name + ' теперь твоя!'); refreshShop();
+  });
 
   // ===================================================== РЕЖИМЫ: свободный мир / задания
   let gmode = 'free';
@@ -1591,7 +1639,7 @@
     const D = loadDaily(); let changed = false;
     for (const t of D.list) if (t.id === id && t.p < t.n) {
       t.p = Math.min(t.n, t.p + amount); changed = true;
-      if (t.p >= t.n) { toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n)); saveDaily(); audio.tick(); }
+      if (t.p >= t.n) { wallet.add(700); toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n) + ' · +' + fmtC(700)); saveDaily(); audio.tick(); }
     }
     if (changed && (id !== 'km' || clock - dailySaveT > 3)) { dailySaveT = clock; saveDaily(); }
   }
@@ -1707,7 +1755,12 @@
     $('mHud').classList.add('on');
   }
   const fmtT = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
-  function missionResult(title, text) {
+  function missionResult(title, text, award) {
+    if (award === undefined) {
+      const fail = /😕|🚓|⏱|💥/.test(title), stars = (title.match(/⭐/g) || []).length;
+      award = fail ? 0 : [500, 800, 1200, 1800][stars];
+    }
+    if (award > 0) { flushCoins(); wallet.add(award); text += ' · +' + fmtC(award); }
     $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
   }
   function radioCycle() {
@@ -2118,7 +2171,8 @@
       const pts = Math.round(D.last * mult);
       DR.chain += pts; DR.session += pts; dailyAdd('drift', pts);
       const lab = pts > 6000 ? 'ЛЕГЕНДА!' : pts > 3000 ? 'Мастер!' : pts > 1200 ? 'Отлично!' : pts > 400 ? 'Хорошо' : '';
-      driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : ''), pts > 3000 ? 'gold' : '');
+      const cn = Math.round(pts / 20); earn(cn);
+      driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : '') + (cn ? '  +' + cn + ' ₭' : ''), pts > 3000 ? 'gold' : '');
       if (DR.session > getBest()) { try { localStorage.setItem(bestKey(), DR.session); } catch (_) { /* ок */ } }
       D.last = 0;
     }
@@ -2654,7 +2708,8 @@
     const TIPS = [['ПНЕВМА', 'Пневма регулируется: опускай зад, перед или всю машину'], ['КНОПКИ', 'Стрелка ‹ у правого края — там спрятаны редкие кнопки'],
       ['ШАШКИ', 'Проходи машины впритирку — комбо до ×10, на встречке очки ×2'], ['ПОГОДА', 'Включи снег: Настройки → Мир → Погода'],
       ['АРЕНА', 'Дрифтуй на Ахмат-Арене — трибуны встанут и захлопают'], ['ПАУЗА', 'Кнопка «Назад» на телефоне ставит игру на паузу'],
-      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить']];
+      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить'],
+      ['КОИНЫ ₭', 'Дрифт, Шашки и задания дают коины — на них покупаются машины в гараже'], ['ПРОМОКОДЫ', 'Напиши идею или баг в @' + TG_BOT + ' — получишь промокод на 2 000 ₭'], ['РУЧНИК', 'Без ручника машина цепко идёт в поворот, занос — с ручника']];
     let ti = Math.floor(Math.random() * TIPS.length); const tipEl = $('ldTip');
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);
@@ -2664,6 +2719,12 @@
     try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
     const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;
     const prog = (what) => { const k = Math.min(1, done / total); $('ldFill').style.width = Math.round(k * 100) + '%'; $('ldPct').textContent = Math.round(k * 100) + '%'; if (what) $('ldWhat').textContent = what; };
+    // приветственные коины: подарок бета-тестеру (один раз) и бонус за вход каждый день
+    const econWelcome = () => {
+      const g = wallet.betaGift(), d = wallet.dailyLogin();
+      if (g) setTimeout(() => toast('🎁 Подарок бета-тестеру: +' + fmtC(g)), 600);
+      if (d) setTimeout(() => toast('📅 Бонус за вход' + (wallet.streak > 1 ? ' (' + wallet.streak + ' дн. подряд)' : '') + ': +' + fmtC(d)), g ? 3600 : 600);
+    };
     // новость (постер обновления): один раз на устройстве и только первые дни после выхода
     const showNews = (then) => {
       let seen = false; try { seen = localStorage.getItem('news_beta2') === '1'; } catch (_) { /* ок */ }
@@ -2674,7 +2735,7 @@
     };
     const finish = () => {
       if (finished) return; finished = true; clearInterval(tipTimer); clearInterval(slideTimer); done = total; prog('Готово');
-      setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => window.__runOnboard && window.__runOnboard()); }, 350);
+      setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => { econWelcome(); if (window.__runOnboard) window.__runOnboard(); }); }, 350);
     };
     (async () => {
       const ok = await (gltfReady || Promise.resolve(false));

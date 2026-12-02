@@ -32,6 +32,7 @@ parts = [
     (root / "mobile" / "plates.js").read_text(encoding="utf-8"),
     (root / "mobile" / "neon.js").read_text(encoding="utf-8"),
     (root / "mobile" / "forest.js").read_text(encoding="utf-8"),
+    (root / "mobile" / "economy.js").read_text(encoding="utf-8"),
     (root / "mobile" / "maps.js").read_text(encoding="utf-8"),
     (root / "mobile" / "sky.js").read_text(encoding="utf-8"),
     (root / "mobile" / "grozny.js").read_text(encoding="utf-8"),

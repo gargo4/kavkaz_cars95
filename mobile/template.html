@@ -324,6 +324,25 @@
   #garage { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
   #garage > * { pointer-events: auto; }
   #garage > .gtop { pointer-events: none; }
+  .wal { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; pointer-events: auto; }
+  .wal button { border: 1px solid rgba(31,224,138,.45); background: rgba(6,20,14,.78); color: #fff; font: inherit; font-weight: 900; border-radius: 12px; padding: 8px 12px; font-size: 15px; }
+  #gWallet { color: #1fe08a; min-width: 86px; }
+  #gPrice { font-size: 13px; font-weight: 800; color: #ffd24a; margin-top: 3px; min-height: 0; }
+  #gPrice:empty { display: none; }
+  #playBtn.buy { background: linear-gradient(180deg, #ffd24a, #e2a41c); color: #1a1205; }
+  #playBtn.poor { background: #3a3d42; color: #bbb; }
+  #playBtn.armed, #sellBtn.armed { animation: kcPulse .5s ease-in-out infinite alternate; }
+  @keyframes kcPulse { to { filter: brightness(1.35); } }
+  #sellBtn { display: block; width: 100%; margin-top: 6px; padding: 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #ddd; font: inherit; font-weight: 700; font-size: 14px; }
+  #sellBtn[hidden] { display: none; }
+  #promo { position: fixed; inset: 0; z-index: 120; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.65); }
+  #promo.show { display: flex; }
+  #promo .pbox { width: min(420px, 92vw); background: #0b1712; border: 1px solid rgba(31,224,138,.45); border-radius: 18px; padding: 18px; color: #fff; }
+  #promo h3 { margin: 0 0 6px; } #promo p { margin: 0 0 12px; opacity: .8; font-size: 14px; } #promo p b { color: #1fe08a; }
+  #promoIn { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 12px; border: 1px solid #2c3a33; background: #050b08; color: #fff; font: 700 18px monospace; letter-spacing: .06em; text-transform: uppercase; }
+  #promo .prow { display: flex; gap: 8px; margin-top: 12px; } #promo .prow button { flex: 1; padding: 12px; border-radius: 12px; border: 0; font: inherit; font-weight: 800; }
+  #promoX { background: #222; color: #ccc; } #promoGo { background: #1fe08a; color: #032; }
+  #promoMsg { margin-top: 10px; font-weight: 800; min-height: 1.2em; }
   .gtop { position: fixed; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .gtop > * { pointer-events: auto; }
   .logo { font-weight: 900; font-size: 24px; letter-spacing: .06em; pointer-events: none !important;
@@ -545,6 +564,8 @@
   <div class="ldTip" id="ldTip"></div>
   <div class="ldBot"><div class="ldTxt"><span id="ldWhat">Загружаем машины…</span><span id="ldPct">0%</span></div><div class="ldBar"><i id="ldFill"></i></div></div>
 </div>
+<div id="promo"><div class="pbox"><h3>🎁 Промокод</h3><p>Коды дают в нашем Telegram <b>@kavkazcars_bot</b> — за идеи и найденные баги.</p>
+  <input id="promoIn" placeholder="KC-XXXXX-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="prow"><button id="promoX">Отмена</button><button id="promoGo">Активировать</button></div><div id="promoMsg"></div></div></div>
 <div id="news"><div id="newsWrap"><div id="newsPoster"><div style="width: 1080px; height: 1620px; position: relative; overflow: hidden; font-family: 'Rubik', sans-serif; color: #ffffff; background-color: #0a2a17; background-image: radial-gradient(rgba(31,224,138,.12) 2px, transparent 2.5px), linear-gradient(170deg, rgba(31,224,138,.28) 0%, rgba(0,0,0,.3) 38%, rgba(0,0,0,.95) 100%); background-size: 18px 18px, 100% 100%">
 
   
@@ -832,6 +853,7 @@
 <div id="garage">
   <div class="gtop">
     <div class="logo">kavkaz<span>_cars</span><small>гараж</small></div>
+    <div class="wal"><button id="gWallet" aria-label="Кошелёк">₭ —</button><button id="gPromo" aria-label="Промокод">🎁</button></div>
     <button class="ibtn" id="gSettings" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
   </div>
   <div class="gpanel">
@@ -843,7 +865,7 @@
     <div class="sec sel" id="sec-car">
     <div class="carsel">
       <button class="nav" id="gPrev" aria-label="Предыдущая">‹</button>
-      <div class="cname"><div id="gName">—</div><div id="gStats"></div><div id="gDots"></div></div>
+      <div class="cname"><div id="gName">—</div><div id="gStats"></div><div id="gPrice"></div><div id="gDots"></div></div>
       <button class="nav" id="gNext" aria-label="Следующая">›</button>
     </div>
     <div class="tabs">
@@ -912,6 +934,7 @@
         <div class="hint">Гудермес — центр города, трафик, люди, ДПС. Грозный — пока набросок: проспекты, «Грозный-Сити», «Сердце Чечни».</div></div>
     </div>
     <button id="playBtn">ИГРАТЬ</button>
+    <button id="sellBtn" hidden>Продать</button>
     <div id="gCredits"></div>
     <div id="loadmsg" style="display:none;color:#ff8a7a;font-size:13px;text-align:center;margin-top:6px"></div>
   </div>

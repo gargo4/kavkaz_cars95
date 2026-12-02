@@ -324,6 +324,25 @@
   #garage { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
   #garage > * { pointer-events: auto; }
   #garage > .gtop { pointer-events: none; }
+  .wal { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; pointer-events: auto; }
+  .wal button { border: 1px solid rgba(31,224,138,.45); background: rgba(6,20,14,.78); color: #fff; font: inherit; font-weight: 900; border-radius: 12px; padding: 8px 12px; font-size: 15px; }
+  #gWallet { color: #1fe08a; min-width: 86px; }
+  #gPrice { font-size: 13px; font-weight: 800; color: #ffd24a; margin-top: 3px; min-height: 0; }
+  #gPrice:empty { display: none; }
+  #playBtn.buy { background: linear-gradient(180deg, #ffd24a, #e2a41c); color: #1a1205; }
+  #playBtn.poor { background: #3a3d42; color: #bbb; }
+  #playBtn.armed, #sellBtn.armed { animation: kcPulse .5s ease-in-out infinite alternate; }
+  @keyframes kcPulse { to { filter: brightness(1.35); } }
+  #sellBtn { display: block; width: 100%; margin-top: 6px; padding: 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #ddd; font: inherit; font-weight: 700; font-size: 14px; }
+  #sellBtn[hidden] { display: none; }
+  #promo { position: fixed; inset: 0; z-index: 120; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.65); }
+  #promo.show { display: flex; }
+  #promo .pbox { width: min(420px, 92vw); background: #0b1712; border: 1px solid rgba(31,224,138,.45); border-radius: 18px; padding: 18px; color: #fff; }
+  #promo h3 { margin: 0 0 6px; } #promo p { margin: 0 0 12px; opacity: .8; font-size: 14px; } #promo p b { color: #1fe08a; }
+  #promoIn { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 12px; border: 1px solid #2c3a33; background: #050b08; color: #fff; font: 700 18px monospace; letter-spacing: .06em; text-transform: uppercase; }
+  #promo .prow { display: flex; gap: 8px; margin-top: 12px; } #promo .prow button { flex: 1; padding: 12px; border-radius: 12px; border: 0; font: inherit; font-weight: 800; }
+  #promoX { background: #222; color: #ccc; } #promoGo { background: #1fe08a; color: #032; }
+  #promoMsg { margin-top: 10px; font-weight: 800; min-height: 1.2em; }
   .gtop { position: fixed; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
   .gtop > * { pointer-events: auto; }
   .logo { font-weight: 900; font-size: 24px; letter-spacing: .06em; pointer-events: none !important;
@@ -545,6 +564,8 @@
   <div class="ldTip" id="ldTip"></div>
   <div class="ldBot"><div class="ldTxt"><span id="ldWhat">Загружаем машины…</span><span id="ldPct">0%</span></div><div class="ldBar"><i id="ldFill"></i></div></div>
 </div>
+<div id="promo"><div class="pbox"><h3>🎁 Промокод</h3><p>Коды дают в нашем Telegram <b>@kavkazcars_bot</b> — за идеи и найденные баги.</p>
+  <input id="promoIn" placeholder="KC-XXXXX-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="prow"><button id="promoX">Отмена</button><button id="promoGo">Активировать</button></div><div id="promoMsg"></div></div></div>
 <div id="news"><div id="newsWrap"><div id="newsPoster"><div style="width: 1080px; height: 1620px; position: relative; overflow: hidden; font-family: 'Rubik', sans-serif; color: #ffffff; background-color: #0a2a17; background-image: radial-gradient(rgba(31,224,138,.12) 2px, transparent 2.5px), linear-gradient(170deg, rgba(31,224,138,.28) 0%, rgba(0,0,0,.3) 38%, rgba(0,0,0,.95) 100%); background-size: 18px 18px, 100% 100%">
 
   
@@ -832,6 +853,7 @@
 <div id="garage">
   <div class="gtop">
     <div class="logo">kavkaz<span>_cars</span><small>гараж</small></div>
+    <div class="wal"><button id="gWallet" aria-label="Кошелёк">₭ —</button><button id="gPromo" aria-label="Промокод">🎁</button></div>
     <button class="ibtn" id="gSettings" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg></button>
   </div>
   <div class="gpanel">
@@ -843,7 +865,7 @@
     <div class="sec sel" id="sec-car">
     <div class="carsel">
       <button class="nav" id="gPrev" aria-label="Предыдущая">‹</button>
-      <div class="cname"><div id="gName">—</div><div id="gStats"></div><div id="gDots"></div></div>
+      <div class="cname"><div id="gName">—</div><div id="gStats"></div><div id="gPrice"></div><div id="gDots"></div></div>
       <button class="nav" id="gNext" aria-label="Следующая">›</button>
     </div>
     <div class="tabs">
@@ -912,6 +934,7 @@
         <div class="hint">Гудермес — центр города, трафик, люди, ДПС. Грозный — пока набросок: проспекты, «Грозный-Сити», «Сердце Чечни».</div></div>
     </div>
     <button id="playBtn">ИГРАТЬ</button>
+    <button id="sellBtn" hidden>Продать</button>
     <div id="gCredits"></div>
     <div id="loadmsg" style="display:none;color:#ff8a7a;font-size:13px;text-align:center;margin-top:6px"></div>
   </div>
@@ -2719,6 +2742,69 @@ class Forest {
     }
   }
 }
+
+// ===================================================== ЭКОНОМИКА: коины ₭, покупка/продажа машин, промокоды
+// Всё хранится на устройстве. Промокоды проверяются без сервера: контрольная сумма от соли (та же в боте).
+const ECON = {
+  CUR: '₭',
+  START: 5000,                 // стартовый кошелёк
+  BETA_GIFT: 25000,            // подарок бета-тестерам (один раз)
+  SELL_K: 0.6,                 // продажа — 60% цены
+  PRICES: { vaz2107: 0, priora: 0, niva: 9000, changan: 18000, camry70: 32000, skoda_dps: 26000, bumer: 40000, prado: 55000, s63: 75000, gelik: 95000, rangerover: 110000 },
+  AMOUNTS: { A: 1000, B: 2000, C: 5000, D: 10000, E: 25000 },
+  SALT: 'kc95-predlozhka-2026',
+};
+const B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function fnv32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+function b32(n, len) { let o = ''; for (let i = 0; i < len; i++) { o += B32[n % 32]; n = Math.floor(n / 32); } return o; }
+// код: KC-<буква суммы><5 символов>-<6 символов проверки>
+function promoCheck(amountLetter, body) { return b32(fnv32(ECON.SALT + amountLetter + body), 6); }
+function promoParse(raw) {
+  const s = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const m = s.match(/^KC([A-E])([A-Z2-9]{5})([A-Z2-9]{6})$/);
+  if (!m || promoCheck(m[1], m[2]) !== m[3]) return null;
+  return { id: m[1] + m[2], amount: ECON.AMOUNTS[m[1]] };
+}
+
+class Wallet {
+  constructor() {
+    this.k = 'kc_wallet'; this.coins = ECON.START; this.owned = ['vaz2107', 'priora']; this.used = []; this.daily = '';
+    this.streak = 0; this.beta = false; this.listeners = [];
+    try {
+      const d = JSON.parse(localStorage.getItem(this.k) || 'null');
+      if (d && d.h === this.sign(d)) Object.assign(this, { coins: d.coins, owned: d.owned, used: d.used || [], daily: d.daily || '', streak: d.streak || 0, beta: !!d.beta });
+    } catch (_) { /* первый запуск или правка руками — начинаем заново */ }
+    for (const id in ECON.PRICES) if (!ECON.PRICES[id] && this.owned.indexOf(id) < 0) this.owned.push(id);
+  }
+  sign(d) { return b32(fnv32(ECON.SALT + '|' + d.coins + '|' + (d.owned || []).join(',') + '|' + (d.used || []).join(',') + '|' + (d.daily || '') + '|' + (d.streak || 0) + '|' + (d.beta ? 1 : 0)), 7); }
+  save() {
+    const d = { coins: Math.floor(this.coins), owned: this.owned, used: this.used.slice(-200), daily: this.daily, streak: this.streak, beta: this.beta };
+    d.h = this.sign(d);
+    try { localStorage.setItem(this.k, JSON.stringify(d)); } catch (_) { /* ок */ }
+    this.listeners.forEach((f) => f(this));
+  }
+  onChange(f) { this.listeners.push(f); }
+  add(n) { n = Math.floor(n); if (n <= 0) return 0; this.coins += n; this.save(); return n; }
+  has(id) { return !ECON.PRICES[id] || this.owned.indexOf(id) >= 0; }
+  price(id) { return ECON.PRICES[id] || 0; }
+  buy(id) { const p = this.price(id); if (this.has(id)) return true; if (this.coins < p) return false; this.coins -= p; this.owned.push(id); this.save(); return true; }
+  sell(id) { const p = this.price(id); if (!p || !this.has(id)) return 0; this.owned = this.owned.filter((x) => x !== id); const g = Math.floor(p * ECON.SELL_K); this.coins += g; this.save(); return g; }
+  redeem(raw) {
+    const c = promoParse(raw); if (!c) return { ok: false, msg: 'Код не подходит' };
+    if (this.used.indexOf(c.id) >= 0) return { ok: false, msg: 'Этот код уже активирован' };
+    this.used.push(c.id); this.coins += c.amount; this.save(); return { ok: true, amount: c.amount };
+  }
+  // вход за день: 300 + 100 за каждый день серии (до 1000)
+  dailyLogin() {
+    const d = new Date(), key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    if (this.daily === key) return 0;
+    const y = new Date(d.getTime() - 864e5), ykey = y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate();
+    this.streak = this.daily === ykey ? this.streak + 1 : 1; this.daily = key;
+    const g = Math.min(1000, 300 + (this.streak - 1) * 100); this.coins += g; this.save(); return g;
+  }
+  betaGift() { if (this.beta) return 0; this.beta = true; this.coins += ECON.BETA_GIFT; this.save(); return ECON.BETA_GIFT; }
+}
+const fmtC = (n) => Math.floor(n).toLocaleString('ru-RU') + ' ' + ECON.CUR;
 
 // ===================================================== Карты
 // «Гудермес — центр»: широкий проспект с разделительной, поперечные улицы, кварталы высоток
@@ -9001,7 +9087,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     const sc = Math.floor(rush.score); let best = 0; try { best = +localStorage.getItem(rushKey()) || 0; } catch (_) { /* ок */ }
     const rec = sc > best; if (rec) try { localStorage.setItem(rushKey(), sc); } catch (_) { /* ок */ }
     $('mrOther').style.display = 'none';
-    missionResult(rec ? '🏆 Новый рекорд!' : '💥 Авария', 'Очки: ' + sc.toLocaleString('ru-RU') + (rec ? '' : ' · рекорд ' + best.toLocaleString('ru-RU')) + ' · впритирку: ' + rush.near + ' · ' + (rush.dist / 1000).toFixed(1) + ' км · макс. ' + Math.round(rush.maxKmh) + ' км/ч');
+    missionResult(rec ? '🏆 Новый рекорд!' : '💥 Авария', 'Очки: ' + sc.toLocaleString('ru-RU') + (rec ? '' : ' · рекорд ' + best.toLocaleString('ru-RU')) + ' · впритирку: ' + rush.near + ' · ' + (rush.dist / 1000).toFixed(1) + ' км · макс. ' + Math.round(rush.maxKmh) + ' км/ч', Math.round(sc / 40) + (rec ? 500 : 0));
   }
   function rushRestart() { $('mrOther').style.display = ''; spawnAt(); skidCount = 0; skidMesh.count = 0; rushBegin(); }
   let pedLevel = 1;
@@ -9083,6 +9169,12 @@ function buildGarageRoom(garage, turntable, lowSpec) {
   let carId = 'vaz2107';
   try { const c = localStorage.getItem('car'); if (c && CARS[c]) carId = c; } catch (_) { /* ок */ }
   let mode = 'garage';                       // 'garage' | 'drive'
+  // ---- кошелёк ₭: копим мелкие начисления и сохраняем пачкой
+  const wallet = new Wallet();
+  let coinPend = 0;
+  const earn = (n) => { if (n > 0) coinPend += n; };
+  const flushCoins = () => { if (coinPend >= 1) { const n = Math.floor(coinPend); coinPend -= n; wallet.add(n); } };
+  setInterval(flushCoins, 4000);
   let strobesOn = false, strobePat = 'strobe', strobeT = 0;
   try { const bp = localStorage.getItem('strobePat'); if (bp && STROBE_PATTERNS.some((p) => p[0] === bp)) strobePat = bp; } catch (_) { /* ок */ }
   const activeScene = () => (mode === 'garage' ? turntable : scene);
@@ -9443,6 +9535,41 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     $('gStats').textContent = Math.round(c.power / 735.5) + ' л.с. · ' + DRV[c.drive] + ' привод · ' + c.mass + ' кг';
     [...$('gDots').children].forEach((d, i) => d.classList.toggle('on', CAR_ORDER[i] === carId));
     refreshSguUi();
+    refreshShop();
+  }
+  // ---- магазин: купить/продать машину (двойное нажатие — подтверждение)
+  let armed = null;
+  function refreshShop() {
+    const owned = wallet.has(carId), p = wallet.price(carId), b = $('playBtn');
+    b.classList.remove('buy', 'poor', 'armed'); armed = null;
+    if (owned) { b.textContent = 'ИГРАТЬ'; $('gPrice').textContent = ''; }
+    else {
+      const ok = wallet.coins >= p;
+      b.textContent = ok ? 'КУПИТЬ · ' + fmtC(p) : 'НЕ ХВАТАЕТ ' + fmtC(p - wallet.coins); b.classList.add(ok ? 'buy' : 'poor');
+      $('gPrice').textContent = '🔒 Цена: ' + fmtC(p);
+    }
+    $('sellBtn').hidden = !(owned && p > 0); $('sellBtn').classList.remove('armed');
+    $('sellBtn').textContent = 'Продать за ' + fmtC(Math.floor(p * ECON.SELL_K));
+  }
+  const showWallet = () => { $('gWallet').textContent = fmtC(wallet.coins); if (mode === 'garage') refreshShop(); };
+  wallet.onChange(showWallet);
+  $('gWallet').addEventListener('click', () => toast('Коины ₭: дрифт, Шашки, задания, вход каждый день и промокоды из @' + TG_BOT));
+  $('sellBtn').addEventListener('click', () => {
+    const p = Math.floor(wallet.price(carId) * ECON.SELL_K), b = $('sellBtn');
+    if (armed !== 'sell') { refreshShop(); armed = 'sell'; b.classList.add('armed'); b.textContent = 'Точно продать за ' + fmtC(p) + '? Нажми ещё раз'; setTimeout(() => { if (armed === 'sell') refreshShop(); }, 3000); return; }
+    const g = wallet.sell(carId); toast('💸 Продано: +' + fmtC(g)); refreshShop();
+  });
+  // ---- промокоды
+  {
+    const close = () => $('promo').classList.remove('show');
+    $('gPromo').addEventListener('click', () => { $('promoMsg').textContent = ''; $('promoIn').value = ''; $('promo').classList.add('show'); setTimeout(() => $('promoIn').focus(), 50); });
+    $('promoX').addEventListener('click', close);
+    $('promoGo').addEventListener('click', () => {
+      const r = wallet.redeem($('promoIn').value);
+      $('promoMsg').style.color = r.ok ? '#1fe08a' : '#ff6b6b';
+      $('promoMsg').textContent = r.ok ? '🎉 +' + fmtC(r.amount) : r.msg;
+      if (r.ok) { audio.tick(); setTimeout(close, 1400); }
+    });
   }
   // разделы лобби: Машина / Карта / Настройки (настройки — открываются окном)
   document.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => {
@@ -10038,6 +10165,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     resize();
   }
   function startDrive() {
+    if (!wallet.has(carId)) { toast('🔒 Сначала купи эту машину в гараже'); if (mode === 'garage') refreshShop(); return; }
     startAudio();
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
@@ -10054,7 +10182,13 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     if (gmode === 'rush') rushBegin(); else rush.stop();
     if (gmode === 'tasks') showMissionPick(true);
   }
-  $('playBtn').addEventListener('click', startDrive);
+  $('playBtn').addEventListener('click', () => {
+    if (wallet.has(carId)) { startDrive(); return; }
+    const p = wallet.price(carId), b = $('playBtn');
+    if (wallet.coins < p) { toast('Не хватает ' + fmtC(p - wallet.coins) + '. Дрифти, гоняй Шашки и забирай промокоды в @' + TG_BOT); return; }
+    if (armed !== 'buy') { refreshShop(); armed = 'buy'; b.classList.add('armed'); b.textContent = 'ТОЧНО КУПИТЬ? · ' + fmtC(p); setTimeout(() => { if (armed === 'buy') refreshShop(); }, 3000); return; }
+    wallet.buy(carId); audio.tick(); toast('🎉 ' + CARS[carId].name + ' теперь твоя!'); refreshShop();
+  });
 
   // ===================================================== РЕЖИМЫ: свободный мир / задания
   let gmode = 'free';
@@ -10123,7 +10257,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     const D = loadDaily(); let changed = false;
     for (const t of D.list) if (t.id === id && t.p < t.n) {
       t.p = Math.min(t.n, t.p + amount); changed = true;
-      if (t.p >= t.n) { toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n)); saveDaily(); audio.tick(); }
+      if (t.p >= t.n) { wallet.add(700); toast('✅ Задание дня выполнено: ' + DAILY_POOL.find((q) => q.id === id).t(t.n) + ' · +' + fmtC(700)); saveDaily(); audio.tick(); }
     }
     if (changed && (id !== 'km' || clock - dailySaveT > 3)) { dailySaveT = clock; saveDaily(); }
   }
@@ -10239,7 +10373,12 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     $('mHud').classList.add('on');
   }
   const fmtT = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
-  function missionResult(title, text) {
+  function missionResult(title, text, award) {
+    if (award === undefined) {
+      const fail = /😕|🚓|⏱|💥/.test(title), stars = (title.match(/⭐/g) || []).length;
+      award = fail ? 0 : [500, 800, 1200, 1800][stars];
+    }
+    if (award > 0) { flushCoins(); wallet.add(award); text += ' · +' + fmtC(award); }
     $('mrTitle').textContent = title; $('mrText').textContent = text; $('mResult').classList.add('show');
   }
   function radioCycle() {
@@ -10650,7 +10789,8 @@ function buildGarageRoom(garage, turntable, lowSpec) {
       const pts = Math.round(D.last * mult);
       DR.chain += pts; DR.session += pts; dailyAdd('drift', pts);
       const lab = pts > 6000 ? 'ЛЕГЕНДА!' : pts > 3000 ? 'Мастер!' : pts > 1200 ? 'Отлично!' : pts > 400 ? 'Хорошо' : '';
-      driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : ''), pts > 3000 ? 'gold' : '');
+      const cn = Math.round(pts / 20); earn(cn);
+      driftPop('+' + pts + (DR.combo ? ' ×' + mult.toFixed(1) : '') + (lab ? '  ' + lab : '') + (cn ? '  +' + cn + ' ₭' : ''), pts > 3000 ? 'gold' : '');
       if (DR.session > getBest()) { try { localStorage.setItem(bestKey(), DR.session); } catch (_) { /* ок */ } }
       D.last = 0;
     }
@@ -11186,7 +11326,8 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     const TIPS = [['ПНЕВМА', 'Пневма регулируется: опускай зад, перед или всю машину'], ['КНОПКИ', 'Стрелка ‹ у правого края — там спрятаны редкие кнопки'],
       ['ШАШКИ', 'Проходи машины впритирку — комбо до ×10, на встречке очки ×2'], ['ПОГОДА', 'Включи снег: Настройки → Мир → Погода'],
       ['АРЕНА', 'Дрифтуй на Ахмат-Арене — трибуны встанут и захлопают'], ['ПАУЗА', 'Кнопка «Назад» на телефоне ставит игру на паузу'],
-      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить']];
+      ['КОРТЕЖ', 'Свадебный кортеж: держись за машиной невесты'], ['РУЛЬ', 'Руль крутится на один оборот в каждую сторону — остроту можно настроить'],
+      ['КОИНЫ ₭', 'Дрифт, Шашки и задания дают коины — на них покупаются машины в гараже'], ['ПРОМОКОДЫ', 'Напиши идею или баг в @' + TG_BOT + ' — получишь промокод на 2 000 ₭'], ['РУЧНИК', 'Без ручника машина цепко идёт в поворот, занос — с ручника']];
     let ti = Math.floor(Math.random() * TIPS.length); const tipEl = $('ldTip');
     const nextTip = () => { tipEl.classList.remove('on'); setTimeout(() => { const [h, t] = TIPS[ti++ % TIPS.length]; tipEl.innerHTML = '<i>' + h + '</i>' + t; tipEl.classList.add('on'); }, 850); };
     nextTip(); const tipTimer = setInterval(nextTip, 4500);
@@ -11196,6 +11337,12 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     try { startAudio(); } catch (_) { /* в браузере звук включится с первого касания */ }
     const ids = CAR_ORDER.filter((id) => CARS[id].model), total = ids.length + 1; let done = 0, finished = false;
     const prog = (what) => { const k = Math.min(1, done / total); $('ldFill').style.width = Math.round(k * 100) + '%'; $('ldPct').textContent = Math.round(k * 100) + '%'; if (what) $('ldWhat').textContent = what; };
+    // приветственные коины: подарок бета-тестеру (один раз) и бонус за вход каждый день
+    const econWelcome = () => {
+      const g = wallet.betaGift(), d = wallet.dailyLogin();
+      if (g) setTimeout(() => toast('🎁 Подарок бета-тестеру: +' + fmtC(g)), 600);
+      if (d) setTimeout(() => toast('📅 Бонус за вход' + (wallet.streak > 1 ? ' (' + wallet.streak + ' дн. подряд)' : '') + ': +' + fmtC(d)), g ? 3600 : 600);
+    };
     // новость (постер обновления): один раз на устройстве и только первые дни после выхода
     const showNews = (then) => {
       let seen = false; try { seen = localStorage.getItem('news_beta2') === '1'; } catch (_) { /* ок */ }
@@ -11206,7 +11353,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
     };
     const finish = () => {
       if (finished) return; finished = true; clearInterval(tipTimer); clearInterval(slideTimer); done = total; prog('Готово');
-      setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => window.__runOnboard && window.__runOnboard()); }, 350);
+      setTimeout(() => { $('loading').classList.add('done'); setTimeout(() => { $('loading').style.display = 'none'; }, 700); showNews(() => { econWelcome(); if (window.__runOnboard) window.__runOnboard(); }); }, 350);
     };
     (async () => {
       const ok = await (gltfReady || Promise.resolve(false));
