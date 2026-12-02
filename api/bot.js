@@ -8,7 +8,7 @@
 
 // токен: из настроек Vercel, если задан, иначе — вшитый (по решению владельца; репозиторий приватный)
 const BOT_TOKEN = process.env.BOT_TOKEN || '9140205872:AAEOorvB_JOmv1Mmtdww1LMd7slVQa2VG3k';
-const OWNER_ID = process.env.OWNER_ID || '';
+const OWNER_ID = process.env.OWNER_ID || '8001577068';   // владелец (@crslxx, подтвердил) — сюда приходят предложки
 const API = (m) => `https://api.telegram.org/bot${BOT_TOKEN}/${m}`;
 const tg = async (m, body) => {
   const r = await fetch(API(m), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
