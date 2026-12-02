@@ -206,6 +206,7 @@ export const DEFAULT_TUNE = {
   arb: 1,          // стабилизаторы
   gripF: 1, gripR: 1,
   assist: 0.6,     // авто-контрруление
+  gripAssist: 1,   // «цепкий» поворот без ручника (0 = чистая физика, занос от любого резкого руля)
   power: 1,
   hbMu: 0.7,       // сила блокировки задних колёс ручником
   lock: 1,         // выворот колёс (1 = заводской ~36°)
@@ -214,7 +215,7 @@ export const DEFAULT_TUNE = {
 
 export const PRESETS = {
   'Сток': {},
-  'Дрифт': { rideHeight: -0.3, springF: 1.15, springR: 1.0, damper: 1.1, arb: 1.2, gripF: 1.05, gripR: 0.92, assist: 0.7, power: 1.25, lock: 1.5, drive: 'RWD' },
+  'Дрифт': { rideHeight: -0.3, springF: 1.15, springR: 1.0, damper: 1.1, arb: 1.2, gripF: 1.05, gripR: 0.92, assist: 0.7, gripAssist: 0.4, power: 1.25, lock: 1.5, drive: 'RWD' },
   'Лоурайдер': { rideHeight: -1, springF: 0.75, springR: 0.7, damper: 0.8, arb: 0.7, gripF: 0.95, gripR: 0.9, assist: 0.5 },
   'Поднят': { rideHeight: 1, springF: 0.8, springR: 0.8, arb: 0.8, gripF: 0.95, gripR: 0.95 },
 };

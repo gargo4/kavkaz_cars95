@@ -122,6 +122,7 @@ export class Vehicle {
     }
     // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)
     if (Fe > 0 && aK > 0) Fe *= 1 - 0.7 * clamp(aK, 0, 1) * smooth(Math.abs(rearAng), 0.85, 1.25) * (1 - into);
+    if (Fe > 0 && hb === 0 && Math.abs(this.beta) < 0.3) Fe *= 1 - 0.5 * smooth(Math.abs(rearAng), 0.06, 0.2) * (t.gripAssist !== undefined ? t.gripAssist : 1);
     if (brakeIn > 0) {
       if (this.u > 0.8 || gas > 0) brk = Math.max(brk, brakeIn);   // тормоз
       else Fe = -brakeIn * c.peakForce * 0.45 * (1 - clamp(-this.u / 9, 0, 1)); // с места — задний ход
@@ -267,6 +268,20 @@ export class Vehicle {
     }
     this.accel = lerp(this.accel, (sFx + Fdx) / M, 0.05);
 
+    // «Цепкий» поворот (как в GTA): без ручника машина идёт по дуге, куда смотрят колёса, —
+    // в пределах сцепления шин (~1g, на мокром/снегу меньше). Занос начинается только с ручника
+    // или когда машину уже сорвало (угол заноса большой) — дальше работает обычная физика дрифта.
+    {
+      const ga = (t.gripAssist !== undefined ? t.gripAssist : 1) * (1 - hb) * (1 - smooth(Math.abs(this.beta), 0.22, 0.45));
+      if (ga > 0 && this.u > 2) {
+        const aLat = 9.81 * c.mu * Math.min(t.gripF, t.gripR) * (this.gripMul || 1) * 1.25;
+        const rMax = aLat / Math.max(this.u, 1);
+        const rT = clamp((this.u * Math.tan(delta)) / L, -rMax, rMax);
+        const k = Math.min(1, dt * 7) * ga;
+        this.r += (rT - this.r) * k;
+        this.v += (rT * c.b - this.v) * k * 0.85;   // зад едет по колее, не выносит
+      }
+    }
     // Кинематический руль на малой скорости: машина поворачивает вокруг ЗАДНЕЙ оси,
     // ведут передние колёса (как у настоящей машины на парковке). На скорости > ~50 км/ч
     // эффект выключается и работает только динамика шин (заносы, дрифт).

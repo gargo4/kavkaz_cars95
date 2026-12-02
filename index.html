@@ -1129,6 +1129,7 @@ class Vehicle {
     }
     // помощник: при очень большом угле заноса срезает газ (как водитель, который "ловит" машину)
     if (Fe > 0 && aK > 0) Fe *= 1 - 0.7 * clamp(aK, 0, 1) * smooth(Math.abs(rearAng), 0.85, 1.25) * (1 - into);
+    if (Fe > 0 && hb === 0 && Math.abs(this.beta) < 0.3) Fe *= 1 - 0.5 * smooth(Math.abs(rearAng), 0.06, 0.2) * (t.gripAssist !== undefined ? t.gripAssist : 1);
     if (brakeIn > 0) {
       if (this.u > 0.8 || gas > 0) brk = Math.max(brk, brakeIn);   // тормоз
       else Fe = -brakeIn * c.peakForce * 0.45 * (1 - clamp(-this.u / 9, 0, 1)); // с места — задний ход
@@ -1274,6 +1275,20 @@ class Vehicle {
     }
     this.accel = lerp(this.accel, (sFx + Fdx) / M, 0.05);
 
+    // «Цепкий» поворот (как в GTA): без ручника машина идёт по дуге, куда смотрят колёса, —
+    // в пределах сцепления шин (~1g, на мокром/снегу меньше). Занос начинается только с ручника
+    // или когда машину уже сорвало (угол заноса большой) — дальше работает обычная физика дрифта.
+    {
+      const ga = (t.gripAssist !== undefined ? t.gripAssist : 1) * (1 - hb) * (1 - smooth(Math.abs(this.beta), 0.22, 0.45));
+      if (ga > 0 && this.u > 2) {
+        const aLat = 9.81 * c.mu * Math.min(t.gripF, t.gripR) * (this.gripMul || 1) * 1.25;
+        const rMax = aLat / Math.max(this.u, 1);
+        const rT = clamp((this.u * Math.tan(delta)) / L, -rMax, rMax);
+        const k = Math.min(1, dt * 7) * ga;
+        this.r += (rT - this.r) * k;
+        this.v += (rT * c.b - this.v) * k * 0.85;   // зад едет по колее, не выносит
+      }
+    }
     // Кинематический руль на малой скорости: машина поворачивает вокруг ЗАДНЕЙ оси,
     // ведут передние колёса (как у настоящей машины на парковке). На скорости > ~50 км/ч
     // эффект выключается и работает только динамика шин (заносы, дрифт).
@@ -1549,6 +1564,7 @@ const DEFAULT_TUNE = {
   arb: 1,          // стабилизаторы
   gripF: 1, gripR: 1,
   assist: 0.6,     // авто-контрруление
+  gripAssist: 1,   // «цепкий» поворот без ручника (0 = чистая физика, занос от любого резкого руля)
   power: 1,
   hbMu: 0.7,       // сила блокировки задних колёс ручником
   lock: 1,         // выворот колёс (1 = заводской ~36°)
@@ -1557,7 +1573,7 @@ const DEFAULT_TUNE = {
 
 const PRESETS = {
   'Сток': {},
-  'Дрифт': { rideHeight: -0.3, springF: 1.15, springR: 1.0, damper: 1.1, arb: 1.2, gripF: 1.05, gripR: 0.92, assist: 0.7, power: 1.25, lock: 1.5, drive: 'RWD' },
+  'Дрифт': { rideHeight: -0.3, springF: 1.15, springR: 1.0, damper: 1.1, arb: 1.2, gripF: 1.05, gripR: 0.92, assist: 0.7, gripAssist: 0.4, power: 1.25, lock: 1.5, drive: 'RWD' },
   'Лоурайдер': { rideHeight: -1, springF: 0.75, springR: 0.7, damper: 0.8, arb: 0.7, gripF: 0.95, gripR: 0.9, assist: 0.5 },
   'Поднят': { rideHeight: 1, springF: 0.8, springR: 0.8, arb: 0.8, gripF: 0.95, gripR: 0.95 },
 };
@@ -9414,7 +9430,7 @@ function buildGarageRoom(garage, turntable, lowSpec) {
   const SLIDERS = [
     ['rideHeight', 'Высота кузова', -1, 1], ['rideF', 'Высота перед', -1, 1], ['rideR', 'Высота зад', -1, 1], ['springF', 'Пружины перед', 0.4, 2.2], ['springR', 'Пружины зад', 0.4, 2.2],
     ['damper', 'Амортизаторы', 0.3, 2.5], ['arb', 'Стабилизаторы', 0, 3], ['gripF', 'Сцепление перед', 0.5, 1.4],
-    ['gripR', 'Сцепление зад', 0.5, 1.4], ['assist', 'Помощь в заносе (0 = без)', 0, 1.2], ['lock', 'Выворот колёс', 0.8, 1.8], ['power', 'Мощность', 0.4, 2.5], ['hbMu', 'Ручник (блок. колёс)', 0.2, 1.2],
+    ['gripR', 'Сцепление зад', 0.5, 1.4], ['assist', 'Помощь в заносе (0 = без)', 0, 1.2], ['gripAssist', 'Цепкость в поворотах (0 = симулятор)', 0, 1], ['lock', 'Выворот колёс', 0.8, 1.8], ['power', 'Мощность', 0.4, 2.5], ['hbMu', 'Ручник (блок. колёс)', 0.2, 1.2],
   ];
   const sliderEls = {};
   SLIDERS.forEach(([key, label, min, max]) => {
