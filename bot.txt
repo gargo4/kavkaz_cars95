@@ -1,0 +1,18 @@
+commit: 2ee0a0d2c7f6846461ef88fc7401c248b7fb7da5
+Wed Dec  2 10:55:23 UTC 2026
+--- чаты, писавшие боту (до вебхука) ---
+{'ok': False, 'error_code': 409, 'description': "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first"}
+{"ok":false,"error_code":409,"description":"Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first"}
+--- ищем сайт с ботом ---
+1 kavkaz-cars95.vercel.app  site=404  bot=The deployment could not be found on Vercel.
+
+DEPLOYMENT_NOT
+1 kavkaz-cars9.vercel.app  site=404  bot=The deployment could not be found on Vercel.
+
+DEPLOYMENT_NOT
+1 kavkazcars95.vercel.app  site=200  bot=Kavkaz Cars bot: ok
+SITE=https://kavkazcars95.vercel.app
+--- setup ---
+{"webhook":"https://kavkazcars95.vercel.app/api/bot","telegram":{"ok":true,"result":true,"description":"Webhook is already set"},"commands":{"ok":true,"result":true},"name":{"ok":true,"result":true},"short":{"ok":true,"result":true},"descr":{"ok":true,"result":true},"photo":{"ok":true,"result":true},"me":{"ok":true,"result":{"id":9140205872,"is_bot":true,"first_name":"Kavkaz Cars · Предложка","username":"kavkazcars_bot","active_usernames":["kavkazcars_bot"],"can_join_groups":true,"can_read_all_group_messages":false,"supports_inline_queries":false,"needs_inline_query_location":false,"supports_guest_queries":false,"can_connect_to_business":false,"has_main_web_app":false,"has_topics_enabled":false,"has_topic_sidebar":false,"allows_users_to_create_topics":false,"can_manage_bots":false,"supports_join_request_queries":false}}}
+--- webhook ---
+{"ok":true,"result":{"url":"https://kavkazcars95.vercel.app/api/bot","has_custom_certificate":false,"pending_update_count":0,"max_connections":40,"ip_address":"64.29.17.131","allowed_updates":["message","callback_query"]}}
