@@ -2,8 +2,9 @@
 // Переменные окружения в Vercel → Settings → Environment Variables:
 //   BOT_TOKEN       — токен от @BotFather
 //   OWNER_ID        — твой Telegram id (бот подскажет его по команде /myid)
-//   WEBHOOK_SECRET  — любая длинная строка-пароль
-// Подключить вебхук: открыть в браузере https://<сайт>/api/bot?setup=<WEBHOOK_SECRET>
+//   WEBHOOK_SECRET  — (необязательно) любая строка-пароль
+// Подключить: открыть в браузере https://<сайт>/api/bot?setup=1  (или ?setup=<WEBHOOK_SECRET>, если он задан)
+// Это же настроит имя, описание и команды бота.
 
 const API = (m) => `https://api.telegram.org/bot${process.env.BOT_TOKEN}/${m}`;
 const tg = async (m, body) => {
@@ -27,12 +28,20 @@ export default async function handler(req, res) {
   // разовая настройка вебхука
   if (req.method === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
-    if (secret && q.get('setup') === secret) {
+    const st = q.get('setup');
+    if (st && process.env.BOT_TOKEN && (secret ? st === secret : true)) {
       const url = `https://${req.headers['x-forwarded-host'] || req.headers.host}/api/bot`;
-      const r = await tg('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'] });
-      await tg('setMyCommands', { commands: [{ command: 'start', description: 'Меню предложки' }, { command: 'car', description: 'Предложить машину' }, { command: 'bug', description: 'Сообщить о баге' }] });
-      return res.status(200).json({ webhook: url, telegram: r });
+      const wh = { url, allowed_updates: ['message', 'callback_query'] }; if (secret) wh.secret_token = secret;
+      const r = await tg('setWebhook', wh);
+      const out = { webhook: url, telegram: r };
+      out.commands = await tg('setMyCommands', { commands: [{ command: 'start', description: 'Меню предложки' }, { command: 'idea', description: 'Идея / доработка' }, { command: 'car', description: 'Предложить машину' }, { command: 'map', description: 'Предложить место / карту' }, { command: 'bug', description: 'Сообщить о баге' }] });
+      out.name = await tg('setMyName', { name: 'Kavkaz Cars · Предложка' });
+      out.short = await tg('setMyShortDescription', { short_description: 'Предложка игры Kavkaz Cars: идеи, машины, карты и баги. Пиши — всё читаем лично 🏁' });
+      out.descr = await tg('setMyDescription', { description: 'Салам! Это предложка игры Kavkaz Cars — кавказская машинная движуха: Приора, Камри, Гелик, Рендж, пневма, кортежи, Грозный и Гудермес.\n\nЧто сюда писать:\n💡 идеи и доработки\n🚗 какую машину добавить\n🗺 какие места и карты сделать\n🐞 баги — что сломалось, где и на каком телефоне (скрин или видео — вообще топ)\n\nЖми «Старт» и выбирай тему 👇' });
+      out.me = await tg('getMe', {});
+      return res.status(200).json(out);
     }
+    if (!process.env.BOT_TOKEN) return res.status(200).send('Kavkaz Cars bot: нет BOT_TOKEN в настройках Vercel');
     return res.status(200).send('Kavkaz Cars bot: ok');
   }
   if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) return res.status(401).end();
@@ -68,7 +77,8 @@ export default async function handler(req, res) {
     const tag = ((m.reply_to_message && (m.reply_to_message.text || '').match(TAG)) || [])[1] || 'idea';
     const f = m.from || {};
     const who = `${esc([f.first_name, f.last_name].filter(Boolean).join(' '))}${f.username ? ' @' + esc(f.username) : ''}`;
-    if (owner) {
+    if (!owner) { await tg('sendMessage', { chat_id: chat, text: 'Бот ещё настраивается — попробуй чуть позже 🙏' }); return res.status(200).end(); }
+    {
       await tg('sendMessage', { chat_id: owner, parse_mode: 'HTML', text: `${KINDS[tag].btn}\nот ${who} · id:${chat}\n\n${esc(text) || '<i>(вложение ниже)</i>'}\n\n<i>Ответь на это сообщение — ответ уйдёт автору.</i>` });
       if (!m.text) await tg('copyMessage', { chat_id: owner, from_chat_id: chat, message_id: m.message_id });
     }

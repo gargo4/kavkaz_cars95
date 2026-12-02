@@ -2063,10 +2063,12 @@
   $('pmControls').addEventListener('click', () => { pauseMenu(false); editControls(true); });
   $('pmRestart').addEventListener('click', () => { pauseMenu(false); if (rush.on || rush.over) { $('mResult').classList.remove('show'); rushRestart(); } else { spawnAt(); skidCount = 0; skidMesh.count = 0; } });
   // предложка в Telegram (юзернейм бота вписать сюда — кнопка появится в меню паузы)
-  const TG_BOT = '';
   if (TG_BOT) {
-    $('pmIdea').hidden = false;
-    $('pmIdea').addEventListener('click', () => { const u = 'https://t.me/' + TG_BOT; if (location.host === 'appassets.androidplatform.net') location.href = u; else window.open(u, '_blank'); });
+    const openTg = () => { const u = 'https://t.me/' + TG_BOT; if (location.host === 'appassets.androidplatform.net') location.href = u; else window.open(u, '_blank'); };
+    $('pmIdea').hidden = false; $('pmIdea').addEventListener('click', openTg);
+    document.querySelectorAll('.tgName').forEach((e) => { e.textContent = '@' + TG_BOT; });
+    document.querySelectorAll('.tgLine').forEach((e) => { e.hidden = false; });
+    document.querySelectorAll('.tgOpen').forEach((e) => e.addEventListener('click', openTg));
   }
   $('pmGarage').addEventListener('click', () => { pauseMenu(false); enterGarage(); });
   // свернули приложение во время езды — при возврате игра стоит на паузе

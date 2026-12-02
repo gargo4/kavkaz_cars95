@@ -135,6 +135,10 @@
   .ldLogo { position: absolute; left: calc(26px + var(--sal)); top: calc(20px + var(--sat)); transform: skewX(-11deg); font-family: 'Russo One', 'Arial Black', sans-serif; }
   .ldLogo b { display: block; font-size: clamp(34px, 7vw, 72px); color: #fff; line-height: 1; text-shadow: 4px 4px 0 #000, 0 0 24px rgba(31,224,138,.6); font-weight: 400; }
   .ldLogo span { display: inline-block; margin-top: 8px; background: #1fe08a; color: #000; padding: 3px 12px; font-size: clamp(16px, 2.6vw, 24px); box-shadow: 4px 4px 0 #000; }
+  .ldTg { position: absolute; left: calc(22px + var(--sal, 0px)); top: calc(18px + var(--sat, 0px)); padding: 9px 14px; border-radius: 12px; background: rgba(0,0,0,.55); border: 1px solid rgba(31,224,138,.5); color: #fff; font-weight: 700; font-size: clamp(13px, 1.8vw, 16px); }
+  .tgLine b { color: #1fe08a; } .tgLine small { display: block; font-weight: 500; opacity: .75; font-size: .8em; margin-top: 2px; }
+  .stTg { display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: rgba(31,224,138,.1); border: 1px solid rgba(31,224,138,.45); color: #fff; font: inherit; font-weight: 700; }
+  .tgLine[hidden] { display: none !important; }
   .ldTip { position: absolute; right: calc(26px + var(--sar)); bottom: calc(70px + var(--sab)); max-width: min(460px, 70vw); text-align: right; font-size: clamp(14px, 2vw, 18px); font-weight: 700; color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .8s; }
   .ldTip.on { opacity: 1; } .ldTip i { display: block; font-style: normal; color: #1fe08a; font-size: .75em; letter-spacing: 2px; margin-bottom: 4px; }
   .ldBot { position: absolute; left: calc(26px + var(--sal)); right: calc(26px + var(--sar)); bottom: calc(22px + var(--sab)); }
@@ -535,6 +539,7 @@
   <div class="ldShade"></div>
   <div class="ldLogo"><b>KAVKAZ CARS</b><span>БЕТА 2.0</span></div>
   <div class="ldTip" id="ldTip"></div>
+  <div class="ldTg tgLine" hidden>💬 ТГ-предложка: <b class="tgName"></b><small>пиши идеи, машины и баги</small></div>
   <div class="ldBot"><div class="ldTxt"><span id="ldWhat">Загружаем машины…</span><span id="ldPct">0%</span></div><div class="ldBar"><i id="ldFill"></i></div></div>
 </div>
 <div id="news"><div id="newsWrap"><div id="newsPoster"><div style="width: 1080px; height: 1620px; position: relative; overflow: hidden; font-family: 'Rubik', sans-serif; color: #ffffff; background-color: #0a2a17; background-image: radial-gradient(rgba(31,224,138,.12) 2px, transparent 2.5px), linear-gradient(170deg, rgba(31,224,138,.28) 0%, rgba(0,0,0,.3) 38%, rgba(0,0,0,.95) 100%); background-size: 18px 18px, 100% 100%">
@@ -917,11 +922,12 @@
     <div class="stabs">
       <button class="stb sel" data-sp="ctl">🎮 Управление</button><button class="stb" data-sp="gfx">🖥 Графика</button><button class="stb" data-sp="snd">🔊 Звук</button><button class="stb" data-sp="world">🏙 Мир</button><button class="stb pcOnly" data-sp="keys">⌨ ПК</button>
     </div>
+    <button class="stTg tgLine tgOpen" hidden>💬 ТГ-предложка: <b class="tgName"></b><small>идеи, машины, баги — жми, откроется Telegram</small></button>
     <div class="spane sel" data-sp="ctl">
 <div class="card"><h3><i>🎮</i>Как рулить</h3>
     <div class="chips modeCards" id="ctlmodes">
       <button class="chip" data-mode="arrows"><b>◀ ▶ Стрелки</b><small>две кнопки: влево и вправо</small></button>
-      <button class="chip" data-mode="wheel"><b>☸ Руль</b><small>крути пальцем, 3 оборота до упора</small></button>
+      <button class="chip" data-mode="wheel"><b>☸ Руль</b><small>крути пальцем, оборот в каждую сторону</small></button>
       <button class="chip" data-mode="strip"><b>⟷ Полоса</b><small>веди пальцем влево-вправо</small></button>
     </div>
     <div class="row" style="margin-top:10px"><label><span>Острота руля</span><output id="steerSensOut"></output></label><input type="range" id="steerSens" min="0.6" max="1.4" step="0.05"></div>
