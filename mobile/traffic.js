@@ -305,6 +305,12 @@ class Traffic {
   configure(level, dps, isTouch) { this.level = level; this.dps = dps; this.max = level === 0 ? 0 : (level === 1 ? 6 : 12) + (isTouch ? 0 : 4); }
   setMap(map) { this.clear(); this.map = map; this.lanes = map && map.lanes ? map.lanes : null; this.graph = null; this.tl = map ? map.tl : null; this.redFlag = -1; }
   clear() { this.cars.forEach((c) => this.scene.remove(c.obj)); this.cars = []; }
+  _free(c) {   // обычную машину трафика — в пул, остальные просто убираем
+    this.scene.remove(c.obj);
+    const id = c.obj.userData.tpl; if (!id || c.dps || c.lead || c.convoy) return;
+    const pl = (this._pool || (this._pool = {}))[id] || (this._pool[id] = []);
+    if (pl.length < 6) { c.obj.visible = true; pl.push(c.obj); }
+  }
   get chasing() { return this.cars.some((c) => c.mode === 'chase'); }
   get chasers() { return this.cars.filter((c) => c.mode === 'chase'); }
   // ближайшая погоня (для звука сирены ДПС)
@@ -332,7 +338,7 @@ class Traffic {
     const URL_HQ = { changan: 'assets/traffic/hq/changan.glb', gelik: 'assets/traffic/hq/gelik.glb', s63: 'assets/traffic/hq/s63.glb', camry: 'assets/traffic/hq/camry.glb' };   // качественные, −¼ полигонов от оригинала
     this.hqLoading = Promise.all(ids.map((id) => this.loadGlb(URL_HQ[id]))).then((res) => {
       this.hq = ids.map((id, i) => ({ m: { id }, obj: res[i] })).filter((t) => t.obj);
-      this.hq.forEach((t) => { addEmblems(t.obj, 'hq_' + t.m.id); this._prep(t.obj); });
+      this.hq.forEach((t) => { addEmblems(t.obj, 'hq_' + t.m.id); this._prep(t.obj); }); if (typeof ENGINE !== 'undefined') ENGINE.PERF.mark('кортеж: подготовка моделей');
     });
     return this.hqLoading;
   }
@@ -438,15 +444,19 @@ class Traffic {
     } else {
       let tot = 0; this.templates.forEach((t) => { tot += t.m.w; }); let r = Math.random() * tot, tp = this.templates[0];
       for (const t of this.templates) { r -= t.m.w; if (r <= 0) { tp = t; break; } }
-      obj = tp.obj.clone(true); obj.userData.big = tp.m.id === 'sprinter';
+      // пул: уехавшие машины не выбрасываем, а перекрашиваем и выпускаем снова (без клонирования и сборки мусора)
+      const pl = (this._pool || (this._pool = {}))[tp.m.id];
+      if (pl && pl.length) obj = pl.pop();
+      else { obj = tp.obj.clone(true); obj.userData.tpl = tp.m.id; obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') o.material = o.material.clone(); }); }
+      obj.userData.big = tp.m.id === 'sprinter';
       const col = TRAFFIC_PAINT[Math.floor(Math.random() * TRAFFIC_PAINT.length)];
-      obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.setHex(col); } });
+      obj.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'paint') o.material.color.setHex(col); });
     }
     const lane = Math.floor(Math.random() * this.lanes[sp.li].offs.length);
     const [x, z] = this._pt(sp.li, sp.dir, lane, sp.t);
     const c = { obj, dps, lights, li: sp.li, t: sp.t, dir: sp.dir, lane, x, z, h: this._head(sp.li, sp.dir), v: 8, vmax: dps ? 12 : 8 + Math.random() * 6,
       mode: 'lane', wps: null, wait: 0, done: new Set() };
-    obj.position.set(x, 0, z); obj.rotation.y = c.h;
+    obj.position.set(x, 0, z); obj.rotation.set(0, c.h, 0);
     this.scene.add(obj); this.cars.push(c);
   }
   // ---------------- манёвры ----------------
@@ -691,10 +701,10 @@ class Traffic {
     const px = veh.x, pz = veh.z, pv = Math.hypot(veh.u, veh.v);
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i]; if (c.keep) continue;
-      if (Math.hypot(c.x - px, c.z - pz) > 320) { this.scene.remove(c.obj); this.cars.splice(i, 1); }
+      if (Math.hypot(c.x - px, c.z - pz) > 320) { this._free(c); this.cars.splice(i, 1); }
     }
     if (this.cars.filter((c) => !c.keep).length < this.max && Math.random() < 0.2) this._add(px, pz);
-    while (this.cars.filter((c) => !c.keep).length > this.max) { const k = this.cars.findIndex((c) => !c.keep); if (k < 0) break; this.scene.remove(this.cars[k].obj); this.cars.splice(k, 1); }
+    while (this.cars.filter((c) => !c.keep).length > this.max) { const k = this.cars.findIndex((c) => !c.keep); if (k < 0) break; this._free(this.cars[k]); this.cars.splice(k, 1); }
 
     if (this.tl) this._redCheck(veh, pv);
     // нарушения рядом с ДПС

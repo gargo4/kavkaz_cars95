@@ -128,6 +128,13 @@
   /* загрузочный экран (как в больших играх): картинка, логотип, советы, полоса загрузки */
   #loading { position: fixed; inset: 0; z-index: 100; background: #020805; display: flex; overflow: hidden; transition: opacity .6s; }
   #loading.done { opacity: 0; pointer-events: none; }
+  #mapLd { position: fixed; inset: 0; z-index: 90; background: rgba(2,8,5,.92); display: none; align-items: center; justify-content: center; }
+  #mapLd.show { display: flex; }
+  #mapLd .mlBox { width: min(420px, 80vw); color: #fff; font: 600 15px system-ui, sans-serif; text-align: center; }
+  #mapLd #mlName { font: 900 22px system-ui, sans-serif; margin-bottom: 12px; letter-spacing: .5px; }
+  #mapLd .ldBar { height: 6px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
+  #mapLd #mlFill { display: block; height: 100%; width: 0; background: #1fe08a; transition: width .2s; }
+  #mapLd #mlWhat { margin-top: 10px; opacity: .75; font-size: 13px; }
   #loading .ldBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s ease; animation: ldPan 18s ease-in-out infinite alternate; }
   #loading .ldBg.on { opacity: 1; }
   @keyframes ldPan { from { transform: scale(1.06) translateX(-1.5%); } to { transform: scale(1.14) translateX(1.5%); } }
@@ -566,6 +573,7 @@
   <div class="ldTip" id="ldTip"></div>
   <div class="ldBot"><div class="ldTxt"><span id="ldWhat">Загружаем машины…</span><span id="ldPct">0%</span></div><div class="ldBar"><i id="ldFill"></i></div></div>
 </div>
+<div id="mapLd"><div class="mlBox"><div id="mlName"></div><div class="ldBar"><i id="mlFill"></i></div><div id="mlWhat">Строим город</div></div></div>
 <div id="promo"><div class="pbox"><h3>🎁 Промокод</h3><p>Коды дают в нашем Telegram <b>@kavkazcars_bot</b> — за идеи и найденные баги.</p>
   <input id="promoIn" placeholder="KC-XXXXX-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="prow"><button id="promoX">Отмена</button><button id="promoGo">Активировать</button></div><div id="promoMsg"></div></div></div>
 <div id="news"><div id="newsWrap"><div id="newsPoster"><div style="width: 1080px; height: 1620px; position: relative; overflow: hidden; font-family: 'Rubik', sans-serif; color: #ffffff; background-color: #0a2a17; background-image: radial-gradient(rgba(31,224,138,.12) 2px, transparent 2.5px), linear-gradient(170deg, rgba(31,224,138,.28) 0%, rgba(0,0,0,.3) 38%, rgba(0,0,0,.95) 100%); background-size: 18px 18px, 100% 100%">
@@ -989,6 +997,8 @@
     <div class="glab">Свет от мигалок и стробов</div><div class="chips" id="gFx"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Вкл</button></div>
     <div class="glab">Ограничение кадров</div><div class="chips" id="gFps"><button class="chip" data-v="30">30</button><button class="chip" data-v="60">60</button><button class="chip" data-v="0">Без ограничения</button></div>
     <div class="glab">Сглаживание краёв</div><div class="chips" id="gAa"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Вкл</button></div>
+    <div class="glab">Авто-плавность <small>(при просадках сама снижает резкость)</small></div><div class="chips" id="gAuto"><button class="chip" data-v="1">Вкл</button><button class="chip" data-v="0">Выкл</button></div>
+    <div class="glab">Замер фризов <small>(для теста: FPS и причины рывков)</small></div><div class="chips" id="gPerf"><button class="chip" data-v="0">Выкл</button><button class="chip" data-v="1">Вкл</button></div>
     <div class="hint" style="margin:8px 0 0">Сглаживание — после перезапуска игры, детализация города — при следующем выезде, остальное — сразу.</div></div>
     </div>
     <div class="spane" data-sp="snd">

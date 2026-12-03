@@ -8,12 +8,17 @@ const HW = { LW: 3.6, HALF: 9.2, RAIL: 9.7, STEP: 36, BACK: 36, AHEAD: 396 };   
 
 function hwHash(i, k) { let h = Math.imul(i ^ 0x5bd1e995, 0x27d4eb2d) ^ Math.imul(k + 77, 0x165667b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return ((h >>> 0) % 100000) / 100000; }
 
-function buildHighway(asphaltMap, lowSpec) {
+function* buildHighway(asphaltMap, lowSpec) {
   const group = new THREE.Group();
+  yield;
   const STEP = HW.STEP, LEN = HW.BACK + HW.AHEAD + STEP;
+  yield;
   const cvs = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; };
+  yield;
   const tex = (c, rx, ry, srgb = true) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; };
+  yield;
   const rnd0 = mapRand(4242);
+  yield;
 
   // ---- дорога: текстура на всю ширину (18.4 м) × 12 м длины; разметка для одно- и двустороннего потока ----
   const roadC = (two) => cvs(256, 512, (g, w, h) => {
@@ -27,76 +32,132 @@ function buildHighway(asphaltMap, lowSpec) {
     if (two) { g.fillRect(X(-0.12) - lw / 2, 0, lw, h); g.fillRect(X(0.12) - lw / 2, 0, lw, h); }   // двойная сплошная
     else g.fillRect(X(0) - lw / 2, 0, lw, 128);
   });
+  yield;
   const roadM = new THREE.MeshStandardMaterial({ map: tex(roadC(false), 1, LEN / 12), roughness: 0.92 });
+  yield;
   roadM.userData.snowMul = 0.35;
+  yield;
   const roadTex = { one: roadM.map, two: tex(roadC(true), 1, LEN / 12) };
-  const roll = new THREE.Group(); group.add(roll);   // всё «катящееся» — сдвигается шагами по 36 м
+  yield;
+  const roll = new THREE.Group();
+  yield; group.add(roll);
+  yield;   // всё «катящееся» — сдвигается шагами по 36 м
   { const g = new THREE.PlaneGeometry(2 * HW.HALF, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, roadM); m.position.set(0, 0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
+  yield;
   // обочины (гравий) и земля
   const grassC = cvs(256, 256, (g, w, h) => { g.fillStyle = '#5d7a3a'; g.fillRect(0, 0, w, h); for (let k = 0; k < 900; k++) { g.fillStyle = rnd0() < 0.5 ? 'rgba(40,60,20,.35)' : 'rgba(150,170,90,.25)'; g.fillRect(rnd0() * w, rnd0() * h, 2, 3 + rnd0() * 5); } });
+  yield;
   { const g = new THREE.PlaneGeometry(600, LEN); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, Object.assign(new THREE.MeshStandardMaterial({ map: tex(grassC, 50, LEN / 12), roughness: 1 }), { userData: { grassVar: 1 } })); m.position.set(0, -0.02, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); }
+  yield;
   { const g = new THREE.PlaneGeometry(3.2, LEN); g.rotateX(-Math.PI / 2); const gm = new THREE.MeshStandardMaterial({ color: 0x8a8274, roughness: 1 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(g, gm); m.position.set(s * (HW.HALF + 1.4), 0.005, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); } }
+    for (const s of [-1, 1]) { yield; const m = new THREE.Mesh(g, gm); m.position.set(s * (HW.HALF + 1.4), 0.005, (HW.AHEAD - HW.BACK + STEP) / 2); m.receiveShadow = true; roll.add(m); } }
+  yield;
   // отбойники: балка + стойки через 4 м
   const railM = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 0.6, roughness: 0.35 });
-  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, LEN), railM); m.position.set(s * HW.RAIL, 0.72, (HW.AHEAD - HW.BACK + STEP) / 2); m.castShadow = true; roll.add(m); }
+  yield;
+  for (const s of [-1, 1]) { yield; const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, LEN), railM); m.position.set(s * HW.RAIL, 0.72, (HW.AHEAD - HW.BACK + STEP) / 2); m.castShadow = true; roll.add(m); }
+  yield;
   {
     const n = Math.floor(LEN / 4) * 2, post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9096, metalness: 0.4, roughness: 0.5 }), n);
     const m4 = new THREE.Matrix4(); let i = 0;
-    for (let z = -HW.BACK; z < HW.AHEAD + STEP; z += 4) for (const s of [-1, 1]) { m4.makeTranslation(s * (HW.RAIL + 0.1), 0.4, z); post.setMatrixAt(i++, m4); }
+    for (let z = -HW.BACK; z < HW.AHEAD + STEP; z += 4) for (const s of [-1, 1]) { yield; m4.makeTranslation(s * (HW.RAIL + 0.1), 0.4, z); post.setMatrixAt(i++, m4); }
     post.count = i; roll.add(post);
   }
+  yield;
 
   // ---- тоннели: детерминированно по мировой координате (шаги по 36 м) ----
-  const tunnels = [];   // [z0, z1]
+  const tunnels = [];
+  yield;   // [z0, z1]
   let tNext = 540;
+  yield;
   const ensureTunnels = (zMax) => { while (tNext < zMax) { const len = STEP * (5 + Math.floor(hwHash(tunnels.length, 3) * 7)); tunnels.push([tNext, tNext + len]); tNext += len + STEP * (14 + Math.floor(hwHash(tunnels.length, 9) * 18)); } };
+  yield;
   const inTunnel = (z, pad = 0) => tunnels.some(([a, b]) => z > a - pad && z < b + pad);
+  yield;
 
   // ---- пейзаж по слотам (36 м): фонари, деревья, дома, щиты; InstancedMesh, перестраиваются при сдвиге ----
   const SLOTS = Math.ceil(LEN / STEP) + 1;
+  yield;
   const inst = (geo, mat, n, shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = shadow; m.receiveShadow = false; m.count = 0; m.frustumCulled = false; group.add(m); return m; };
+  yield;
   const poleM = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.5, roughness: 0.4 });
+  yield;
   const headM = new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffc070, emissiveIntensity: 0 });
+  yield;
   const poleI = inst(new THREE.CylinderGeometry(0.11, 0.16, 9, 6), poleM, SLOTS);
+  yield;
   const armI = inst(new THREE.BoxGeometry(2.6, 0.12, 0.14), poleM, SLOTS);
+  yield;
   const headI = inst(new THREE.BoxGeometry(0.9, 0.18, 0.4), headM, SLOTS, false);
+  yield;
   const trunkI = inst(new THREE.CylinderGeometry(0.16, 0.24, 2.2, 5), new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), SLOTS * 8);
+  yield;
   const crownI = inst(new THREE.IcosahedronGeometry(1.8, 0), new THREE.MeshStandardMaterial({ color: 0x3f6a2c, roughness: 1, flatShading: true }), SLOTS * 8);
+  yield;
   const pineI = inst(new THREE.ConeGeometry(1.6, 5.5, 6), new THREE.MeshStandardMaterial({ color: 0x2c4a25, roughness: 1, flatShading: true }), SLOTS * 6);
+  yield;
   const houseCols = [0xe8dcc4, 0xd8c3a0, 0xf0e9dc, 0xc9b28f, 0xbfc6c9];
+  yield;
   const houseI = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), SLOTS * 3);
-  const roofSh = new THREE.Shape(); roofSh.moveTo(-0.5, 0); roofSh.lineTo(0.5, 0); roofSh.lineTo(0, 1); roofSh.lineTo(-0.5, 0);
-  const roofG = new THREE.ExtrudeGeometry(roofSh, { depth: 1, bevelEnabled: false }); roofG.translate(0, -0.5, -0.5);   // двускатная крыша, конёк вдоль z
+  yield;
+  const roofSh = new THREE.Shape();
+  yield; roofSh.moveTo(-0.5, 0);
+  yield; roofSh.lineTo(0.5, 0);
+  yield; roofSh.lineTo(0, 1);
+  yield; roofSh.lineTo(-0.5, 0);
+  yield;
+  const roofG = new THREE.ExtrudeGeometry(roofSh, { depth: 1, bevelEnabled: false });
+  yield; roofG.translate(0, -0.5, -0.5);
+  yield;   // двускатная крыша, конёк вдоль z
   const roofI = inst(roofG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), SLOTS * 3);
+  yield;
   const fenceI = inst(new THREE.BoxGeometry(0.12, 1.6, 1), new THREE.MeshStandardMaterial({ color: 0x8c6b4a, roughness: 1 }), SLOTS * 3);
+  yield;
   // рекламные щиты (свои картинки)
   const adC = (i) => cvs(256, 128, (g, w, h) => {
     const A = [['#1f8a43', '#ffffff', 'ШИНОМОНТАЖ 24', 'ЧЕРЕЗ 2 КМ'], ['#c8302c', '#ffffff', 'ШАУРМА «ЛЕГЕНДА»', 'ПОВЕРНИ НАПРАВО'], ['#123a6b', '#ffd36a', 'АВТОЗВУК · ТЮНИНГ', 'ЗАНИЖЕНИЕ ОТ 5000'], ['#2b3138', '#38e07a', 'КАВКАЗ FM', 'ЛЕЗГИНКА НОН-СТОП']][i];
     g.fillStyle = A[0]; g.fillRect(0, 0, w, h); g.fillStyle = A[1]; g.textAlign = 'center'; g.font = 'bold 26px Arial, sans-serif'; g.fillText(A[2], w / 2, 56); g.font = 'bold 18px Arial, sans-serif'; g.fillText(A[3], w / 2, 92);
     g.strokeStyle = A[1]; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
   });
+  yield;
   const adI = [0, 1, 2, 3].map((i) => inst(new THREE.PlaneGeometry(8, 4), new THREE.MeshStandardMaterial({ map: tex(adC(i), 1, 1), roughness: 0.7, side: THREE.DoubleSide }), SLOTS, false));
+  yield;
   const adPostI = inst(new THREE.BoxGeometry(0.3, 6, 0.3), poleM, SLOTS * 2);
+  yield;
   // километровые знаки (зелёные указатели) — раз в 1 км над дорогой
   const signC = cvs(512, 160, (g, w, h) => { g.fillStyle = '#16794a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#fff'; g.font = 'bold 44px Arial, sans-serif'; g.textAlign = 'left'; g.fillText('↑ ГРОЗНЫЙ', 36, 70); g.fillText('↑ ГУДЕРМЕС', 36, 128); });
+  yield;
   const signI = inst(new THREE.PlaneGeometry(9, 2.8), new THREE.MeshStandardMaterial({ map: tex(signC, 1, 1), roughness: 0.6, side: THREE.DoubleSide }), 4, false);
+  yield;
   const gantryI = inst(new THREE.BoxGeometry(1, 1, 1), poleM, 12);
+  yield;
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+  yield;
   const put = (im, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, col) => { e3.set(0, ry, 0); q.setFromEuler(e3); m4.compose(v3.set(x, y, z), q, s3.set(sx, sy, sz)); const i = im.count++; im.setMatrixAt(i, m4); if (col !== undefined) im.setColorAt(i, new THREE.Color(col)); };
+  yield;
   const lights = [];
+  yield;
   let two = false;
+  yield;
 
   // тоннели: группа на каждый (стены, потолок, лампы, портал с холмом)
   const tunM = new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.8 });
+  yield;
   const tileC = cvs(128, 128, (g, w, h) => { g.fillStyle = '#e8e6df'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.12)'; for (let k = 0; k < w; k += 16) { g.fillRect(k, 0, 1, h); g.fillRect(0, k, w, 1); } g.fillStyle = '#2b3138'; g.fillRect(0, 96, w, 32); g.fillStyle = '#f2c94c'; g.fillRect(0, 92, w, 4); });
+  yield;
   const tileM = new THREE.MeshStandardMaterial({ map: tex(tileC, 10, 1), roughness: 0.6 });
+  yield;
   const ceilM = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.95, side: THREE.DoubleSide });
+  yield;
   const tlampM = new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb050, emissiveIntensity: 1.6 });
+  yield;
   const hillM = new THREE.MeshStandardMaterial({ color: 0x55703a, roughness: 1, flatShading: true });
+  yield;
   const rockM = new THREE.MeshStandardMaterial({ color: 0x8a8070, roughness: 1, flatShading: true });
+  yield;
   const tunObjs = new Map(), signTex = {};
+  yield;
   const makeTunnel = ([z0, z1]) => {
     const g = new THREE.Group(), L = z1 - z0, zm = (z0 + z1) / 2, W = HW.RAIL + 0.5;
     const ad = (geo, mat, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
@@ -123,16 +184,22 @@ function buildHighway(asphaltMap, lowSpec) {
     }
     group.add(g); return g;
   };
+  yield;
 
   // настоящие деревья (если загрузились): вблизи — модели, дальше — спрайты; список меняется при перестройке слотов
   const hwItems = [];
+  yield;
   let hwForest = null;
+  yield;
   if (typeof FOREST !== 'undefined' && FOREST.lib) {
     const cap = []; for (let i = 0; i < SLOTS * 8; i++) for (const kind of ['oak', 'plane', 'locust', 'poplar', 'pine', 'birch']) cap.push({ x: 0, z: 0, kind, s: 1, rot: 0 });
     hwForest = new Forest(group, cap, lowSpec); hwForest.items = hwItems;
   }
+  yield;
   const HW_ROUND = ['oak', 'plane', 'locust', 'birch', 'oak', 'poplar'];
+  yield;
   let slot0 = null;
+  yield;
   const rebuild = (k0) => {
     hwItems.length = 0;
     roll.position.z = k0 * STEP;
@@ -190,16 +257,21 @@ function buildHighway(asphaltMap, lowSpec) {
       if (!vis && has) { group.remove(has); has.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); tunObjs.delete(t); }
     }
   };
+  yield;
   // дальние горы — едут вместе с камерой (фон)
-  const mts = new THREE.Group(); group.add(mts);
+  const mts = new THREE.Group();
+  yield; group.add(mts);
+  yield;
   { const mm = new THREE.MeshStandardMaterial({ color: 0x6f7f8f, roughness: 1, flatShading: true }), sm = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 1, flatShading: true });
-    for (let k = 0; k < 18; k++) {
+    for (let k = 0; k < 18; k++) { yield;
       const s = k % 2 ? 1 : -1, h = 50 + rnd0() * 80, R = h * 1.3, x = s * (R + 90 + rnd0() * 140), z = -80 + rnd0() * 520;   // подошва горы не ближе 90 м от трассы
       const m = new THREE.Mesh(new THREE.ConeGeometry(R, h, 7), mm); m.position.set(x, h / 2 - 4, z); m.rotation.y = rnd0() * 3; mts.add(m);
       if (h > 110) { const c = new THREE.Mesh(new THREE.ConeGeometry(h * 0.36, h * 0.26, 7), sm); c.position.set(x, h - 4 - h * 0.13, z); c.rotation.y = m.rotation.y; mts.add(c); }
     } }
+  yield;
 
   const boxes = [[-HW.RAIL - 1, -300, -HW.RAIL + 0.05, 300], [HW.RAIL - 0.05, -300, HW.RAIL + 1, 300]];
+  yield;
   const update = (camera) => {
     const cz = camera.position.z, k0 = Math.floor(cz / STEP);
     if (k0 !== slot0) { slot0 = k0; rebuild(k0); if (hwForest) hwForest.tick = 0; }
@@ -207,9 +279,13 @@ function buildHighway(asphaltMap, lowSpec) {
     mts.position.z = cz;
     boxes[0][1] = boxes[1][1] = cz - 300; boxes[0][3] = boxes[1][3] = cz + 300;
   };
+  yield;
   const setNight = (n) => { headM.emissiveIntensity = n * 2.4; };
+  yield;
   const setFlow = (isTwo) => { if (two === isTwo && slot0 !== null) return; two = isTwo; roadM.map = isTwo ? roadTex.two : roadTex.one; roadM.needsUpdate = true; if (slot0 !== null) rebuild(slot0); };
+  yield;
   update({ position: { z: 0 } });
+  yield;
   return { group, boxes, circles: [], spawn: [-1.8, 0, 0], fogFar: 380, update, setNight, lights, hw: true, endless: true, setFlow, inTunnel };
 }
 

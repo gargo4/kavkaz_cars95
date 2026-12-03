@@ -629,20 +629,30 @@ function skylineMesh(rnd) {
 // Раскладка по спутниковому снимку центра Гудермеса (масштаб ~0.5 м/пиксель, сетка улиц повёрнута ~15°,
 // здесь выпрямлена: проспект идёт с юга на север). Координаты плана: u — на восток, w — на север (метры),
 // в мире: x = -u, z = w. Ноль — перекрёсток проспекта с улицей B.
-function buildGudermes(asphaltMap, lowSpec) {
-  const group = new THREE.Group(), boxes = boxGrid(), circles = []; let skyline = null;
+function* buildGudermes(asphaltMap, lowSpec) {
+  const group = new THREE.Group(), boxes = boxGrid(), circles = [];
+  yield; let skyline = null;
+  yield;
   const rnd = mapRand(95);
+  yield;
   // карта: центр (детально, по крупному снимку) + окрестности по общему снимку города (~1,4 × 1,1 км)
-  const U0 = -720, U1 = 640, W0 = -560, W1 = 540;          // границы плана
-  const WC0 = -241, WC1 = 218;                              // центр: юг — до новой улицы (-250), север — до железной дороги
-  const PW = 9.5, MED = 2.5, SW = 5, SR = 4.5, SSW = 3;    // проспект / улицы / тротуары
-  const AVH = PW + MED;                                     // полуширина проспекта (12)
+  const U0 = -720, U1 = 640, W0 = -560, W1 = 540;
+  yield;          // границы плана
+  const WC0 = -241, WC1 = 218;
+  yield;                              // центр: юг — до новой улицы (-250), север — до железной дороги
+  const PW = 9.5, MED = 2.5, SW = 5, SR = 4.5, SSW = 3;
+  yield;    // проспект / улицы / тротуары
+  const AVH = PW + MED;
+  yield;                                     // полуширина проспекта (12)
   const P = (u, w) => [-u, w];
-  const rectUW = (u0, u1, w0, w1) => [-u1, w0, -u0, w1];   // [x0, z0, x1, z1]
+  yield;
+  const rectUW = (u0, u1, w0, w1) => [-u1, w0, -u0, w1];
+  yield;   // [x0, z0, x1, z1]
 
   // ---------------- улицы ----------------
   // ns — вдоль проспекта (с юга на север), ew — поперёк
-  const RAIL0 = 222, RAIL1 = 256;                            // полоса железной дороги (во всю ширину, переезд — только на проспекте)
+  const RAIL0 = 222, RAIL1 = 256;
+  yield;                            // полоса железной дороги (во всю ширину, переезд — только на проспекте)
   const roads = [
     { id: 'AV', ns: true, c: 0, h: AVH, a: W0 - 60, b: W1 + 60, walk: SW },
     { id: 'A', ns: false, c: 92, h: SR, a: U0 - 60, b: 110, walk: SSW },
@@ -657,14 +667,21 @@ function buildGudermes(asphaltMap, lowSpec) {
     // трасса Р-217 «Кавказ» — по диагонали через юг города (здесь выпрямлена), 4 полосы
     { id: 'HW', ns: false, c: -330, h: 7.5, a: U0 - 60, b: U1 + 60, walk: 3, hw: true },
   ];
+  yield;
   const NS_S = [-640, -555, -470, -400, 330, 420, 510, 600], NS_N = [-600, -480, -360, -240, -120, 140, 280, 420, 560];
+  yield;
   const EW_S = [-500, -420, -250], EW_N = [300, 380, 460];
+  yield;
   NS_S.forEach((c) => roads.push({ id: 'ns' + c, ns: true, c, h: SR, a: W0 - 60, b: RAIL0 - 4, walk: SSW }));
+  yield;
   NS_N.forEach((c) => roads.push({ id: 'nn' + c, ns: true, c, h: SR, a: RAIL1 + 4, b: W1 + 60, walk: SSW }));
+  yield;
   EW_S.concat(EW_N).forEach((c) => roads.push({ id: 'ew' + c, ns: false, c, h: SR, a: U0 - 60, b: U1 + 60, walk: SSW }));
+  yield;
 
   // прямоугольник проезжей части в координатах плана
   const rUW = (r, pad = 0) => (r.ns ? [r.c - r.h - pad, r.c + r.h + pad, r.a, r.b] : [r.a, r.b, r.c - r.h - pad, r.c + r.h + pad]);
+  yield;
   // отрезки [lo, hi] минус перекрытия другими дорогами (по длинной оси)
   function freeSegs(r, lo, hi, across0, across1, pad) {
     const cuts = [];
@@ -684,12 +701,20 @@ function buildGudermes(asphaltMap, lowSpec) {
     return out.filter(([p, q]) => q - p > 0.5);
   }
 
-  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5d7a3e', null, 1), roughness: 1 }); grass.userData.grassVar = 1;
-  const base = new FlatBatch(0, 6); base.rect(-U1 - 400, W0 - 400, -U0 + 400, W1 + 400);
+  const grass = new THREE.MeshStandardMaterial({ map: tileTex('#5d7a3e', null, 1), roughness: 1 });
+  yield; grass.userData.grassVar = 1;
+  yield;
+  const base = new FlatBatch(0, 6);
+  yield; base.rect(-U1 - 400, W0 - 400, -U0 + 400, W1 + 400);
+  yield;
   group.add(base.mesh(grass));
+  yield;
   const road = new FlatBatch(0.02, 5), walk = new FlatBatch(0.035, 2), yard = new FlatBatch(0.025, 5), parks = new FlatBatch(0.03, 3), paving = new FlatBatch(0.04, 2);
+  yield;
   const paint = new FlatBatch(0.03, 1);
+  yield;
   const addUW = (fb, u0, u1, w0, w1) => { const q = rectUW(u0, u1, w0, w1); fb.rect(q[0], q[1], q[2], q[3]); };
+  yield;
 
   roads.forEach((r) => {
     const [u0, u1, w0, w1] = rUW(r); addUW(road, u0, u1, w0, w1);
@@ -707,22 +732,35 @@ function buildGudermes(asphaltMap, lowSpec) {
       for (let t = a + 2; t + 4 < b; t += 9) (r.ns ? addUW(paint, r.c - 0.08, r.c + 0.08, t, t + 4) : addUW(paint, t, t + 4, r.c - 0.08, r.c + 0.08));
     });
   });
+  yield;
   // проспект: разделительная с разрывами на перекрёстках, полосы, края, зебры
   const AV = roads[0];
+  yield;
   const medSegs = freeSegs(AV, AV.a, AV.b, -MED, MED, 3);
+  yield;
   const med = new FlatBatch(0.05, 3), kerb = new FlatBatch(0.045, 1);
+  yield;
   medSegs.forEach(([a, b]) => { addUW(med, -MED + 0.3, MED - 0.3, a + 0.3, b - 0.3); addUW(kerb, -MED, -MED + 0.3, a, b); addUW(kerb, MED - 0.3, MED, a, b); addUW(kerb, -MED, MED, a, a + 0.3); addUW(kerb, -MED, MED, b - 0.3, b); });
+  yield;
   group.add(med.mesh(grass));
+  yield;
   // бордюры проспекта красно-белые (как в Гудермесе): чередующиеся блоки по краю разделительной и тротуаров
   const curbIt = [[], []];
-  for (const [a, b] of medSegs) for (let t = a; t < b - 1; t += 1.2) for (const uc of [-MED + 0.15, MED - 0.15]) { const [x, z] = P(uc, t + 0.6); curbIt[Math.round(t / 1.2) & 1].push({ x, z }); }
+  yield;
+  for (const [a, b] of medSegs) for (let t = a; t < b - 1; t += 1.2) for (const uc of [-MED + 0.15, MED - 0.15]) { yield; const [x, z] = P(uc, t + 0.6); curbIt[Math.round(t / 1.2) & 1].push({ x, z }); }
+  yield;
   for (const s2 of [-1, 1]) freeSegs(AV, W0, W1, s2 > 0 ? AVH : -AVH - 0.3, s2 > 0 ? AVH + 0.3 : -AVH, 0).forEach(([a, b]) => {
     for (let t = a; t < b - 1; t += 1.2) { const [x, z] = P(s2 * (AVH + 0.15), t + 0.6); curbIt[Math.round(t / 1.2) & 1].push({ x, z }); }
   });
-  const curbG = new THREE.BoxGeometry(0.3, 0.18, 1.2); curbG.translate(0, 0.09, 0);
+  yield;
+  const curbG = new THREE.BoxGeometry(0.3, 0.18, 1.2);
+  yield; curbG.translate(0, 0.09, 0);
+  yield;
   [0xc8302c, 0xf2f2ee].forEach((c, i) => instancedChunks(group, curbG, new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }),
     curbIt[i].map((q) => ({ x: q.x, z: q.z, m: new THREE.Matrix4().makeTranslation(q.x, 0, q.z) })), false, false, 150));
+  yield;
   group.add(kerb.mesh(new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8 })));
+  yield;
   [-1, 1].forEach((s) => {
     const segs = freeSegs(AV, AV.a, AV.b, s > 0 ? MED : -AVH, s > 0 ? AVH : -MED, 4);
     segs.forEach(([a, b]) => {
@@ -731,6 +769,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       addUW(paint, ue - 0.08, ue + 0.08, a, b);
     });
   });
+  yield;
   roads.forEach((r) => {
     if (r.ns) return;
     if (!(r.a < AVH && r.b > -AVH)) return;       // улица не выходит на проспект
@@ -739,11 +778,19 @@ function buildGudermes(asphaltMap, lowSpec) {
       for (let u = -AVH + 0.6; u < AVH - 0.6; u += 1.2) addUW(paint, u, u + 0.6, Math.min(w0, w1), Math.max(w0, w1));
     });
   });
-  const asph = new THREE.MeshStandardMaterial({ map: asphaltMap.clone(), roughness: 0.9 }); asph.map.repeat.set(1, 1); asph.map.needsUpdate = true;
+  yield;
+  const asph = new THREE.MeshStandardMaterial({ map: asphaltMap.clone(), roughness: 0.9 });
+  yield; asph.map.repeat.set(1, 1);
+  yield; asph.map.needsUpdate = true;
+  yield;
   group.add(road.mesh(asph));
+  yield;
   const walkM = new THREE.MeshStandardMaterial({ map: tileTex('#9c9a94', 'rgba(60,60,60,.35)', 4), roughness: 0.95 });
+  yield;
   group.add(walk.mesh(walkM));
+  yield;
   group.add(paint.mesh(new THREE.MeshBasicMaterial({ color: 0xe9e9e2, toneMapped: false })));
+  yield;
 
   // ---------------- здания ----------------
   const styles = {
@@ -782,29 +829,52 @@ function buildGudermes(asphaltMap, lowSpec) {
     green: facadeTex('#a9c7a8', '#2f3e48'),
     panelB: facadeTex('#cbbfa6', '#2a3846', { kind: 'panel', balcony: 'rgba(120,90,70,.5)' }),
   };
+  yield;
   // как на улицах с фото: много ярко-красного кирпича и кремовой штукатурки
   const HOUSE_ST = ['brickR', 'brickR', 'brickR', 'cream', 'cream', 'house', 'house2', 'brick', 'pink', 'mint', 'stone', 'brickL', 'peach', 'yellow', 'white', 'brickY', 'brickW', 'brickD', 'blue', 'green'];
+  yield;
   const pick = (a) => a[Math.floor(rnd() * a.length)];
+  yield;
   const ledBoxes = [];
+  yield;
   const crowns = [], domes = [], hroofs = [], groofs = [], dishes = [], flowers = [], archs = [], pergolas = [], rotundas = [];
+  yield;
   // все коробки — в атлас: низкие (дома, заборы, мелочи) отдельно от высоких (видны издалека), стекло отдельно
-  CULL = []; const cull = CULL;
+  CULL = [];
+  yield; const cull = CULL;
+  yield;
   const atlas = new Atlas();
+  yield;
   const lowS = new AtlasStore(atlas), tallS = new AtlasStore(atlas), glassS = new AtlasStore(atlas), farS = new AtlasStore(atlas);
+  yield;
   let cur = lowS;
+  yield;
   const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+  yield;
   const roofT = atlas.tile('roof', roofTex('flat')), techT = atlas.tile('tech', '#8d9093');
+  yield;
   const view = (tw, tr = roofT, store = null) => ({ add: (...a) => (store || cur).add(tw, tr, ...a) });
+  yield;
   const solid = (c, store) => { const t = atlas.tile('c' + c, hex(c)); return view(t, t, store); };
+  yield;
   const signC = [0xd0302a, 0x1f8a4c, 0x2456b8, 0xe0a81c, 0x7a2fa0], signs = signC.map((c) => solid(c));
+  yield;
   const gateC = [0x2f4a3a, 0x5a3a28, 0x22303f, 0x6b6e70], gates = gateC.map((c) => solid(c));
-  const batches = {}; Object.keys(styles).forEach((k) => { batches[k] = view(atlas.tile(k, styles[k]), roofT, k === 'glass' ? glassS : null); });
+  yield;
+  const batches = {};
+  yield; Object.keys(styles).forEach((k) => { batches[k] = view(atlas.tile(k, styles[k]), roofT, k === 'glass' ? glassS : null); });
+  yield;
   const tech = view(techT, techT);
+  yield;
   const FL = 3.1;
+  yield;
   const FLAT = [3.2, 30], WALLV = 0.88;
+  yield;
   // свободно ли место: ни коробок рядом, ни дороги с тротуаром (скамейки, деревья, дома не ставим на проезжую часть)
   const onRoadUW = (u, w, r) => roads.some((q) => { const pad = q.h + (q.walk || 3) + r; return q.ns ? Math.abs(u - q.c) < pad && w > q.a - r && w < q.b + r : Math.abs(w - q.c) < pad && u > q.a - r && u < q.b + r; });
+  yield;
   const freeAt = (x, z, r) => { if (onRoadUW(-x, z, r)) return false; for (const b of boxes.near(x, z, r)) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false; return true; };
+  yield;
 
   // дома не должны залезать на дорогу и тротуар: сдвигаем коробку (план u,w; размеры sx по u, sz по w) от дороги.
   // Если зажата между дорогами — null (не строим)
@@ -828,6 +898,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     return null;
   }
   let inHouse = 0;
+  yield;
 
   // многоэтажка (центр в координатах плана)
   function building(u, w, sx, sz, floors, style, crown, dome) {
@@ -934,7 +1005,8 @@ function buildGudermes(asphaltMap, lowSpec) {
   // невысокое здание с вальмовой крышей (школы, магазины, администрации, частные дома)
   // крыши: зелёный и серый металл — чаще всего, дальше красная/бордовая/коричневая/синяя
   const ROOFC = [0x2f7a4a, 0x2f7a4a, 0x3a8a55, 0x2f6b55, 0x9aa0a6, 0x8e959b, 0xb8433a, 0xc0503f, 0x3d5f9e, 0x8a3a35, 0x5a6f8c, 0x7a4a3a, 0xa0522d, 0x6e2f2a,
-    0xb3392a, 0xc4562f, 0x9c2f26, 0xb5502e, 0x7d2a24, 0x5b3326, 0xc06a3a];   // + красная/терракотовая/вишнёвая черепица
+    0xb3392a, 0xc4562f, 0x9c2f26, 0xb5502e, 0x7d2a24, 0x5b3326, 0xc06a3a];
+  yield;   // + красная/терракотовая/вишнёвая черепица
   // частный дом: разные формы — с пристройкой буквой Г, верандой с колоннами, балконом, гаражом, трубой;
   // разные стены (кирпич, штукатурка разных цветов, камень) и крыши (вальмовая/двускатная/плоская, металл/черепица)
   // fw — куда смотрит фасад (по w: +1 / -1)
@@ -1003,6 +1075,7 @@ function buildGudermes(asphaltMap, lowSpec) {
   }
   // забор вдоль линии (в плане), ворота — разрывы
   const FENCEC = ['brickR', 'brickR', 'cream', 'beige', 'brick', 'grey', 'brickY', 'brickW'];
+  yield;
   function fence(u0, w0, u1, w1) {
     const [x0, z0] = P(u0, w0), [x1, z1] = P(u1, w1);
     const st = FENCEC[Math.floor(rnd() * FENCEC.length)];
@@ -1070,139 +1143,233 @@ function buildGudermes(asphaltMap, lowSpec) {
     for (let k = 0; k < 3; k++) { const a = u0 + 14 + rnd() * Math.max(1, u1 - u0 - 40), b = w0 + 14 + rnd() * Math.max(1, w1 - w0 - 40); addUW(parks, a, a + 10 + rnd() * 14, b, b + 8 + rnd() * 12); }
   }
   const trees = [], lamps = [];
-  let mosque = null; const fountains = [];
-  const I = 9, IA = AVH + SW + 1.5;   // отступ квартала от оси улицы / проспекта
+  yield;
+  let mosque = null;
+  yield; const fountains = [];
+  yield;
+  const I = 9, IA = AVH + SW + 1.5;
+  yield;   // отступ квартала от оси улицы / проспекта
 
   // --- «Гудермес-Сити»: два квартала башен между проспектом и улицей W2 (позиции со снимка) ---
   addUW(parks, -170 + I, -IA, I, 92 - I);
+  yield;
   addUW(parks, -170 + I, -IA, -97 + I, -I);
+  yield;
   const TW = 17;
-  const TEAL = 0x2fa39a, BLUE = 0x2a4f9a;   // бирюзовые стеклянные купола и синие шатры, как на фото
+  yield;
+  const TEAL = 0x2fa39a, BLUE = 0x2a4f9a;
+  yield;   // бирюзовые стеклянные купола и синие шатры, как на фото
   [[-120, 74, 'cityDark', 0, TEAL], [-133, 29, 'cityW', BLUE], [-98, 31, 'cityB', 0, TEAL], [-52, 37, 'cityDark', 0, TEAL], [-34, 73, 'cityW', 0, TEAL],
     [-141, -36, 'cityDark', 0, TEAL], [-47, -19, 'cityW', BLUE], [-127, -78, 'cityB', 0, TEAL], [-43, -67, 'cityDark', 0, TEAL]]
     .forEach(([u, w, st, cr, dm]) => building(u, w, TW, TW, 16, st, cr || null, dm || null));
-  building(-88, -38, 22, 24, 18, 'glass', null, TEAL);                // бизнес-центр 18 эт.: тёмное стекло, белые арки, купол
-  for (let k = 0; k < 110; k++) { const u = -165 + rnd() * 145, w = -90 + rnd() * 175, [x, z] = P(u, w), t = rnd(); if (Math.abs(w) > 10 && freeAt(x, z, 2.5)) trees.push([x, z, t < 0.6 ? 0 : t < 0.75 ? 3 : t < 0.85 ? 1 : 2]); }
+  yield;
+  building(-88, -38, 22, 24, 18, 'glass', null, TEAL);
+  yield;                // бизнес-центр 18 эт.: тёмное стекло, белые арки, купол
+  for (let k = 0; k < 110; k++) { yield; const u = -165 + rnd() * 145, w = -90 + rnd() * 175, [x, z] = P(u, w), t = rnd(); if (Math.abs(w) > 10 && freeAt(x, z, 2.5)) trees.push([x, z, t < 0.6 ? 0 : t < 0.75 ? 3 : t < 0.85 ? 1 : 2]); }
+  yield;
   // белые арки-беседки и ротонда в сквере (как на фото у проспекта)
-  for (const [u, w, ry] of [[-30, -30, 0], [-30, -50, 0], [-30, -70, 0], [-60, -84, Math.PI / 2], [-30, 30, 0], [-30, 50, 0]]) { const [x, z] = P(u, w); if (freeAt(x, z, 2)) pergolas.push({ x, z, ry }); }
+  for (const [u, w, ry] of [[-30, -30, 0], [-30, -50, 0], [-30, -70, 0], [-60, -84, Math.PI / 2], [-30, 30, 0], [-30, 50, 0]]) { yield; const [x, z] = P(u, w); if (freeAt(x, z, 2)) pergolas.push({ x, z, ry }); }
+  yield;
   rotundas.push(P(-75, 12), P(-150, 58));
+  yield;
   fountains.push(P(-85, 55), P(-95, -62));
+  yield;
   // клумбы и кусты в скверах «Гудермес-Сити»
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 60; k++) { yield;
     const u = -165 + rnd() * 145, w = -90 + rnd() * 175, [x, z] = P(u, w);
     if (Math.abs(w) < 10 || !freeAt(x, z, 2)) continue;
     if (k % 3 === 0) flowers.push([x, z, 1.2 + rnd() * 1.6]); else trees.push([x, z, 2]);
   }
+  yield;
 
   // --- севернее улицы A: новые башни (на снимке — стройка) ---
   addUW(yard, -170 + I, -IA, 92 + I, WC1);
-  building(-60, 134, 18, 18, 16, 'beige', 0x2a8f7a); building(-30, 137, 16, 16, 16, 'white', 0x2a8f7a);
-  building(-120, 150, 18, 30, 12, 'beige'); building(-70, 205, 40, 14, 9, 'panel');
+  yield;
+  building(-60, 134, 18, 18, 16, 'beige', 0x2a8f7a);
+  yield; building(-30, 137, 16, 16, 16, 'white', 0x2a8f7a);
+  yield;
+  building(-120, 150, 18, 30, 12, 'beige');
+  yield; building(-70, 205, 40, 14, 9, 'panel');
+  yield;
   fillEdges(-170 + I, -IA, 92 + I, WC1);
+  yield;
   addUW(yard, -325 + I, -170 - I, 92 + I, 160);
-  building(-267, 131, 18, 18, 18, 'white', 0x2f6fa0); building(-226, 132, 18, 18, 18, 'beige', 0x2f6fa0);
+  yield;
+  building(-267, 131, 18, 18, 18, 'white', 0x2f6fa0);
+  yield; building(-226, 132, 18, 18, 18, 'beige', 0x2f6fa0);
+  yield;
   privateSector(-325 + I, -170 - I, 160, WC1);
+  yield;
 
   // --- запад: частный сектор + школа ---
-  low(-275, 55, 40, 16, 3, 'brick', 0xb8433a); low(-292, 35, 12, 26, 3, 'brick', 0xb8433a);   // школа (буквой Г)
+  low(-275, 55, 40, 16, 3, 'brick', 0xb8433a);
+  yield; low(-292, 35, 12, 26, 3, 'brick', 0xb8433a);
+  yield;   // школа (буквой Г)
   privateSector(-325 + I, -170 - I, -97 + I, -I);
+  yield;
   privateSector(-325 + I, -170 - I, -170 + I, -97 - I);
+  yield;
   privateSector(-325 + I, -170 - I, WC0, -170 - I);
+  yield;
   { // у школы — двор и дома по краям
     addUW(yard, -325 + I, -170 - I, I, 92 - I);
     for (let u = -232; u < -185; u += 16) low(u, 75, 11, 10, 2, rnd() < 0.5 ? 'house' : 'house2');
     for (let u = -232; u < -185; u += 16) low(u, 18, 11, 10, 2, rnd() < 0.5 ? 'house' : 'house2');
   }
+  yield;
   fillEdges(-325 + I, -170 - I, I, 92 - I, { st: HOUSE_ST });
+  yield;
   fillEdges(-325 + I, -170 - I, 92 + I, 156, { st: HOUSE_ST });
+  yield;
 
   // --- юг, западнее проспекта: пятиэтажки с синими крышами и девятиэтажка ---
   addUW(yard, -170 + I, -IA, -170 + I, -97 - I);
-  low(-40, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2); low(-75, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2);
+  yield;
+  low(-40, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2);
+  yield; low(-75, -134, 14, 52, 6, 'peachBand', 0x7a3e32, 0.2);
+  yield;
   building(-125, -120, 44, 13, 9, 'maroonFrame');
+  yield;
   low(-125, -150, 30, 12, 2, 'shop', 0x8a3a35);
+  yield;
   addUW(yard, -170 + I, -IA, WC0, -170 - I);
-  low(-45, -200, 13, 30, 5, 'creamBand', 0x2f6b4f, 0.18); low(-100, -195, 40, 13, 5, 'peachBand', 0x7a3e32, 0.18);
-  fillEdges(-170 + I, -IA, -170 + I, -97 - I); fillEdges(-170 + I, -IA, WC0, -170 - I);
+  yield;
+  low(-45, -200, 13, 30, 5, 'creamBand', 0x2f6b4f, 0.18);
+  yield; low(-100, -195, 40, 13, 5, 'peachBand', 0x7a3e32, 0.18);
+  yield;
+  fillEdges(-170 + I, -IA, -170 + I, -97 - I);
+  yield; fillEdges(-170 + I, -IA, WC0, -170 - I);
+  yield;
 
   // --- восток, A…вокзальная: административные здания, синяя крыша ---
   addUW(yard, IA, 110 - I, 92 + I, 185 - I);
-  low(65, 150, 34, 22, 3, 'white', 0x3d5f9e); low(40, 112, 20, 12, 2, 'brick', 0xb8433a); low(80, 112, 18, 12, 2, 'brick', 0xa8473b);
+  yield;
+  low(65, 150, 34, 22, 3, 'white', 0x3d5f9e);
+  yield; low(40, 112, 20, 12, 2, 'brick', 0xb8433a);
+  yield; low(80, 112, 18, 12, 2, 'brick', 0xa8473b);
+  yield;
   fillEdges(IA, 110 - I, 92 + I, 185 - I);
+  yield;
 
   // --- восток, B…A: красные крыши вдоль улиц, плотно ---
   addUW(yard, IA, 110 - I, I, 92 - I);
+  yield;
   [[32, 75, 18, 12], [55, 75, 18, 12], [80, 74, 20, 12], [30, 45, 14, 20], [70, 40, 24, 14], [92, 20, 14, 18], [40, 17, 22, 12], [62, 17, 14, 12]].forEach(([u, w, a, b]) => low(u, w, a, b, 2 + (rnd() < 0.4 ? 1 : 0), rnd() < 0.5 ? 'brick' : 'house', rnd() < 0.7 ? 0xb8433a : 0x8a3a35));
+  yield;
 
   fillEdges(IA, 110 - I, I, 92 - I);
+  yield;
 
   // --- мечеть в парке (восточнее улицы E1) ---
   addUW(parks, 110 + I, 240 - I, I, 185 - I);
+  yield;
   mosque = { x: -170, z: 98 };
+  yield;
   fountains.push(P(170, 40));
-  addUW(paving, 160, 180, I, 185 - I); addUW(paving, 110 + I, 240 - I, 32, 48); addUW(paving, 110 + I, 240 - I, 150, 160);
-  for (let k = 0; k < 60; k++) {
+  yield;
+  addUW(paving, 160, 180, I, 185 - I);
+  yield; addUW(paving, 110 + I, 240 - I, 32, 48);
+  yield; addUW(paving, 110 + I, 240 - I, 150, 160);
+  yield;
+  for (let k = 0; k < 60; k++) { yield;
     const u = 120 + rnd() * 110, w = 12 + rnd() * 165, [x, z] = P(u, w);
     if (Math.abs(u - 170) < 26 || !freeAt(x, z, 2)) continue;
     const t = rnd(); if (t < 0.4) trees.push([x, z, 0]); else if (t < 0.55) trees.push([x, z, 1]); else if (t < 0.8) trees.push([x, z, 2]); else flowers.push([x, z, 1 + rnd() * 1.5]);
   }
+  yield;
   // аллея тополей вдоль дорожки к мечети
-  for (let w = 14; w < 175; w += 7) for (const du of [-12, 12]) { const [x, z] = P(170 + du, w); if (freeAt(x, z, 1.5)) trees.push([x, z, 1]); }
+  for (let w = 14; w < 175; w += 7) for (const du of [-12, 12]) { yield; const [x, z] = P(170 + du, w); if (freeAt(x, z, 1.5)) trees.push([x, z, 1]); }
+  yield;
 
   // --- восток, C…B: торговые 2–3 эт., жёлтое здание, пятиэтажка у проспекта ---
   addUW(yard, IA, 240 - I, -97 + I, -I);
-  low(30, -50, 13, 56, 5, 'maroonFrame', 0x2f6b4f, 0.16);    // длинная пятиэтажка: бордовый каркас, белые лоджии, зелёная крыша
+  yield;
+  low(30, -50, 13, 56, 5, 'maroonFrame', 0x2f6b4f, 0.16);
+  yield;    // длинная пятиэтажка: бордовый каркас, белые лоджии, зелёная крыша
   for (let i = 0; i < 26; i++) dishes.push([-30 + (rnd() < 0.5 ? -6.9 : 6.9) * 0, 1.2 + (1 + Math.floor(rnd() * 4)) * 3.1, -50 + (rnd() - 0.5) * 50].map((v, j) => (j === 0 ? -(30 + (rnd() < 0.5 ? -6.8 : 6.8)) : v)));
+  yield;
   low(75, -40, 7, 34, 2, 'yellow', 0xd9c46a, 0.15);
+  yield;
   [[60, -78, 22, 12], [95, -75, 16, 14], [125, -20, 14, 12], [150, -25, 18, 14], [180, -20, 16, 12], [205, -30, 18, 20], [130, -70, 26, 14], [170, -72, 20, 14], [205, -72, 18, 12], [100, -30, 12, 14]]
     .forEach(([u, w, a, b]) => low(u, w, a, b, 2 + (rnd() < 0.5 ? 1 : 0), ['brick', 'house', 'shop', 'house2'][Math.floor(rnd() * 4)]));
+  yield;
 
   fillEdges(IA, 240 - I, -97 + I, -I);
+  yield;
 
   // --- восток, D…C: рынок — длинные ряды под одной крышей ---
   addUW(yard, IA, 240 - I, -170 + I, -97 - I);
+  yield;
   for (let w = -112; w > -162; w -= 12) low(185, w, 70, 7.5, 1, 'shop', 0x6d5446, 0.12);
-  low(45, -130, 30, 24, 3, 'shop', 0x8a3a35); low(95, -150, 34, 14, 2, 'brick', 0xb8433a); low(95, -115, 30, 12, 2, 'white', 0xc0503f);
+  yield;
+  low(45, -130, 30, 24, 3, 'shop', 0x8a3a35);
+  yield; low(95, -150, 34, 14, 2, 'brick', 0xb8433a);
+  yield; low(95, -115, 30, 12, 2, 'white', 0xc0503f);
+  yield;
   addUW(yard, IA, 240 - I, WC0, -170 - I);
+  yield;
   for (let w = -185; w > -210; w -= 12) low(185, w, 70, 7.5, 1, 'shop', 0x6d5446, 0.12);
+  yield;
   low(50, -195, 34, 14, 3, 'brick', 0xb8433a);
-  fillEdges(IA, 150, -170 + I, -97 - I); fillEdges(IA, 150, WC0, -170 - I);
+  yield;
+  fillEdges(IA, 150, -170 + I, -97 - I);
+  yield; fillEdges(IA, 150, WC0, -170 - I);
+  yield;
 
   // --- северо-восток: вокзал и железная дорога ---
   addUW(yard, IA, 240 - I, 185 + I, 222);
-  low(150, 205, 70, 14, 2, 'white', 0x3f7f5a, 0.2);     // вокзал
+  yield;
+  low(150, 205, 70, 14, 2, 'white', 0x3f7f5a, 0.2);
+  yield;     // вокзал
   low(60, 205, 26, 12, 2, 'house2', 0x3d5f9e);
+  yield;
   fillEdges(IA, 240 - I, 185 + I, 220, { st: ['white', 'cream', 'stone', 'shop'] });
+  yield;
   const rails = new FlatBatch(0.03, 4);
-  addUW(rails, U0, -AVH - 1, RAIL0 + 4, RAIL1 - 4); addUW(rails, AVH + 1, U1, RAIL0 + 4, RAIL1 - 4);
+  yield;
+  addUW(rails, U0, -AVH - 1, RAIL0 + 4, RAIL1 - 4);
+  yield; addUW(rails, AVH + 1, U1, RAIL0 + 4, RAIL1 - 4);
+  yield;
   group.add(rails.mesh(new THREE.MeshStandardMaterial({ color: 0x6b6459, roughness: 1 })));
+  yield;
   const railMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.8, roughness: 0.4 });
+  yield;
   const rb = solid(0x8a8d90);
-  for (const tw of [232, 239, 246]) for (const o of [-0.76, 0.76]) for (const [ua, ub] of [[U0, -AVH], [-AVH, AVH], [AVH, U1]]) {
+  yield;
+  for (const tw of [232, 239, 246]) for (const o of [-0.76, 0.76]) for (const [ua, ub] of [[U0, -AVH], [-AVH, AVH], [AVH, U1]]) { yield;
     const [x0, z0] = P(ua, tw + o), [x1] = P(ub, tw + o); rb.add((x0 + x1) / 2, ua === -AVH ? 0.03 : 0.12, z0, Math.abs(x1 - x0), ua === -AVH ? 0.04 : 0.16, 0.12, [4, 4]);
   }
+  yield;
   // переезд на проспекте: шлагбаумы (подняты) и светофоры с красными огнями
-  for (const [su, sw] of [[-1, RAIL0 - 1], [1, RAIL1 + 1]]) {
+  for (const [su, sw] of [[-1, RAIL0 - 1], [1, RAIL1 + 1]]) { yield;
     const [bx, bz] = P(su * (AVH + 1.2), sw), m = new THREE.Group(); m.position.set(bx, 0, bz);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3, 8), new THREE.MeshStandardMaterial({ color: 0xeeeeee })); post.position.y = 1.5; m.add(post);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 7, 0.12), new THREE.MeshStandardMaterial({ color: 0xd8302c })); arm.position.set(0, 4.9, 0); m.add(arm);
-    for (const k of [-0.3, 0.3]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })); l.position.set(k, 2.6, su * 0.15); m.add(l); }
+    for (const k of [-0.3, 0.3]) { yield; const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })); l.position.set(k, 2.6, su * 0.15); m.add(l); }
     group.add(m); circles.push([bx, bz, 0.3]);
   }
+  yield;
   void railMat;
+  yield;
   // красная электричка на путях
   const train = view(atlas.tile('c' + 0xc4302b, '#c4302b'), atlas.tile('c' + 0x9a9da0, '#9a9da0'), tallS);
-  for (let i = 0; i < 4; i++) { const [x, z] = P(70 + i * 26, 239); train.add(x, 2.3, z, 25, 3.6, 3.3, [25, 4]); }
-  for (const [ua, ub] of [[U0, -AVH - 1], [AVH + 1, U1]]) { const [x0, z0] = P(ua, RAIL0), [x1] = P(ub, RAIL0); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), RAIL1 + 0.3]); }
-  for (const sw of [RAIL0 + 1, RAIL1 - 1]) for (let u = U0; u < U1 - 1; u += 30) {
+  yield;
+  for (let i = 0; i < 4; i++) { yield; const [x, z] = P(70 + i * 26, 239); train.add(x, 2.3, z, 25, 3.6, 3.3, [25, 4]); }
+  yield;
+  for (const [ua, ub] of [[U0, -AVH - 1], [AVH + 1, U1]]) { yield; const [x0, z0] = P(ua, RAIL0), [x1] = P(ub, RAIL0); boxes.push([Math.min(x0, x1), z0 - 0.3, Math.max(x0, x1), RAIL1 + 0.3]); }
+  yield;
+  for (const sw of [RAIL0 + 1, RAIL1 - 1]) for (let u = U0; u < U1 - 1; u += 30) { yield;
     const e = Math.min(u + 30, U1), g0 = -AVH - 2, g1 = AVH + 2;
     if (e <= g0 || u >= g1) fence(u, sw, e, sw);
     else { if (u < g0) fence(u, sw, g0, sw); if (e > g1) fence(g1, sw, e, sw); }
   }
+  yield;
 
   // ================= окрестности: частный сектор кварталами, трасса, стадион, парк с прудом =================
   const ROADS_BY = (v, ns) => roads.find((r) => r.ns === ns && r.c === v);
+  yield;
   const ins = (v, ns) => { const r = ROADS_BY(v, ns); return r ? r.h + r.walk + 1.5 : (v === RAIL0 || v === RAIL1 ? 3 : 3); };
+  yield;
   function cells(us, ws, fn) {
     for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < ws.length - 1; j++) {
       const u0 = us[i] + ins(us[i], true), u1 = us[i + 1] - ins(us[i + 1], true), w0 = ws[j] + ins(ws[j], false), w1 = ws[j + 1] - ins(ws[j + 1], false);
@@ -1222,9 +1389,12 @@ function buildGudermes(asphaltMap, lowSpec) {
     return top ? [w0, w1 - 24] : [w0 + 24, w1];
   }
   const fillCell = (u0, u1, w0, w1, wa, wb) => { const [a, b] = nearHighway(u0, u1, w0, w1, wa, wb); if (b - a > 20) privateSector(u0, u1, a, b, 110); };
+  yield;
   // запад и восток от центра (между железной дорогой и улицей -250)
   cells([U0, -640, -555, -470, -400, -325], [-250, -170, -97, 0, 92, RAIL0], fillCell);
+  yield;
   cells([240, 330, 420, 510, 600, U1], [-250, -170, -97, 0, 185], fillCell);
+  yield;
   // юг: от улицы -250 до края, через трассу
   cells([U0, -640, -555, -470, -400, -325, -170, 0, 240, 330, 420, 510, 600, U1], [W0, -500, -420, -330, -250], (u0, u1, w0, w1, wa, wb) => {
     if (u0 > 0 && u0 < 40 && wb === -330) {   // АЗС у трассы
@@ -1242,6 +1412,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     }
     fillCell(u0, u1, w0, w1, wa, wb);
   });
+  yield;
   // за железной дорогой: частный сектор, стадион, парк с прудом и аквапарком (как на снимке)
   cells([U0, -600, -480, -360, -240, -120, 0, 140, 280, 420, 560, U1], [RAIL1, 300, 380, 460, W1], (u0, u1, w0, w1, wa, wb) => {
     if (u0 > 140 && u1 < 290 && wa === 300) {             // стадион
@@ -1264,10 +1435,12 @@ function buildGudermes(asphaltMap, lowSpec) {
     }
     privateSector(u0, u1, w0, w1, 110);
   });
+  yield;
 
   // остановки вдоль проспекта
   const stopB = solid(0x3c4a55);
-  for (const [u, w] of [[AVH + 2.6, -60], [-(AVH + 2.6), -30], [AVH + 2.6, 45], [-(AVH + 2.6), 130], [AVH + 2.6, 150]]) {
+  yield;
+  for (const [u, w] of [[AVH + 2.6, -60], [-(AVH + 2.6), -30], [AVH + 2.6, 45], [-(AVH + 2.6), 130], [AVH + 2.6, 150]]) { yield;
     const [x, z] = P(u, w), sx = u > 0 ? -1 : 1;
     stopB.add(x, 2.7, z, 1.9, 0.12, 5, [4, 4]);                       // крыша
     batches.glass.add(x + sx * 0.85, 1.4, z, 0.08, 2.4, 4.6, [4.6, 2.4]);   // стекло сзади
@@ -1275,26 +1448,33 @@ function buildGudermes(asphaltMap, lowSpec) {
     stopB.add(x + sx * 0.5, 0.45, z, 0.45, 0.1, 3.5, [4, 4]);           // скамейка
     boxes.push([x - 0.95, z - 2.5, x + 0.95, z + 2.5]);
   }
+  yield;
   // скамейки в скверах
   const bench = solid(0x7a5232);
-  for (let k = 0; k < 30; k++) {
+  yield;
+  for (let k = 0; k < 30; k++) { yield;
     const inMosque = k < 14, u = inMosque ? 150 + rnd() * 40 : -160 + rnd() * 135, w = inMosque ? 34 + (k % 2) * 18 + rnd() * 2 : -85 + rnd() * 170;
     const [x, z] = P(u, w); if (!freeAt(x, z, 1.5)) continue;
     bench.add(x, 0.45, z, 1.8, 0.08, 0.5, [4, 4]); bench.add(x, 0.75, z + 0.25, 1.8, 0.5, 0.06, [4, 4]); bench.add(x, 0.22, z, 1.6, 0.44, 0.08, [4, 4]);
     boxes.push([x - 0.9, z - 0.3, x + 0.9, z + 0.3]);
   }
+  yield;
   {
     const dG = new THREE.SphereGeometry(0.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); dG.rotateX(-Math.PI / 2.4); dG.translate(0, 0.7, 0);
     const Q3 = new THREE.Quaternion(), V3 = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
     instancedChunks(group, dG, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, side: THREE.DoubleSide }),
       dishes.map(([x, y, z]) => ({ x, z, m: new THREE.Matrix4().compose(V3.set(x, y, z), Q3.setFromAxisAngle(UP3, rnd() * 6.28), new THREE.Vector3(1, 1, 1)) })), false, false, 110);
   }
+  yield;
   // живая изгородь вдоль проспекта за тротуаром
   const hedge = [];
+  yield;
   [-1, 1].forEach((s2) => freeSegs(AV, W0, W1, s2 > 0 ? AVH + SW : -AVH - SW - 1.2, s2 > 0 ? AVH + SW + 1.2 : -AVH - SW, 4).forEach(([a, b]) => {
     for (let t = a + 1; t < b - 3; t += 3.2) { if (rnd() < 0.15) continue; const [x, z] = P(s2 * (AVH + SW + 0.6), t + 1.5); hedge.push({ x, z, m: new THREE.Matrix4().makeTranslation(x, 0, z), c: new THREE.Color().setHSL(0.27, 0.45, 0.2 + rnd() * 0.05) }); }
   }));
+  yield;
   { const hG = new THREE.BoxGeometry(0.8, 0.9, 3.0); hG.translate(0, 0.45, 0); instancedChunks(group, hG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), hedge, false, true, 170); }
+  yield;
   // стела с часами на разделительной у улицы A
   {
     const [x, z] = P(0, 108), st = new THREE.Group(); st.position.set(x, 0, z);
@@ -1305,12 +1485,17 @@ function buildGudermes(asphaltMap, lowSpec) {
     add(new THREE.SphereGeometry(0.8, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), green, 7.05); add(new THREE.ConeGeometry(0.08, 0.9, 6), green, 8.1);
     group.add(st); circles.push([x, z, 1.8]);
   }
+  yield;
   // знак «Я ❤ ГУДЕРМЕС» у проспекта, в сквере «Гудермес-Сити», лицом к дороге
   { const [x, z] = P(-(AVH + SW + 7), 20); group.add(loveSign(x, z, -Math.PI / 2)); boxes.push([x - 0.9, z - 8, x + 0.9, z + 8]); }
+  yield;
 
   group.add(yard.mesh(new THREE.MeshStandardMaterial({ map: tileTex('#5a5c5f', null, 1), roughness: 0.95 })));
+  yield;
   group.add(parks.mesh(grass));
+  yield;
   group.add(paving.mesh(new THREE.MeshStandardMaterial({ map: tileTex('#c9c3b5', 'rgba(90,80,70,.3)', 4), roughness: 0.9 })));
+  yield;
 
   // ---------------- крыши, купола, мечеть, фонтаны ----------------
   {
@@ -1342,13 +1527,13 @@ function buildGudermes(asphaltMap, lowSpec) {
       0.5, 0, -0.5, 0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, -0.5, 0, 1, 0.5, 0, 1, -0.5];
     pg.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); pg.computeVertexNormals();
     // UV: на скатах — вдоль конька и вверх по скату; торцы — одним цветом
-    { const uvs = []; for (let i = 0; i < pv.length / 3; i++) { const x = pv[i * 3], y = pv[i * 3 + 1], z = pv[i * 3 + 2]; uvs.push(i < 6 ? 0.02 : (z + 0.5) * 6, i < 6 ? 0.02 : (1 - y) * 4 + Math.abs(x) * 0); } pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); }
+    { const uvs = []; for (let i = 0; i < pv.length / 3; i++) { yield; const x = pv[i * 3], y = pv[i * 3 + 1], z = pv[i * 3 + 2]; uvs.push(i < 6 ? 0.02 : (z + 0.5) * 6, i < 6 ? 0.02 : (1 - y) * 4 + Math.abs(x) * 0); } pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); }
     const UPg = new THREE.Vector3(0, 1, 0);
     const git = groofs.map((r) => {
       const along = r.d >= r.w;       // конёк вдоль z
       return { x: r.x, z: r.z, m: new THREE.Matrix4().compose(V2.set(r.x, r.y, r.z), Q2.setFromAxisAngle(UPg, along ? 0 : Math.PI / 2), along ? new THREE.Vector3(r.w, r.h, r.d) : new THREE.Vector3(r.d, r.h, r.w)), c: new THREE.Color(r.c), c0: r.c };
     });
-    for (const k of ['tile', 'metal']) {
+    for (const k of ['tile', 'metal']) { yield;
       const m = roofMat[k].clone(); m.side = THREE.DoubleSide;
       instancedChunks(group, pg, m, git.filter((r) => isTile(r.c0) === (k === 'tile')), true, true, 330);
     }
@@ -1394,13 +1579,15 @@ function buildGudermes(asphaltMap, lowSpec) {
       f.add(m1, m2, m3); group.add(f); circles.push([x, z, 5.3]);
     });
   }
+  yield;
 
 
   // фон за краем: частный сектор и пара высоток, дальше — горы
   const [cxM, czM] = P((U0 + U1) / 2, (W0 + W1) / 2), RX = (U1 - U0) / 2, RZ = (W1 - W0) / 2;
+  yield;
   {
     const far = view(atlas.tile('house', styles.house), atlas.tile('c' + 0x9a4a3c, '#9a4a3c'), farS);
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 70; i++) { yield;
       const a = (i / 70) * Math.PI * 2, rx = RX + 40 + rnd() * 90, rz = RZ + 40 + rnd() * 90;
       const tall = rnd() < 0.15, w = tall ? 18 : 10 + rnd() * 10, h = tall ? 30 + rnd() * 20 : 4 + rnd() * 4, d = tall ? 18 : 10 + rnd() * 8;
       far.add(cxM + Math.sin(a) * rx, h / 2, czM + Math.cos(a) * rz, w, h, d);
@@ -1415,16 +1602,20 @@ function buildGudermes(asphaltMap, lowSpec) {
     farS.addTo(group, mainMat, null, 0, false);
     // гора и хребет — только на дальней панораме (раньше 3D-гора стояла внутри большой карты)
   }
+  yield;
 
   // ---------------- фонари и деревья вдоль улиц ----------------
   freeSegs(AV, W0, W1, -MED, MED, 6).forEach(([a, b]) => { for (let w = a + 6; w < b - 4; w += 32) lamps.push([0, w, 2]); });
+  yield;
   [-1, 1].forEach((s) => freeSegs(AV, W0, W1, s > 0 ? AVH : -AVH - SW, s > 0 ? AVH + SW : -AVH, 6).forEach(([a, b]) => {
     for (let w = a + 10; w < b - 4; w += 32) { const [x] = P(s * (AVH + 0.8), 0); lamps.push([x, w, s > 0 ? 1 : -1]); }
     for (let w = a + 4; w < b - 2; w += 9) { const [x] = P(s * (AVH + SW - 1.2), 0); trees.push([x, w, (w / 9 | 0) % 3 === 0 ? 1 : 0]); }
     for (let w = a + 8; w < b - 2; w += 18) { const [x] = P(s * (AVH + SW + 2.5), 0); if (freeAt(x, w, 1)) trees.push([x, w, 2]); }
   }));
+  yield;
   // столбы с проводами вдоль улиц (на противоположной от фонарей стороне), как на снимках улиц
   const poles = [], wires = [];
+  yield;
   roads.forEach((r) => {
     if (r.id === 'AV' || r.hw) return;
     const lo = r.ns ? Math.max(r.a, W0) : Math.max(r.a, U0), hi = r.ns ? Math.min(r.b, W1) : Math.min(r.b, U1);
@@ -1441,6 +1632,7 @@ function buildGudermes(asphaltMap, lowSpec) {
       }
     });
   });
+  yield;
   {
     const pG = new THREE.CylinderGeometry(0.1, 0.16, 9, 6); pG.translate(0, 4.5, 0);
     const xG = new THREE.BoxGeometry(1.4, 0.1, 0.1); xG.translate(0, 8.6, 0);
@@ -1451,6 +1643,7 @@ function buildGudermes(asphaltMap, lowSpec) {
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
     const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2a2a2a })); wl.frustumCulled = false; group.add(wl);
   }
+  yield;
   roads.forEach((r) => {
     if (r.id === 'AV') return;
     const lo = r.ns ? Math.max(r.a, W0) : Math.max(r.a, U0), hi = r.ns ? Math.min(r.b, W1) : Math.min(r.b, U1);
@@ -1461,54 +1654,101 @@ function buildGudermes(asphaltMap, lowSpec) {
       }
     });
   });
+  yield;
   // фонари: dir 2 — двойной (разделительная), 1/-1 — консоль к дороге по x, 0 — по z
   const pole = new THREE.MeshStandardMaterial({ color: 0x4a4f55, roughness: 0.5, metalness: 0.6 });
+  yield;
   const head = new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: 0xfff1d0, emissiveIntensity: 0.6, roughness: 0.4 });
-  const poleG = new THREE.CylinderGeometry(0.08, 0.13, 9, 8); poleG.translate(0, 4.5, 0);
-  const armG = new THREE.BoxGeometry(0.08, 0.08, 1.8); armG.translate(0, 8.9, 0.9);
-  const headG = new THREE.BoxGeometry(0.4, 0.14, 0.75); headG.translate(0, 8.82, 1.75);
-  const arms = []; lamps.forEach(([x, z, dir]) => {
+  yield;
+  const poleG = new THREE.CylinderGeometry(0.08, 0.13, 9, 8);
+  yield; poleG.translate(0, 4.5, 0);
+  yield;
+  const armG = new THREE.BoxGeometry(0.08, 0.08, 1.8);
+  yield; armG.translate(0, 8.9, 0.9);
+  yield;
+  const headG = new THREE.BoxGeometry(0.4, 0.14, 0.75);
+  yield; headG.translate(0, 8.82, 1.75);
+  yield;
+  const arms = [];
+  yield; lamps.forEach(([x, z, dir]) => {
     circles.push([x, z, 0.3]);
     const dirs = dir === 2 ? [Math.PI / 2, -Math.PI / 2] : dir === 0 ? [Math.PI] : [dir > 0 ? Math.PI / 2 : -Math.PI / 2];
     dirs.forEach((a) => arms.push([x, z, a]));
   });
+  yield;
   const Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+  yield;
   const mat4 = (x, z, a, s) => new THREE.Matrix4().compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, a), s || S1);
+  yield;
   instancedChunks(group, poleG, pole, lamps.map(([x, z]) => ({ x, z, m: mat4(x, z, 0) })), true, false, 280);
+  yield;
   const armIt = arms.map(([x, z, a]) => ({ x, z, m: mat4(x, z, a) }));
+  yield;
   instancedChunks(group, armG, pole, armIt, true, false, 220);
+  yield;
   instancedChunks(group, headG, head, armIt, false, false, 280);
+  yield;
   // ночью под фонарями — тёплые пятна света на асфальте (днём скрыты)
   const poolTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
+  yield;
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.13, 0);
+  yield;
+  const poolG = new THREE.PlaneGeometry(13, 13);
+  yield; poolG.rotateX(-Math.PI / 2);
+  yield; poolG.translate(0, 0.13, 0);
+  yield;
   const pools = arms.map(([x, z, a]) => { const px = x + Math.sin(a) * 2.5, pz = z + Math.cos(a) * 2.5; return { x: px, z: pz, m: new THREE.Matrix4().makeTranslation(px, 0, pz) }; });
+  yield;
   const poolStart = group.children.length;
+  yield;
   instancedChunks(group, poolG, poolMat, pools, false, false, 200);
+  yield;
   const poolMeshes = group.children.slice(poolStart);
+  yield;
   const lampHeads = armIt.map((it, i) => { const [x, z, a] = arms[i]; return [x + Math.sin(a) * 1.75, 8.7, z + Math.cos(a) * 1.75]; });
+  yield;
   const glowSet = cityGlow(group, lampHeads, [], lowSpec);
+  yield;
 
   // деревья трёх видов: лиственное (0), тополь (1), куст (2)
-  const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6); trunkG.translate(0, 1.2, 0);
-  const crownG = new THREE.IcosahedronGeometry(1.7, lowSpec ? 0 : 1); crownG.translate(0, 3.6, 0);
-  const popTrunkG = new THREE.CylinderGeometry(0.1, 0.16, 3, 6); popTrunkG.translate(0, 1.5, 0);
-  const popG = new THREE.ConeGeometry(1.1, 8, 8, 2); popG.translate(0, 6.2, 0);
-  const bushG = new THREE.IcosahedronGeometry(0.9, lowSpec ? 0 : 1); bushG.translate(0, 0.6, 0);
+  const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6);
+  yield; trunkG.translate(0, 1.2, 0);
+  yield;
+  const crownG = new THREE.IcosahedronGeometry(1.7, lowSpec ? 0 : 1);
+  yield; crownG.translate(0, 3.6, 0);
+  yield;
+  const popTrunkG = new THREE.CylinderGeometry(0.1, 0.16, 3, 6);
+  yield; popTrunkG.translate(0, 1.5, 0);
+  yield;
+  const popG = new THREE.ConeGeometry(1.1, 8, 8, 2);
+  yield; popG.translate(0, 6.2, 0);
+  yield;
+  const bushG = new THREE.IcosahedronGeometry(0.9, lowSpec ? 0 : 1);
+  yield; bushG.translate(0, 0.6, 0);
+  yield;
   const tByType = [[], [], [], []];
-  const cypG = new THREE.ConeGeometry(0.75, 4.2, 8, 2); cypG.translate(0, 2.4, 0);
-  const sleeveG = new THREE.CylinderGeometry(0.2, 0.22, 1.1, 6); sleeveG.translate(0, 0.55, 0);   // побелённые стволы
+  yield;
+  const cypG = new THREE.ConeGeometry(0.75, 4.2, 8, 2);
+  yield; cypG.translate(0, 2.4, 0);
+  yield;
+  const sleeveG = new THREE.CylinderGeometry(0.2, 0.22, 1.1, 6);
+  yield; sleeveG.translate(0, 0.55, 0);
+  yield;   // побелённые стволы
   trees.forEach(([x, z, t]) => {
     const ty = t || 0, s = ty === 2 ? 0.7 + rnd() * 0.8 : 0.75 + rnd() * 0.6;
     if (ty !== 2 && ty !== 3) circles.push([x, z, 0.35 * s]); else if (ty === 3) circles.push([x, z, 0.6]);
     tByType[ty].push({ x, z, m: mat4(x, z, rnd() * 6.28, new THREE.Vector3(s, s * (0.85 + rnd() * 0.35), s)), c: new THREE.Color().setHSL(0.2 + rnd() * 0.1, 0.42 + rnd() * 0.15, ty === 1 || ty === 3 ? 0.2 + rnd() * 0.06 : 0.25 + rnd() * 0.12) });
   });
+  yield;
   // деревья: список для настоящих моделей; пока модели не загрузились (медленный интернет) — простые,
   // как только загрузятся — подменяем прямо на ходу
   let forest = null;
-  const treeGrp = new THREE.Group(); group.add(treeGrp);
+  yield;
+  const treeGrp = new THREE.Group();
+  yield; group.add(treeGrp);
+  yield;
   {
 
     // настоящие деревья: лиственные — смесь пород, тополя — тополя, кусты — кусты, кипарисы — сосны
@@ -1516,7 +1756,9 @@ function buildGudermes(asphaltMap, lowSpec) {
     tByType.forEach((list, ty) => list.forEach((it) => fi.push({ x: it.x, z: it.z, kind: ty === 0 ? pick(TREE_ROUND) : ty === 1 ? 'poplar' : ty === 2 ? pick(['bush', 'bush', 'hazel']) : 'pine', s: 0.85 + rnd() * 0.3, rot: rnd() * 6.28 })));
     var forestItems = fi;
   }
+  yield;
   const growForest = () => { if (!forest && FOREST.lib) { forest = new Forest(group, forestItems, lowSpec); treeGrp.visible = false; } };
+  yield;
   if (FOREST.lib) growForest();
   else {
     const barkM = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
@@ -1528,26 +1770,35 @@ function buildGudermes(asphaltMap, lowSpec) {
     instancedChunks(treeGrp, cypG, leafM, tByType[3], true, true, 260);
     instancedChunks(treeGrp, sleeveG, new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.9 }), tByType[0].concat(tByType[1]), false, false, 120);
   }
+  yield;
 
   // невидимые стены по краю плана
   const [bx0, bz0, bx1, bz1] = rectUW(U0, U1, W0, W1);
+  yield;
   boxes.push([bx0 - 50, bz0 - 50, bx0, bz1 + 50], [bx1, bz0 - 50, bx1 + 50, bz1 + 50], [bx0, bz0 - 50, bx1, bz0], [bx0, bz1, bx1, bz1 + 50]);
+  yield;
 
   // старт: на проспекте у «Гудермес-Сити», по правой стороне, лицом на север
   const sp = P(MED + PW / 2, -45);
+  yield;
   // отсечение по дальности: раз в 4 кадра прячем куски дальше их предела (и дальше дальности прорисовки камеры);
   // то, что вне «конуса» камеры, three.js отбрасывает сам
-  const cullList = cull; CULL = null; let tick = 0;
+  const cullList = cull;
+  yield; CULL = null;
+  yield; let tick = 0;
+  yield;
   const update = (cam) => {
     if ((tick++ & 3) !== 0) return;
     const px = cam.position.x, pz = cam.position.z, far = cam.far;
     for (const e of cullList) { const d = Math.hypot(e.x - px, e.z - pz) - e.r; e.o.visible = d < (e.d < far ? e.d : far); }
   };
+  yield;
   // светодиодные линии высоток: один меш на всю карту, ночью светятся тёплым белым
   let ledMesh = null;
+  yield;
   if (ledBoxes.length) {
     const P3 = [], I3 = []; let nv = 0;
-    for (const [x, y, z, w, hh, d] of ledBoxes) {
+    for (const [x, y, z, w, hh, d] of ledBoxes) { yield;
       for (const sx2 of [-1, 1]) for (const sy of [-1, 1]) for (const sz2 of [-1, 1]) P3.push(x + sx2 * w / 2, y + sy * hh / 2, z + sz2 * d / 2);
       for (const f of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) I3.push(nv + f[0], nv + f[1], nv + f[2], nv + f[0], nv + f[2], nv + f[3]);
       nv += 8;
@@ -1556,7 +1807,9 @@ function buildGudermes(asphaltMap, lowSpec) {
     ledMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffe0b0, toneMapped: false, side: THREE.DoubleSide }));
     ledMesh.visible = false; group.add(ledMesh);
   }
+  yield;
   let lastNight = -1;
+  yield;
   const setNight = (n) => {
     if (Math.abs(n - lastNight) < 0.01) return; lastNight = n;
     if (atlas.uNight) atlas.uNight.value = Math.max(0, (n - 0.15) / 0.85);
@@ -1566,13 +1819,17 @@ function buildGudermes(asphaltMap, lowSpec) {
     glowSet(n); poolMat.color.setHex(0xffb25e);
     if (skyline) skyline.material.color.setRGB(1 - n * 0.82, 1 - n * 0.8, 1 - n * 0.65 + (n > 0.3 && n < 0.7 ? 0.05 : 0));
   };
+  yield;
   // мокрый асфальт: темнее и блестит (отражает небо и фары)
   asph.userData.snowMul = 0.4;
+  yield;
   const setWet = (k) => {
     asph.roughness = 0.9 - 0.62 * k; asph.metalness = 0.15 * k; asph.color.setScalar(1 - 0.38 * k); asph.envMapIntensity = 1 + 1.5 * k;
     walkM.roughness = 0.95 - 0.5 * k; walkM.color.setScalar(1 - 0.3 * k);
   };
+  yield;
   const update2 = (cam) => { update(cam); if (lastNight < 0.25) poolMeshes.forEach((m) => { m.visible = false; }); };
+  yield;
   // полосы для трафика в координатах мира: ns — вдоль z (x = const), ew — вдоль x (z = const)
   const lanes = roads.map((r) => {
     const offs = r.id === 'AV' ? [MED + PW * 0.25, MED + PW * 0.75] : r.hw ? [r.h * 0.27, r.h * 0.75] : [r.h * 0.5];
@@ -1580,13 +1837,17 @@ function buildGudermes(asphaltMap, lowSpec) {
     if (r.ns) return { ns: true, c: -r.c, a: Math.max(r.a, W0 + 3), b: Math.min(r.b, W1 - 3), offs, id: r.id, hw, walk: r.walk };
     return { ns: false, c: r.c, a: -Math.min(r.b, U1 - 3), b: -Math.max(r.a, U0 + 3), offs, id: r.id, hw, walk: r.walk };
   });
+  yield;
   lanes.forEach((L) => {   // перекрёстки: где поперечная дорога пересекает эту
     L.cross = [];
     lanes.forEach((O, oi) => { if (O.ns !== L.ns && O.c >= L.a - 1 && O.c <= L.b + 1 && L.c >= O.a - 1 && L.c <= O.b + 1) L.cross.push({ t: O.c, o: oi }); });
     L.cross.sort((p, q) => p.t - q.t);
   });
-  const yardL = yardLife(group, freeAt, boxes, mapRand(9071), lowSpec ? 35 : 70, lowSpec);   // жизнь во дворах
+  yield;
+  const yardL = yardLife(group, freeAt, boxes, mapRand(9071), lowSpec ? 35 : 70, lowSpec);
+  yield;   // жизнь во дворах
   const tufts = new Tufts(group, groundMask(base.r.concat(parks.r, med.r), road.r.concat(walk.r, yard.r, paving.r, kerb.r, rails.r), boxes), lowSpec);
+  yield;
   return { group, boxes, circles, spawn: [sp[0], sp[1], 0], fogFar: 600, update: (cam) => { update2(cam); yardL.update(); growForest(); if (forest) forest.update(cam); tufts.update(cam); }, setNight, setWet, lanes, lights: lampHeads, city: true, crowds: autoCrowds(lanes, 34).concat(yardL.crowds) };
 }
 

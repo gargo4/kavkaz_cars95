@@ -87,7 +87,7 @@ function spriteMaterial(tex) {
 
 class Forest {
   // items: [{ x, z, kind, s, rot }] — kind из TREE_KINDS
-  constructor(group, items, lowSpec) {
+  constructor(group, items, lowSpec) { if (typeof ENGINE !== 'undefined') ENGINE.PERF.mark('деревья: замена моделей');
     this.lib = FOREST.lib; this.items = items; this.low = lowSpec;
     this.cap = lowSpec ? 28 : 60; this.near = lowSpec ? 45 : 65;
     this.winter = false; this.tick = 0; this.group = group;

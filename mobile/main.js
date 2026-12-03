@@ -193,8 +193,50 @@
       old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       delete mapCache[mapId]; trafMap = undefined;
     }
-    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : mapId === 'highway' ? buildHighway : mapId === 'shali' ? buildShali : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
+    if (!mapCache[mapId]) { ENGINE.PERF.mark('стройка карты (без предзагрузки)'); mapCache[mapId] = ENGINE.runSync(mapBuilder(mapId)(asphaltTex, wantLow)); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
+  }
+  const mapBuilder = (id) => (id === 'grozny' ? buildGrozny : id === 'highway' ? buildHighway : id === 'shali' ? buildShali : buildGudermes);
+  const mapReady = (id) => id === 'yard' || (mapCache[id] && mapCache[id].low === (quality === 'low') && mapCache[id].warm);
+  // предзагрузка карты по кусочкам (без фриза) + прогрев шейдеров/текстур. onProg(доля 0..1, что делаем)
+  const mapJobs = {};
+  function prepareMap(id, onProg0, quiet) {
+    if (mapReady(id)) return Promise.resolve();
+    if (mapJobs[id]) { mapJobs[id].st.cb = onProg0; if (!quiet) mapJobs[id].st.quiet = false; return mapJobs[id].p; }
+    const st = { cb: onProg0, quiet: !!quiet }, onProg = (k, w) => { if (st.cb) st.cb(k, w); };
+    const job = (async () => {
+      const wantLow = quality === 'low';
+      if (mapCache[id] && mapCache[id].low !== wantLow) { const old = mapCache[id]; scene.remove(old.group); old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); delete mapCache[id]; if (trafMap === id) trafMap = undefined; }
+      if (!mapCache[id]) {
+        const est = ENGINE.lastSteps(id + (wantLow ? '_l' : ''), 3000); let steps = 0;
+        const m = await ENGINE.runSliced(mapBuilder(id)(asphaltTex, wantLow), 9, (n) => { steps = n; if (onProg) onProg(Math.min(0.97, n / est) * 0.8, 'Строим город'); });
+        ENGINE.saveSteps(id + (wantLow ? '_l' : ''), Math.max(steps, 1));
+        m.low = wantLow; m.group.visible = false; scene.add(m.group); mapCache[id] = m;
+      }
+      const m = mapCache[id];
+      if (!m.warm) {
+        if (onProg) onProg(0.82, 'Прогреваем графику');
+        // прогрев: на время показываем только эту карту (и машину), компилируем и рендерим по сторонам
+        const vis = []; scene.children.forEach((o) => { if (o.isGroup && o !== m.group) { vis.push([o, o.visible]); } });
+        Object.values(mapCache).forEach((c) => { c.group.visible = c === m; }); mapYard.visible = false;
+        const curFar = camera.far; camera.far = Math.max(camera.far, 600); camera.updateProjectionMatrix();
+        const carRoot = currentView && !st.quiet ? currentView.root : null, carPar = carRoot ? carRoot.parent : null;
+        if (carRoot) { scene.add(carRoot); carRoot.position.set(m.spawn[0], 0, m.spawn[1]); }   // фары машины = те же источники света, что в поездке
+        const tw = [];   // машины трафика: их шейдеры и текстуры тоже заранее
+        if (!st.quiet && traffic.templates) [...traffic.templates.map((t) => t.obj), traffic.dpsTpl].filter((o) => o && !o.parent).forEach((o, i) => { scene.add(o); o.position.set(m.spawn[0] + (i % 6 - 2.5) * 3.2, 0, m.spawn[1] + 7 + Math.floor(i / 6) * 5.5); tw.push(o); });
+        try { if (m.update) m.update(camera); } catch (_) { /* ок */ }
+        await ENGINE.warm(renderer, scene, camera, m.spawn, { dirs: st.quiet ? 0 : 4, before: (cam) => { try { if (m.update) m.update(cam); } catch (_) { /* ок */ } }, onStep: (i, n) => { if (onProg) onProg(0.82 + 0.17 * i / n, 'Прогреваем графику'); } });
+        camera.far = curFar; camera.updateProjectionMatrix();
+        if (carRoot && carPar && carPar !== scene) carPar.add(carRoot);
+        tw.forEach((o) => scene.remove(o));
+        m.group.visible = false; vis.forEach(([o, v]) => { o.visible = v; });
+        if (mode === 'garage') { mapYard.visible = false; } else applyMap();
+        m.warm = true;
+      }
+      if (onProg) onProg(1, 'Готово');
+    })();
+    mapJobs[id] = { p: job, st }; job.finally(() => { delete mapJobs[id]; });
+    return job;
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
   const spawnAt = () => { const s = curMap ? curMap.spawn : [0, 0, 0]; veh.reset(s[0], s[1], s[2]); };
@@ -1390,6 +1432,13 @@
     scene.fog.far = Math.min(mapFar, viewFar * 0.95); scene.fog.near = scene.fog.far * 0.22;
   }
   function autoTune() { /* автоподбор убран: уровень выбирает игрок */ }
+  // авто-плавность: временно снижает резкость при просадках (настройки игрока не трогает)
+  const autoRes = (k) => { renderer.setPixelRatio(pixelRatio * k); renderer.setSize(innerWidth, innerHeight, false); };
+  try { ENGINE.AUTO.on = localStorage.getItem('autoSmooth') !== '0'; ENGINE.PERF.setOn(localStorage.getItem('perfHud') === '1' || /[?&]perf/.test(location.search)); } catch (_) { /* ок */ }
+  const refreshEngUi = () => { document.querySelectorAll('#gAuto .chip').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +ENGINE.AUTO.on)); document.querySelectorAll('#gPerf .chip').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +ENGINE.PERF.on)); };
+  document.querySelectorAll('#gAuto .chip').forEach((b) => b.addEventListener('click', () => { ENGINE.AUTO.on = b.dataset.v === '1'; try { localStorage.setItem('autoSmooth', ENGINE.AUTO.on ? '1' : '0'); } catch (_) { /* ок */ } if (!ENGINE.AUTO.on) autoRes(1); refreshEngUi(); }));
+  document.querySelectorAll('#gPerf .chip').forEach((b) => b.addEventListener('click', () => { ENGINE.PERF.setOn(b.dataset.v === '1'); try { localStorage.setItem('perfHud', ENGINE.PERF.on ? '1' : '0'); } catch (_) { /* ок */ } refreshEngUi(); }));
+  refreshEngUi();
   function refreshGfxUi() {
     document.querySelectorAll('#quality .chip').forEach((b) => b.classList.toggle('sel', b.dataset.q === gfxPreset));
     $('gPr').value = G.pr; $('gPrOut').textContent = Math.round(Math.min(DPR, G.pr) * 100) + '%';
@@ -1614,8 +1663,17 @@
     if (currentView) turntable.add(currentView.root);
     resize();
   }
+  let driveWaiting = false;
   function startDrive() {
     if (!wallet.has(carId)) { toast('🔒 Сначала купи эту машину в гараже'); if (mode === 'garage') refreshShop(); return; }
+    if (!mapReady(effMap())) {   // карта ещё не собрана — собираем по кусочкам за экраном загрузки, без фриза
+      if (driveWaiting) return; driveWaiting = true;
+      const ov = $('mapLd'); ov.classList.add('show'); $('mlFill').style.width = '0%'; $('mlName').textContent = (MAPS.find(([i]) => i === effMap()) || [0, ''])[1];
+      prepareMap(effMap(), (k, what) => { $('mlFill').style.width = Math.round(k * 100) + '%'; $('mlWhat').textContent = what + ' · ' + Math.round(k * 100) + '%'; })
+        .catch((e) => { console.error(e); })
+        .then(() => { driveWaiting = false; ov.classList.remove('show'); if (mode === 'garage') startDrive(); });
+      return;
+    }
     startAudio();
     music.setLevel(0);
     mode = 'drive'; document.body.classList.remove('garage'); document.body.classList.add('drive');
@@ -2105,7 +2163,7 @@
     const row = $('mapRow');
     MAPS.forEach(([id, name]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.map = id; b.textContent = '🗺 ' + name; row.appendChild(b); });
     const show = () => row.querySelectorAll('[data-map]').forEach((b) => b.classList.toggle('sel', b.dataset.map === mapId));
-    row.addEventListener('click', (e) => { const b = e.target.closest('[data-map]'); if (!b) return; mapId = b.dataset.map; try { localStorage.setItem('map', mapId); } catch (_) { /* ок */ } show(); });
+    row.addEventListener('click', (e) => { const b = e.target.closest('[data-map]'); if (!b) return; mapId = b.dataset.map; try { localStorage.setItem('map', mapId); } catch (_) { /* ок */ } show(); if (mode === 'garage' && effMap() !== 'yard') prepareMap(effMap(), null, true).catch(() => {}); });
     show();
   }
   $('toGarage').addEventListener('click', enterGarage);
@@ -2307,6 +2365,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (G.fps && now - last < 1000 / G.fps - 3) return;   // ограничение кадров (на 90/120 Гц экранах телефон меньше греется)
+    { const ms = now - last; ENGINE.PERF.end(renderer, ms); ENGINE.PERF.begin(renderer); if (!paused && !driveWaiting) { ENGINE.AUTO.target = G.fps ? 1000 / G.fps : 16.7; ENGINE.AUTO.tick(ms, autoRes); } }
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     setPaused(needPause());
     if (paused) { if (take('Escape')) window.__androidBack(); if (mode === 'drive') renderer.render(scene, camera); return; }   // пауза: мир стоит, только картинка
@@ -2815,6 +2874,15 @@
       if (ok) { prog('Сажаем деревья'); try { await loadForest(renderer); } catch (_) { /* ок — подгрузятся позже */ } }
       if (ok) for (const id of ids) { if (finished) return; prog('Загружаем машину: ' + (CARS[id].name || id)); try { await loadModel(id); } catch (_) { /* пропустим */ } done++; prog(); }
       prog('Загружаем город и трафик'); try { await traffic._load(); } catch (_) { /* ок */ } done++;
+      // карта, на которой играли в прошлый раз, строится сейчас — старт будет без рывков
+      if (!finished) {
+        const id = effMap(); const base = done / total;
+        const fill = (k, what) => { const v = Math.min(1, base + (1 - base) * k); $('ldFill').style.width = Math.round(v * 100) + '%'; $('ldPct').textContent = Math.round(v * 100) + '%'; if (what) $('ldWhat').textContent = what; };
+        try { if (id !== 'yard') await prepareMap(id, (k, w) => fill(k * 0.9, w)); } catch (e) { console.error(e); }
+        // гараж и машина: шейдеры заранее
+        fill(0.95, 'Прогреваем гараж'); try { renderer.compile(garage, camera); ENGINE.uploadTextures(renderer, garage); renderer.render(garage, camera); } catch (_) { /* ок */ }
+        await ENGINE.nextTick();
+      }
       finish();
     })();
     setTimeout(finish, 60000);   // подстраховка: не держим экран загрузки дольше минуты
