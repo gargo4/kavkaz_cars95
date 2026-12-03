@@ -193,7 +193,7 @@
       old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       delete mapCache[mapId]; trafMap = undefined;
     }
-    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : mapId === 'highway' ? buildHighway : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
+    if (!mapCache[mapId]) { mapCache[mapId] = (mapId === 'grozny' ? buildGrozny : mapId === 'highway' ? buildHighway : mapId === 'shali' ? buildShali : buildGudermes)(asphaltTex, wantLow); mapCache[mapId].low = wantLow; scene.add(mapCache[mapId].group); }
     curMap = mapCache[mapId]; curMap.group.visible = true; if (typeof applyFar === 'function') applyFar();
   }
   let trafMap = undefined;   // для какой карты сейчас трафик
@@ -1725,6 +1725,7 @@
     if (mapId === 'gudermes') {
       return [[7, 30], [6, 86], [-60, 92], [-165, 92], [-170, 30], [-170, -40], [-165, -97], [-60, -97], [60, -97], [110, -60], [110, 40], [110, 140], [105, 185], [30, 185], [6, 120], [7, -30]].map(([u, w]) => [-u, w]);
     }
+    if (mapId === 'shali') return [[-6, 80], [-6, -120], [-8, -244], [100, -252], [294, -250], [296, -120], [296, 10], [296, 144], [150, 152], [8, 146]];
     const pts = []; for (let i = 1; i <= 12; i++) { const a = (i / 12) * Math.PI * 2; pts.push([Math.sin(a) * 90, Math.cos(a) * 90 - 90]); }
     return pts;
   }
