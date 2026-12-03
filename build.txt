@@ -1,0 +1,117 @@
+run: 42  commit: 4b3d72fcf36865729e32b149b7fbde525013c5ce  status: success
+Thu Dec  3 09:00:28 UTC 2026
+total 237200
+drwxr-xr-x  2 runner runner      4096 Dec  3 09:00 .
+drwxr-xr-x 13 runner runner      4096 Dec  3 09:00 ..
+-rw-r--r--  1 runner runner 149375108 Dec  3 09:00 kavkaz-cars-friends-42.apk
+-rw-r--r--  1 runner runner  93505683 Dec  3 09:00 kavkaz-cars-rustore-42.apk
+--- gradle (хвост) ---
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preFriendsReleaseBuild UP-TO-DATE
+> Task :app:mergeFriendsReleaseJniLibFolders
+> Task :app:mergeFriendsReleaseNativeLibs NO-SOURCE
+> Task :app:stripFriendsReleaseDebugSymbols NO-SOURCE
+> Task :app:extractFriendsReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeFriendsReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkFriendsReleaseDuplicateClasses
+> Task :app:javaPreCompileFriendsRelease
+> Task :app:checkFriendsReleaseAarMetadata
+> Task :app:generateFriendsReleaseResValues
+> Task :app:mapFriendsReleaseSourceSetPaths
+> Task :app:generateFriendsReleaseResources
+> Task :app:packageFriendsReleaseResources
+> Task :app:mergeFriendsReleaseResources
+> Task :app:createFriendsReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksFriendsRelease
+> Task :app:parseFriendsReleaseLocalResources
+> Task :app:processFriendsReleaseMainManifest
+> Task :app:processFriendsReleaseManifest
+> Task :app:desugarFriendsReleaseFileDependencies
+> Task :app:mergeFriendsReleaseStartupProfile
+> Task :app:processFriendsReleaseManifestForPackage
+> Task :app:mergeFriendsReleaseArtProfile
+> Task :app:mergeFriendsReleaseShaders
+> Task :app:compileFriendsReleaseShaders NO-SOURCE
+> Task :app:generateFriendsReleaseAssets UP-TO-DATE
+> Task :app:processFriendsReleaseResources
+> Task :app:mergeFriendsReleaseAssets
+> Task :app:mergeExtDexFriendsRelease
+
+> Task :app:compileFriendsReleaseJavaWithJavac
+Note: /home/runner/work/kavkaz_cars95/kavkaz_cars95/android/app/src/main/java/ru/gargo/kavkazcars/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:dexBuilderFriendsRelease
+> Task :app:mergeFriendsReleaseGlobalSynthetics
+> Task :app:extractFriendsReleaseVersionControlInfo
+> Task :app:processFriendsReleaseJavaRes NO-SOURCE
+> Task :app:optimizeFriendsReleaseResources
+> Task :app:mergeDexFriendsRelease
+> Task :app:collectFriendsReleaseDependencies
+> Task :app:compileFriendsReleaseArtProfile
+> Task :app:mergeFriendsReleaseJavaResource
+> Task :app:sdkFriendsReleaseDependencyData
+> Task :app:validateSigningFriendsRelease
+> Task :app:writeFriendsReleaseAppMetadata
+> Task :app:writeFriendsReleaseSigningConfigVersions
+> Task :app:preStoreReleaseBuild UP-TO-DATE
+> Task :app:mergeStoreReleaseJniLibFolders
+> Task :app:mergeStoreReleaseNativeLibs NO-SOURCE
+> Task :app:stripStoreReleaseDebugSymbols NO-SOURCE
+> Task :app:extractStoreReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeStoreReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkStoreReleaseDuplicateClasses
+> Task :app:javaPreCompileStoreRelease
+> Task :app:checkStoreReleaseAarMetadata
+> Task :app:generateStoreReleaseResValues
+> Task :app:mapStoreReleaseSourceSetPaths
+> Task :app:generateStoreReleaseResources
+> Task :app:packageStoreReleaseResources
+> Task :app:createStoreReleaseCompatibleScreenManifests
+> Task :app:parseStoreReleaseLocalResources
+> Task :app:extractDeepLinksStoreRelease
+> Task :app:processStoreReleaseMainManifest
+> Task :app:processStoreReleaseManifest
+> Task :app:desugarStoreReleaseFileDependencies
+> Task :app:processStoreReleaseManifestForPackage
+> Task :app:mergeStoreReleaseStartupProfile
+> Task :app:mergeStoreReleaseArtProfile
+> Task :app:mergeStoreReleaseShaders
+> Task :app:compileStoreReleaseShaders NO-SOURCE
+> Task :app:generateStoreReleaseAssets UP-TO-DATE
+> Task :app:mergeStoreReleaseResources
+> Task :app:mergeExtDexStoreRelease
+> Task :app:compressFriendsReleaseAssets
+> Task :app:mergeStoreReleaseAssets
+> Task :app:extractStoreReleaseVersionControlInfo
+> Task :app:processStoreReleaseJavaRes NO-SOURCE
+> Task :app:processStoreReleaseResources
+> Task :app:mergeStoreReleaseJavaResource
+
+> Task :app:compileStoreReleaseJavaWithJavac
+Note: /home/runner/work/kavkaz_cars95/kavkaz_cars95/android/app/src/main/java/ru/gargo/kavkazcars/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:packageFriendsRelease
+> Task :app:createFriendsReleaseApkListingFileRedirect
+> Task :app:assembleFriendsRelease
+> Task :app:dexBuilderStoreRelease
+> Task :app:mergeStoreReleaseGlobalSynthetics
+> Task :app:collectStoreReleaseDependencies
+> Task :app:sdkStoreReleaseDependencyData
+> Task :app:validateSigningStoreRelease
+> Task :app:writeStoreReleaseAppMetadata
+> Task :app:writeStoreReleaseSigningConfigVersions
+> Task :app:optimizeStoreReleaseResources
+> Task :app:mergeDexStoreRelease
+> Task :app:compileStoreReleaseArtProfile
+> Task :app:compressStoreReleaseAssets
+> Task :app:packageStoreRelease
+> Task :app:createStoreReleaseApkListingFileRedirect
+> Task :app:assembleStoreRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1796288390275.json
+
+BUILD SUCCESSFUL in 24s
+76 actionable tasks: 76 executed
